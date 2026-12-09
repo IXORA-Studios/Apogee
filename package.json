@@ -1,0 +1,23 @@
+{
+  "name": "apogee",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Apogee: a space tracker by IXORA",
+  "author": "IXORA",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "data": "node scripts/fetch-data.mjs"
+  },
+  "dependencies": {
+    "htm": "^3.1.1",
+    "preact": "^11.3.0",
+    "satellite.js": "^7.2.0"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
+  }
+}
