@@ -7,6 +7,8 @@ import { getHome, onHome, askHome, nextVisible, nextAny, compass as cmp16, fists
 import { station, dockedLine, onStations } from '../sky/stations';
 import { indexOfNorad } from '../sky/catalog';
 import { canInstall, onInstallable, install, isInstalled } from '../app-update';
+import { themePref, setTheme } from '../theme';
+import { setHome } from '../sky/passes';
 
 export const DEFAULTS = {
   "scenario": "ISS pass in 4 min (Sky mode)",
@@ -55,6 +57,8 @@ export class Logic extends Component {
     super(p);
     let seen = false; try { seen = localStorage.getItem('apogee.fuseHelp') === '1'; } catch (e) {}
     this.state = { now: Date.now(), start: Date.now(), watched: {}, lead: 0, leadFrom: 0, leadN: 0, sel: null, note: '', sheet: false, passAlert: true, skyPreview: false, skyLeft: false, movedSeen: false, amb: false, helpOpen: !seen, sub: false, pad: null, texOn: false, skyStart: Date.now(), barNow: 0, idle: false };
+    try { this.state.hide = JSON.parse(localStorage.getItem('apogee.hide') || '{}') || {}; } catch (e) { this.state.hide = {}; }
+    this.state.shell = -1;
     this.state.watched = { f9: { moved: true, hold: false } }; this.state.tab = String(this.props.tab || '').startsWith('In orbit') ? 'orbit' : 'now'; this.state.osel = 'iss'; this.state.gmenu = false; try { const gm0 = localStorage.getItem('apogee.globe'); this.state.gmode = ['ixora', 'earth', 'graphite'].includes(gm0) ? gm0 : null; } catch (e) { this.state.gmode = null; } this.state.follow = false; this.state.gTouched = false;
     this.prevDigits = '';
     // the one light: the system, then the pointer (a tap places it), then rest at the top left, breathing on a 10 s cycle
@@ -64,12 +68,13 @@ export class Logic extends Component {
   componentDidMount() {
     this.offLL = onLaunches(() => this.forceUpdate());
     this.offHome = onHome(() => { this.pg = null; this.pgK = null; this.forceUpdate(); });
+    this.onDoorResize = () => { this.rootEl && this.rootEl.querySelectorAll('.xhead, .xbar').forEach(b => { b._dx = null; }); this.placeDoor(); }; window.addEventListener('resize', this.onDoorResize); requestAnimationFrame(() => this.placeDoor());
     this.offIn = onInstallable(() => this.forceUpdate());
     this.offSt = onStations(() => { this.OB = null; this.forceUpdate(); });
     this.offCat = onCatalog(() => { this.OB = null; this.gK = ''; this.forceUpdate(); });
     this.reduce = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
     this.iv = setInterval(() => { if (!document.hidden) this.setState({ now: Date.now() }); }, 1000);
-    this.onKey = e => { this.poke(); if (e.key === 'Escape' && this.state.gmenu) { this.setState({ gmenu: false }); return; } if (e.key === 'Escape' && (this.state.amb || this.state.sheet)) { if (this.state.amb) this.exitAmb(); this.setState({ sheet: false }); } };
+    this.onKey = e => { this.poke(); if (e.key === 'Escape' && (this.state.more || this.state.ddOpen)) { this.setState({ more: false, ddOpen: false }); return; } if (e.key === 'Escape' && this.state.gmenu) { this.setState({ gmenu: false }); return; } if (e.key === 'Escape' && (this.state.amb || this.state.sheet)) { if (this.state.amb) this.exitAmb(); this.setState({ sheet: false }); } };
     window.addEventListener('keydown', this.onKey);
     this.onFs = () => { if (!document.fullscreenElement && this.state.amb) this.exitAmb(); };
     document.addEventListener('fullscreenchange', this.onFs);
@@ -85,11 +90,11 @@ export class Logic extends Component {
     const loop = now => { this.raf = requestAnimationFrame(loop); if (!this.vis || document.hidden) { this.last = now; return; } const dt = Math.min(.05, (now - this.last) / 1000); this.last = now; this.t += dt; this.step(dt, now); };
     this.raf = requestAnimationFrame(loop);
   }
-  componentWillUnmount() { this.offIn && this.offIn(); this.offHome && this.offHome(); this.offSt && this.offSt(); this.offLL && this.offLL(); this.offCat && this.offCat(); clearInterval(this.iv); clearTimeout(this.nt); cancelAnimationFrame(this.raf); cancelAnimationFrame(this.lr); cancelAnimationFrame(this.lq); this.gStop(); clearTimeout(this.idT); this.limbTok = -1; window.removeEventListener('keydown', this.onKey); document.removeEventListener('fullscreenchange', this.onFs); if (this.bodyEl) this.bodyEl.removeEventListener('scroll', this.onScroll); try { this.ro && this.ro.disconnect(); this.io && this.io.disconnect(); } catch (e) {} this.releaseWake(); }
+  componentWillUnmount() { window.removeEventListener('resize', this.onDoorResize); this.offIn && this.offIn(); this.offHome && this.offHome(); this.offSt && this.offSt(); this.offLL && this.offLL(); this.offCat && this.offCat(); clearInterval(this.iv); clearTimeout(this.nt); cancelAnimationFrame(this.raf); cancelAnimationFrame(this.lr); cancelAnimationFrame(this.lq); this.gStop(); clearTimeout(this.idT); this.limbTok = -1; window.removeEventListener('keydown', this.onKey); document.removeEventListener('fullscreenchange', this.onFs); if (this.bodyEl) this.bodyEl.removeEventListener('scroll', this.onScroll); try { this.ro && this.ro.disconnect(); this.io && this.io.disconnect(); } catch (e) {} this.releaseWake(); }
   componentDidUpdate(pp) {
     if (pp.tab !== this.props.tab) this.setState({ tab: String(this.props.tab || '').startsWith('In orbit') ? 'orbit' : 'now' });
     if (pp.scenario !== this.props.scenario) { this.setState({ start: Date.now(), now: Date.now(), sel: null, skyPreview: false, skyLeft: false, movedSeen: false, skyStart: Date.now() }); return; }
-    this.mDirty = true; this.queueLimb(); this.paintSky();
+    this.mDirty = true; this.queueLimb(); this.paintSky(); this.placeDoor();
     const el = this.cdEl; if (!el || !el.querySelectorAll) return;
     const cur = Array.from(el.querySelectorAll('[data-k]')).map(s => s.textContent).join('|');
     const prev = this.prevDigits ? this.prevDigits.split('|') : null; this.prevDigits = cur;
@@ -329,7 +334,16 @@ export class Logic extends Component {
     for (let lo = Math.ceil((p.lon - ox / (k * cs)) / 5) * 5; lo <= p.lon + (W0 - ox) / (k * cs); lo += 5) { const x = (ox + (lo - p.lon) * k * cs) * dpr; gr.moveTo(x, 0); gr.lineTo(x, H); }
     for (let la = Math.floor((p.lat + oy / k) / 5) * 5; la >= p.lat - (H0 - oy) / k; la -= 5) { const y = (oy - (la - p.lat) * k) * dpr; gr.moveTo(0, y); gr.lineTo(W, y); }
     g.stroke(gr);
-    const url = 'url(' + cv.toDataURL('image/png') + ')'; el.style.webkitMaskImage = url; el.style.maskImage = url;
+    const url = 'url(' + cv.toDataURL('image/png') + ')', prev = el.style.maskImage || el.style.webkitMaskImage, here = p.lat.toFixed(3) + ',' + p.lon.toFixed(3), moved = this.topoLL && this.topoLL !== here;
+    this.topoLL = here;
+    // a new site: the old ground's lines dissolve while the new ones surface (0.9 s, the S-curve)
+    if (moved && prev && prev !== 'none' && this.motionOn() && el.parentNode && el.animate) {
+      const gh = el.cloneNode(false), op = getComputedStyle(el).opacity, ease = 'cubic-bezier(.45,.05,.35,1)';
+      gh.style.webkitMaskImage = prev; gh.style.maskImage = prev; el.parentNode.insertBefore(gh, el);
+      gh.animate([{ opacity: op, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(1.035)' }], { duration: 900, easing: ease, fill: 'forwards' }).onfinish = () => gh.remove();
+      el.animate([{ opacity: 0, transform: 'scale(.97)' }, { opacity: op, transform: 'scale(1)' }], { duration: 900, easing: ease });
+    }
+    el.style.webkitMaskImage = url; el.style.maskImage = url;
   }
   // one pass across the sky: a great circle peaking at 64 degrees in the SSW, 10 degrees up at each end
   passGeo() {
@@ -380,10 +394,10 @@ export class Logic extends Component {
       c += '<path d="M' + f(cx - 3) + ' ' + f(cy) + 'h6M' + f(cx) + ' ' + f(cy - 3) + 'v6" stroke="' + dim + '"></path>';
       if (!mini) { c += T(cx, cy - Rr - 5, 'N') + T(cx + Rr + 9, cy + 3.5, 'E') + T(cx, cy + Rr + 13, 'S') + T(cx - Rr - 9, cy + 3.5, 'W') + T(cx + 4, cy - (60 / 90) * Rr * 0 - (30 / 90) * Rr + 3, '60°', 'start', faint.replace(/\.1[46]\)/, '.45)')) + T(cx + 4, cy - (60 / 90) * Rr + 3, '30°', 'start', faint.replace(/\.1[46]\)/, '.45)')); }
       c += trail(XY);
-      if (!mini) { const x0 = cx + Rr + 34; [['APPEARS', stops[0], Lb.r + ' · low, 1 fist up'], ['HIGHEST', stops[1], Lb.h + ' · ' + Lb.he + '°, ' + Lb.hf + ' fist' + (Lb.hf > 1 ? 's' : '') + ' up'], ['GONE', stops[2], Lb.g + ' · fades low']].forEach((s3, k) => { const y = 26 + k * 40; c += T(x0, y, s3[0], 'start') + '<text x="' + x0 + '" y="' + (y + 16) + '" font-family="Red Hat Display,sans-serif" font-size="15" font-weight="600" fill="' + ink + '">' + s3[1] + '</text>' + T(x0 + 48, y + 15, s3[2], 'start'); }); }
+      if (!mini) { const x0 = cx + Rr + 34; [['APPEARS', stops[0], Lb.r + ' · low, 10° up'], ['HIGHEST', stops[1], Lb.h + ' · ' + Lb.he + '° up'], ['GONE', stops[2], Lb.g + ' · fades low']].forEach((s3, k) => { const y = 26 + k * 40; c += T(x0, y, s3[0], 'start') + '<text x="' + x0 + '" y="' + (y + 16) + '" font-family="Red Hat Display,sans-serif" font-size="15" font-weight="600" fill="' + ink + '">' + s3[1] + '</text>' + T(x0 + 48, y + 15, s3[2], 'start'); }); }
       return svg(c);
     }
-    if (kind === 3) { // look cue: a compass dial with an arrow where to look now, and how high in fists
+    if (kind === 3) { // look cue: a compass dial with an arrow where to look now, and how high in degrees
       const Rr = mini ? Math.min(W, H) / 2 - 6 : H / 2 - 18, cx = mini ? W / 2 : Rr + 22, cy = H / 2, P = (az, rr) => [cx + rr * Math.sin(az * rad), cy - rr * Math.cos(az * rad)];
       let c = '<circle cx="' + f(cx) + '" cy="' + f(cy) + '" r="' + f(Rr) + '" fill="' + (dk ? 'rgba(236,232,223,.03)' : 'rgba(255,255,255,.35)') + '" stroke="' + faint + '"></circle>';
       for (let a = 0; a < 360; a += 15) { const big = a % 90 === 0, p1 = P(a, Rr), p2 = P(a, Rr - (big ? 6 : 3)); c += '<path d="M' + f(p1[0]) + ' ' + f(p1[1]) + 'L' + f(p2[0]) + ' ' + f(p2[1]) + '" stroke="' + (big ? dim : faint) + '" stroke-width="' + (big ? 1.4 : 1) + '"></path>'; }
@@ -394,17 +408,17 @@ export class Logic extends Component {
       const tip = P(cur.az, Rr - (mini ? 12 : 22)), base1 = P(cur.az + 90, mini ? 3 : 5), base2 = P(cur.az - 90, mini ? 3 : 5);
       c += '<path d="M' + f(base1[0]) + ' ' + f(base1[1]) + 'L' + f(tip[0]) + ' ' + f(tip[1]) + 'L' + f(base2[0]) + ' ' + f(base2[1]) + 'Z" fill="#3fe08a"></path><circle cx="' + f(cx) + '" cy="' + f(cy) + '" r="' + (mini ? 3 : 5) + '" fill="#ece8df" stroke="#3fe08a" stroke-width="1.6"></circle>';
       if (!mini) {
-        // how high: ten fists from the horizon to overhead, the current height lit
+        // how high: ten steps of 10° from the horizon to overhead, the current height lit
         const gx = cx + Rr + 30, gy0 = H - 18, gy1 = 18, fists = Math.round(cur.el / 10);
         for (let k = 0; k <= 9; k++) { const y = gy0 - (gy0 - gy1) * k / 9, on = k < Math.max(1, fists); c += '<rect x="' + f(gx) + '" y="' + f(y - 5) + '" width="14" height="9" rx="4" fill="' + (on ? '#3fe08a' : 'none') + '" stroke="' + (on ? '#3fe08a' : faint) + '" opacity="' + (on ? .85 : 1) + '"></rect>'; }
-        c += T(gx + 7, gy0 + 15, 'fists up', 'middle');
-        const tx = gx + 34, lines = q > 0 && q < 1 ? ['NOW', 'Look ' + this.compass(cur.az), Math.max(1, fists) + ' fist' + (fists > 1 ? 's' : '') + ' up · ' + Math.round(cur.el) + '°'] : ['AT ' + stops[0], 'Look ' + Lb.r, 'low · 1 fist up'];
+        c += T(gx + 7, gy0 + 15, 'height', 'middle');
+        const tx = gx + 34, lines = q > 0 && q < 1 ? ['NOW', 'Look ' + this.compass(cur.az), Math.max(1, Math.round(cur.el)) + '° up'] : ['AT ' + stops[0], 'Look ' + Lb.r, 'low · 10° up'];
         c += T(tx, 34, lines[0], 'start') + '<text x="' + tx + '" y="62" font-family="Red Hat Display,sans-serif" font-size="24" font-weight="600" fill="' + ink + '">' + lines[1] + '</text>' + T(tx, 84, lines[2], 'start', ink);
         c += T(tx, 112, 'Peak ' + stops[1] + ' · gone ' + stops[2], 'start');
       }
       return svg(c);
     }
-    // 01 horizon: a window onto the sky you see facing the pass. Ground and compass along the bottom, a fist ruler up the side,
+    // 01 horizon: a window onto the sky you see facing the pass. Ground and compass along the bottom, a height ruler up the side,
     // the path with numbered moments, and a key under it that reads like a sighting notice
     const ex = o.ox || 0, legH = mini ? 0 : 66, gH = mini ? 13 : 46, base = H - legH - gH, top = mini ? 3 : 16;
     const padL = mini ? 6 : 74, padR = mini ? 6 : 24, wrap = a => ((a % 360) + 540) % 360 - 180, half = Math.max(70, Math.min(125, Math.max(...pts.map(p => Math.abs(wrap(p.az - Lb.face)))) + 14));
@@ -412,14 +426,17 @@ export class Logic extends Component {
     const id = o.id, skyA = dk ? ['rgba(14,20,32,0)', 'rgba(16,24,38,.72)', 'rgba(34,52,70,.7)'] : ['rgba(226,220,240,0)', 'rgba(222,216,240,.55)', 'rgba(244,226,214,.75)'];
     const ground = dk ? '#0b0d0e' : '#d3cdc2', gInk = dk ? 'rgba(236,232,223,.86)' : '#2a2d2e', gDim = dk ? 'rgba(236,232,223,.46)' : 'rgba(29,32,33,.5)';
     let c = '<defs><linearGradient id="hS' + id + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + skyA[0] + '"></stop><stop offset=".35" stop-color="' + skyA[1] + '"></stop><stop offset="1" stop-color="' + skyA[2] + '"></stop></linearGradient>'
-      + '<radialGradient id="hW' + id + '" cx="' + f(X(Math.abs(wrap(Lb.sunAz - Lb.face)) < half ? Lb.sunAz : Lb.face + Math.sign(wrap(Lb.sunAz - Lb.face)) * half)) + '" cy="' + f(base) + '" r="' + f((W + 2 * ex) * .45) + '" gradientUnits="userSpaceOnUse" gradientTransform="translate(0 ' + f(base) + ') scale(1 .38) translate(0 ' + f(-base) + ')"><stop offset="0" stop-color="#f0a46e" stop-opacity="' + (dk ? .3 : .35) + '"></stop><stop offset="1" stop-color="#f0a46e" stop-opacity="0"></stop></radialGradient></defs>';
-    c += '<rect x="' + (-ex) + '" y="0" width="' + (W + 2 * ex) + '" height="' + f(base + 6) + '" fill="url(#hS' + id + ')"></rect><rect x="' + (-ex) + '" y="0" width="' + (W + 2 * ex) + '" height="' + f(base + 6) + '" fill="url(#hW' + id + ')"></rect>';
+      + '<radialGradient id="hW' + id + '" cx="' + f(X(Math.abs(wrap(Lb.sunAz - Lb.face)) < half ? Lb.sunAz : Lb.face + Math.sign(wrap(Lb.sunAz - Lb.face)) * half)) + '" cy="' + f(base) + '" r="' + f((W + 2 * ex) * .45) + '" gradientUnits="userSpaceOnUse" gradientTransform="translate(0 ' + f(base) + ') scale(1 .38) translate(0 ' + f(-base) + ')"><stop offset="0" stop-color="#f0a46e" stop-opacity="' + (dk ? .3 : .35) + '"></stop><stop offset="1" stop-color="#f0a46e" stop-opacity="0"></stop></radialGradient>'
+      // the sky fades in from nothing at the top, so the chart has no edge against the page
+      + '<linearGradient id="hF' + id + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"></stop><stop offset=".5" stop-color="#fff" stop-opacity="1"></stop></linearGradient>'
+      + '<mask id="hM' + id + '" maskUnits="userSpaceOnUse" x="' + (-ex) + '" y="0" width="' + (W + 2 * ex) + '" height="' + f(base + 6) + '"><rect x="' + (-ex) + '" y="0" width="' + (W + 2 * ex) + '" height="' + f(base + 6) + '" fill="url(#hF' + id + ')"></rect></mask></defs>';
+    c += '<g mask="url(#hM' + id + ')"><rect x="' + (-ex) + '" y="0" width="' + (W + 2 * ex) + '" height="' + f(base + 6) + '" fill="url(#hS' + id + ')"></rect><rect x="' + (-ex) + '" y="0" width="' + (W + 2 * ex) + '" height="' + f(base + 6) + '" fill="url(#hW' + id + ')"></rect></g>';
     if (dk) { let sd = 7; const rn = () => (sd = (sd * 16807) % 2147483647) / 2147483647; for (let k = 0; k < (mini ? 10 : 46); k++) { const sx = -ex + rn() * (W + 2 * ex), sy = top + rn() * (base - top - 16), sr = .35 + rn() * (mini ? .4 : .8); c += '<circle cx="' + f(sx) + '" cy="' + f(sy) + '" r="' + f(sr) + '" fill="#ece8df" opacity="' + f(.2 + rn() * .55) + '"></circle>'; } }
     if (!mini) {
-      // height in fists: a fist at arm's length is about 10 degrees
+      // height in degrees above the horizon
       const rx = padL - 14; c += '<path d="M' + rx + ' ' + f(Y(0)) + 'V' + f(Y(90)) + '" stroke="' + gDim + '" stroke-width="1"></path>';
       for (let e2 = 10; e2 <= 90; e2 += 10) { const big = e2 % 30 === 0; c += '<path d="M' + (rx - (big ? 6 : 3)) + ' ' + f(Y(e2)) + 'H' + rx + '" stroke="' + gDim + '"></path>'; if (big && e2 < 90) c += '<path d="M' + padL + ' ' + f(Y(e2)) + 'H' + (W - padR) + '" stroke="' + (dk ? 'rgba(236,232,223,.07)' : 'rgba(29,32,33,.07)') + '"></path>'; }
-      [[10, '1 fist'], [30, '3 fists'], [60, '6 fists']].forEach(([e2, l]) => { c += T(rx - 9, Y(e2) + 3.5, l, 'end', gInk); });
+      [[10, '10°'], [30, '30°'], [60, '60°']].forEach(([e2, l]) => { c += T(rx - 9, Y(e2) + 3.5, l, 'end', gInk); });
       c += T(rx + 6, Y(90) + 3.5, 'overhead', 'start', gDim);
     }
     // the ground: a low, quiet skyline, lit along its rim by the last of the twilight
@@ -436,7 +453,7 @@ export class Logic extends Component {
     c += trail(XY);
     if (!mini) {
       // numbered moments on the path, and the key underneath that explains them
-      const pk = pts.reduce((b, p, k) => p.el > pts[b].el ? k : b, 0), ms = [[pts[0], 1, 'APPEARS', stops[0], Lb.r + ' · 1 fist up'], [pts[pk], 2, 'HIGHEST', stops[1], Lb.h + ' · ' + Lb.hf + ' fist' + (Lb.hf > 1 ? 's' : '') + ' up'], [pts[n], 3, 'GONE', stops[2], Lb.g + ' · fades low']];
+      const pk = pts.reduce((b, p, k) => p.el > pts[b].el ? k : b, 0), ms = [[pts[0], 1, 'APPEARS', stops[0], Lb.r + ' · 10° up'], [pts[pk], 2, 'HIGHEST', stops[1], Lb.h + ' · ' + Lb.he + '° up'], [pts[n], 3, 'GONE', stops[2], Lb.g + ' · fades low']];
       ms.forEach(([p, k]) => { const [x, y] = XY(p), ty = y - 17; c += '<path d="M' + f(x) + ' ' + f(y - 5) + 'V' + f(ty + 7) + '" stroke="' + gDim + '"></path><circle cx="' + f(x) + '" cy="' + f(ty) + '" r="7.5" fill="' + (dk ? '#14181a' : '#f4f1ea') + '" stroke="' + (k === 2 ? '#8fe0bd' : '#b8a6e0') + '" stroke-width="1.2"></circle><text x="' + f(x) + '" y="' + f(ty + 3.4) + '" font-family="Red Hat Display,sans-serif" font-size="9.5" font-weight="700" fill="' + gInk + '" text-anchor="middle">' + k + '</text>'; });
       const ly0 = H - legH + 14, L0 = Math.max(16, padL - 40), colW = (W - padR - L0) / 3;
       ms.forEach(([p, k, lab, tm, det2], j) => {
@@ -444,7 +461,7 @@ export class Logic extends Component {
         c += '<circle cx="' + f(x0) + '" cy="' + f(ly0 + 2) + '" r="6.5" fill="none" stroke="' + (k === 2 ? '#8fe0bd' : '#b8a6e0') + '" stroke-width="1.1"></circle><text x="' + f(x0) + '" y="' + f(ly0 + 5.2) + '" font-family="Red Hat Display,sans-serif" font-size="8.5" font-weight="700" fill="' + gInk + '" text-anchor="middle">' + k + '</text>';
         c += T(x0 + 12, ly0 + 5.5, lab, 'start', gDim) + '<text x="' + f(x0 - 6) + '" y="' + f(ly0 + 27) + '" font-family="Red Hat Display,sans-serif" font-size="18" font-weight="600" fill="' + gInk + '">' + tm + '</text>' + T(x0 - 6, ly0 + 43, det2, 'start', gDim);
       });
-      if (q > 0 && q < 1) { const [bx, by] = XY(cur); c += T(bx + 10, by + 22, 'NOW · ' + this.compass(cur.az) + ' · ' + Math.max(1, Math.round(cur.el / 10)) + ' fists up', 'start', '#8ff7bf'); }
+      if (q > 0 && q < 1) { const [bx, by] = XY(cur); c += T(bx + 10, by + 22, 'NOW · ' + this.compass(cur.az) + ' · ' + Math.max(1, Math.round(cur.el)) + '° up', 'start', '#8ff7bf'); }
     }
     return svg(c);
   }
@@ -452,8 +469,10 @@ export class Logic extends Component {
     const a = this.skyArgs; if (!a) return;
     [[this.skyBigEl, false], [this.skyMiniEl, true]].forEach(([el, mini]) => {
       if (!el) return; const W = mini ? 112 : Math.round(el.clientWidth), H = mini ? 72 : Math.round(el.clientHeight); if (!W || !H) return;
-      const q = mini ? 0 : a.q, k = [a.kind, W, H, Math.round(q * 400), a.dark, a.times.join()].join('|'); if (el.dataset.k === k) return; el.dataset.k = k;
-      el.innerHTML = this.skySvg(a.kind, W, H, q, { mini, dark: mini ? a.cardDark : true, times: a.times, id: mini ? 'm' : 'b' });
+      const q = mini ? 0 : a.q, k = [a.kind, W, H, Math.round(q * 400), a.dark, a.times.join(), this.pgK].join('|'); if (el.dataset.k === k) return; el.dataset.k = k;
+      // big screens: draw at a reading size and let the picture scale up, so text and marks grow with the screen
+      const sc = mini ? 1 : Math.max(1, Math.min(2.4, H / 290, W / 760));
+      el.innerHTML = this.skySvg(a.kind, Math.round(W / sc), Math.round(H / sc), q, { mini, dark: mini ? a.cardDark : true, times: a.times, id: mini ? 'm' : 'b' });
     });
   }
   // ---------- In orbit: the IXORA globe (WebGL2, IXORA mode), the craft drawn over it ----------
@@ -492,13 +511,51 @@ export class Logic extends Component {
     if (o.id.startsWith('cat:')) { this.pickObj = o; this.OB = null; }
     this.setState({ osel: o.id, oq: '' }); if (this.gv) { this.gv.fly = true; this.gv.touch = performance.now(); }
   }
+  // the doorway: the chosen tab sinks into the page, a seam runs along the lip and a prism falls through
+  placeDoor() {
+    const root = this.rootEl; if (!root) return;
+    root.querySelectorAll('.xhead, .xbar').forEach(box => {
+      const b = box.querySelector('button[aria-current="page"]'); if (!b || !b.offsetWidth) return;
+      const r0 = box.getBoundingClientRect(), r = b.getBoundingClientRect(), dx = Math.round(r.left - r0.left), dw = Math.round(r.width), up = box.classList.contains('xbar');
+      const was = box._dx, idx = [...b.parentNode.querySelectorAll('button')].filter(x => x.closest('.xhead, .xbar') === box).indexOf(b);
+      if (was === dx && box._dw === dw) return;
+      const jump = box._idx == null ? 0 : Math.abs(idx - box._idx), dur = was == null || !this.motionOn() ? 0 : Math.min(.42, .18 + .12 * jump);
+      box.style.setProperty('--ddur', dur + 's'); box.style.setProperty('--dx', dx + 'px'); box.style.setProperty('--dw', dw + 'px');
+      box.style.setProperty('--dy', up ? '0px' : Math.round(r.top - r0.top) + 'px'); box.style.setProperty('--dh', Math.round(up ? r.bottom - r0.top : r0.bottom - r.top) + 'px');
+      box._dx = dx; box._dw = dw; box._idx = idx;
+      if (dur) { box.classList.add('dmove'); clearTimeout(box._dt); box._dt = setTimeout(() => box.classList.remove('dmove'), dur * 1000 + 160); }
+    });
+  }
+  isHidden(id) { return !!(this.state.hide || {})[id]; }
+  toggleHide(id) {
+    const h = { ...(this.state.hide || {}) }; if (h[id]) delete h[id]; else h[id] = 1;
+    try { localStorage.setItem('apogee.hide', JSON.stringify(h)); } catch (e) {}
+    this.gK = ''; this.setState({ hide: h });
+  }
+  // the families shown as rows, each can be focused or hidden
+  groupDefs() {
+    return [['g:starlink', 'Starlink', ['starlink'], 's'], ['g:oneweb', 'OneWeb', ['oneweb'], 'o'], ['g:kuiper', 'Kuiper', ['kuiper'], 'k'],
+      ['g:nav', 'Navigation', ['gps', 'galileo', 'glonass', 'beidou'], 'n', 'GPS, Galileo, GLONASS, BeiDou'], ['g:science', 'Science', ['science'], 'h'], ['g:other', 'Everything else', ['other'], 'c']];
+  }
+  groupStats(gs) {
+    const cat = catalog(); if (!cat) return null; this.gst = this.gst && this.gst.cat === cat ? this.gst : { cat, m: {} };
+    const key = gs.join(); if (this.gst.m[key]) return this.gst.m[key];
+    const ix = gs.map(g => cat.groups.indexOf(g)), alts = [], incs = [];
+    for (let k = 0; k < cat.n; k++) if (ix.includes(cat.group[k])) { const o = k * 12; alts.push((cat.gpu[o + 3] - 1) * 6378.137); incs.push(cat.gpu[o + 2] * 180 / Math.PI); }
+    alts.sort((a, b) => a - b); incs.sort((a, b) => a - b);
+    const q = (a, f) => a.length ? a[Math.min(a.length - 1, Math.floor(a.length * f))] : 0, r5 = x => Math.round(x / 10) * 10;
+    const st = { n: alts.length, lo: r5(q(alts, .05)), hi: r5(q(alts, .95)), il: q(incs, .05), ih: q(incs, .95) };
+    return (this.gst.m[key] = st);
+  }
+  hiddenGroups() { const h = this.state.hide || {}; return this.groupDefs().filter(d => h[d[0]]).flatMap(d => d[2]); }
   // a tap on the globe picks the nearest craft within reach of the finger
   pickAt(e) {
     const cat = catalog(), el = this.gEl, v = this.gv; if (!cat || !el || !v) return;
     const rc = el.getBoundingClientRect(), x0 = e.clientX - rc.left, y0 = e.clientY - rc.top, W0 = rc.width, H0 = rc.height;
     const R0 = this.gR || 150, cx = W0 / 2, cy = H0 * .53, B = this.gBasis(), P = this.swBuf = swarmAt(Date.now(), this.swBuf);
-    let best = -1, bd = (e.pointerType === 'touch' ? 24 : 14) ** 2;
+    let best = -1, bd = (e.pointerType === 'touch' ? 24 : 14) ** 2; const hg = this.hiddenGroups().map(g => cat.groups.indexOf(g));
     for (let k = 0; k < cat.n; k++) {
+      if (hg.includes(cat.group[k])) continue;
       const a = P[k * 3], b = P[k * 3 + 1], c = P[k * 3 + 2];
       const x = a * B.E[0] + b * B.E[1] + c * B.E[2], y = a * B.N[0] + b * B.N[1] + c * B.N[2], z = a * B.C[0] + b * B.C[1] + c * B.C[2];
       if (z < 0 && x * x + y * y < 1) continue;
@@ -520,7 +577,7 @@ export class Logic extends Component {
   gShader() {
     return `#version 300 es
 precision highp float;
-uniform sampler2D T, Dy, Nt; uniform mat3 M; uniform vec3 S, Lw; uniform float R, swL, swA, hasD, hasN, tt, spread, dur, lightPg, dim, liftAt, bPos, sty, fl, pul; uniform int md0, md1, kind; uniform vec2 C, TS;
+uniform sampler2D T, Dy, Nt; uniform mat3 M; uniform vec3 S, Lw; uniform float R, swL, swA, hasD, hasN, tt, spread, dur, lightPg, dim, liftAt, bPos, sty, fl, pul, rt; uniform int md0, md1, mdT, kind; uniform vec2 C, TS;
 out vec4 o; const float PI = 3.14159265;
 vec3 gN, gn, gV, gDay, gLt; float gH, gIsL, gInL, gInD, gDl, gDN, gSd, gDayF, gFres, gF, gW, gTw, gLon, gLum;
 vec3 irid(float t) { return .55 + .45 * cos(6.283 * vec3(t, t + .33, t + .67)); }
@@ -588,7 +645,8 @@ void main() {
   gF = gH * 22.12; gW = fwidth(gF) + 1e-4; gSd = dot(gN, S); gTw = fwidth(gSd) + 1e-5; gDayF = smoothstep(-.1, .1, gSd);
   float q = 1. - nv.z; gFres = q * q * q;
   gDay = hasD > .5 ? textureGrad(Dy, uv, gx, gy).rgb : vec3(.55); gLt = hasN > .5 ? textureGrad(Nt, uv, gx, gy).rgb : vec3(0.); gLum = dot(gLt, vec3(.3, .5, .2));
-  vec3 col = shade(md1); float al0 = 1.;
+  // a new pick mid-flight: whatever already landed melts from the old target into the new one
+  vec3 col = rt < 1. ? mix(shade(mdT), shade(md1), rt) : shade(md1); float al0 = 1.;
   if (kind >= 0) {
     // between the two: a faint glass core, so the points have a planet to leave and to return to
     bool Lp = lightPg > .5; vec3 cc = Lp ? vec3(.88, .87, .84) : vec3(.11, .12, .13); float ca = (Lp ? .14 : .42) + gFres * (Lp ? .3 : .35);
@@ -606,7 +664,7 @@ void main() {
     return `#version 300 es
 precision highp float;
 in vec2 cn; in vec4 pd;
-uniform sampler2D T, Dy; uniform mat3 M; uniform vec2 C, VP; uniform vec3 Ax; uniform float R, dpr, tt, spread, dur, hasD, lightPg, caus, style, bPos, nK; uniform int kind, md0, md1;
+uniform sampler2D T, Dy; uniform mat3 M; uniform vec2 C, VP; uniform vec3 Ax; uniform float R, dpr, tt, spread, dur, hasD, lightPg, caus, style, bPos, nK, rt; uniform int kind, md0, md1, mdT;
 out vec4 vC; out vec4 vS; out vec3 vG; out float vB;
 const float PI = 3.14159265; const vec3 LV = vec3(-.5435, .6126, .5534);
 vec3 rotA(vec3 v, vec3 a, float t) { float c = cos(t), s = sin(t); return v * c + cross(a, v) * s + a * dot(a, v) * (1. - c); }
@@ -682,7 +740,7 @@ void main() {
   vec3 v1 = vec3(dot(p1, M[0]), dot(p1, M[1]), dot(p1, M[2])), v0 = vec3(dot(p0, M[0]), dot(p0, M[1]), dot(p0, M[2]));
   vec2 q1 = C + R * v1.xy, q0 = C + R * v0.xy;
   bool Lp = lightPg > .5; vec3 pearl = Lp ? vec3(.6, .62, .63) : vec3(.9, .9, .92);
-  vec3 cO = kind == 0 ? pearl : mix(matCol(md0, land, uv), pearl, .45), cN = mix(matCol(md1, land, uv), pearl, .45);
+  vec3 cO = kind == 0 ? pearl : mix(matCol(md0, land, uv), pearl, .45), cN = mix(rt < 1. ? mix(matCol(mdT, land, uv), matCol(md1, land, uv), rt) : matCol(md1, land, uv), pearl, .45);
   vec3 pr = mix(mix(vec3(.72, .59, .94), vec3(.51, .71, .98), smoothstep(0., .25, sd)), mix(vec3(.35, .86, .67), vec3(.98, .84, .43), smoothstep(.5, .75, sd)), smoothstep(.25, .5, sd));
   pr = mix(pr, vec3(.98, .63, .47), smoothstep(.8, 1., sd));
   vec3 cP = mix(pearl, Lp ? pr * .8 : pr, Lp ? .32 : .26);
@@ -788,7 +846,7 @@ void main() {
     const al = gl.getAttribLocation(pr, 'a'); gl.enableVertexAttribArray(al); gl.vertexAttribPointer(al, 2, gl.FLOAT, false, 0, 0);
     const tx = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tx); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.texImg);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    const U = {}; ['T', 'Dy', 'Nt', 'M', 'S', 'Lw', 'R', 'swL', 'swA', 'C', 'TS', 'hasD', 'hasN', 'md0', 'md1', 'kind', 'tt', 'spread', 'dur', 'lightPg', 'dim', 'liftAt', 'bPos', 'sty', 'fl', 'pul'].forEach(k => U[k] = gl.getUniformLocation(pr, k));
+    const U = {}; ['T', 'Dy', 'Nt', 'M', 'S', 'Lw', 'R', 'swL', 'swA', 'C', 'TS', 'hasD', 'hasN', 'md0', 'md1', 'kind', 'tt', 'spread', 'dur', 'lightPg', 'dim', 'liftAt', 'bPos', 'sty', 'fl', 'pul', 'rt', 'mdT'].forEach(k => U[k] = gl.getUniformLocation(pr, k));
     gl.useProgram(pr); gl.uniform1i(U.T, 0); gl.uniform1i(U.Dy, 1); gl.uniform1i(U.Nt, 2); gl.uniform2f(U.TS, this.texImg.width, this.texImg.height);
     const G = { gl, U, has: {}, pr, P: null };
     // the particles: 26,000 points on a sunflower spiral over the sphere, each a short streak drawn as one instanced quad
@@ -804,7 +862,7 @@ void main() {
           const ib = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, ib); gl.bufferData(gl.ARRAY_BUFFER, dat, gl.STATIC_DRAW);
           const lp = gl.getAttribLocation(pp, 'pd'); gl.enableVertexAttribArray(lp); gl.vertexAttribPointer(lp, 4, gl.FLOAT, false, 0, 0); gl.vertexAttribDivisor(lp, 1);
           gl.bindVertexArray(null); gl.bindBuffer(gl.ARRAY_BUFFER, b);
-          const PU = {}; ['T', 'Dy', 'M', 'C', 'VP', 'Ax', 'R', 'dpr', 'tt', 'spread', 'dur', 'hasD', 'lightPg', 'kind', 'md0', 'md1', 'caus', 'style', 'bPos', 'nK'].forEach(k => PU[k] = gl.getUniformLocation(pp, k));
+          const PU = {}; ['T', 'Dy', 'M', 'C', 'VP', 'Ax', 'R', 'dpr', 'tt', 'spread', 'dur', 'hasD', 'lightPg', 'kind', 'md0', 'md1', 'caus', 'style', 'bPos', 'nK', 'rt', 'mdT'].forEach(k => PU[k] = gl.getUniformLocation(pp, k));
           gl.useProgram(pp); gl.uniform1i(PU.T, 0); gl.uniform1i(PU.Dy, 1); gl.useProgram(pr);
           G.P = { pr: pp, vao, N, U: PU };
         }
@@ -843,8 +901,12 @@ void main() {
     const canGo = want !== 'earth' || !this.gGL || (this.gGL.has && this.gGL.has.day);
     if (want === 'earth' && this.gGL) this.gAux(this.gGL, 'day');
     const fxK = 4;
-    if (want !== gm.cur && canGo) { gm.prev = gm.cur; gm.cur = want; this.ga = motion && this.gGL && this.gGL.P ? (st2 => ({ kind: fxK, t0: now, md0: gm.prev, md1: want, style: st2, spread: st2 ? .35 : 1.1, dur: st2 ? 2.2 : 3.2 }))(String(this.props.grain || '01').startsWith('02') ? 1 : 0) : null; }
-    let ga = this.ga, tt = 0; if (ga) { tt = (now - ga.t0) / 1000; if (tt > ga.spread + .22 + ga.dur + .75) { this.ga = ga = null; } else busy = true; }
+    if (want !== gm.cur && canGo) {
+      // a new pick while particles are still in the air: steer them to it, never restart
+      if (this.ga && motion) { const g0 = this.ga, r0 = g0.rt0 ? Math.min(1, (now - g0.rt0) / 450) : 1; g0.mdT = r0 < 1 ? g0.mdT : g0.md1; g0.md1 = want; g0.rt0 = now; gm.cur = want; }
+      else { gm.prev = gm.cur; gm.cur = want; this.ga = motion && this.gGL && this.gGL.P ? (st2 => ({ kind: fxK, t0: now, md0: gm.prev, md1: want, style: st2, spread: st2 ? .35 : 1.1, dur: st2 ? 2.2 : 3.2 }))(String(this.props.grain || '01').startsWith('02') ? 1 : 0) : null; }
+    }
+    let ga = this.ga, tt = 0; if (ga) { tt = (now - ga.t0) / 1000; if (tt > ga.spread + .22 + ga.dur + .75 && (!ga.rt0 || now - ga.rt0 > 520)) { this.ga = ga = null; } else busy = true; }
     gm.mx = 1;
     // draw at most 30 a second while anything moves, else once a second (the craft move about 4 degrees a minute)
     const key = [W0, H0, this.rootEl.className, Math.round(v.lon * 50), Math.round(v.lat * 50), v.rev.toFixed(3), this.state.osel, Math.floor(t / 1000), sweepT < 0 ? -1 : Math.round(sweepT * 600), gm.cur, ga ? tt.toFixed(3) : -1].join('|');
@@ -859,7 +921,7 @@ void main() {
     if (G) {
       const gl = G.gl; if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
       gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
-      gl.uniformMatrix3fv(G.U.M, false, [...B.E, ...B.N, ...B.C]); gl.uniform3fv(G.U.S, S); gl.uniform3fv(G.U.Lw, Lw); const lightPg = this.rootEl.classList.contains('dk') ? 0 : 1; gl.useProgram(G.pr); gl.uniform1i(G.U.md0, MI[ga ? ga.md0 : gm.cur]); gl.uniform1i(G.U.md1, MI[ga ? ga.md1 : gm.cur]); gl.uniform1i(G.U.kind, ga ? ga.kind : -1); gl.uniform1f(G.U.tt, tt); gl.uniform1f(G.U.spread, ga ? ga.spread : 1); gl.uniform1f(G.U.dur, ga ? ga.dur : 1); gl.uniform1f(G.U.lightPg, lightPg); { const cl = x => Math.min(1, Math.max(0, x)), tr = ga && ga.kind === 4, s2 = tr && ga.style ? 1 : 0, T2 = ga ? ga.spread + .22 + ga.dur + .4 : 1;
+      gl.uniformMatrix3fv(G.U.M, false, [...B.E, ...B.N, ...B.C]); gl.uniform3fv(G.U.S, S); gl.uniform3fv(G.U.Lw, Lw); const lightPg = this.rootEl.classList.contains('dk') ? 0 : 1; gl.useProgram(G.pr); gl.uniform1i(G.U.md0, MI[ga ? ga.md0 : gm.cur]); gl.uniform1i(G.U.md1, MI[ga ? ga.md1 : gm.cur]); { const S5 = x => { x = Math.max(0, Math.min(1, x)); return x * x * x * (x * (x * 6 - 15) + 10); }; this.gRt = ga && ga.rt0 ? S5((now - ga.rt0) / 450) : 1; gl.uniform1f(G.U.rt, this.gRt); gl.uniform1i(G.U.mdT, MI[ga && ga.mdT ? ga.mdT : ga ? ga.md1 : gm.cur]); } gl.uniform1i(G.U.kind, ga ? ga.kind : -1); gl.uniform1f(G.U.tt, tt); gl.uniform1f(G.U.spread, ga ? ga.spread : 1); gl.uniform1f(G.U.dur, ga ? ga.dur : 1); gl.uniform1f(G.U.lightPg, lightPg); { const cl = x => Math.min(1, Math.max(0, x)), tr = ga && ga.kind === 4, s2 = tr && ga.style ? 1 : 0, T2 = ga ? ga.spread + .22 + ga.dur + .4 : 1;
         const tB = ga ? .11 + ga.spread * .5 + .15 * ga.dur : 0, tL = ga ? .11 + ga.spread * .5 + .92 * ga.dur : 0;
         const dm = !tr ? 0 : s2 ? (lightPg ? .14 : .3) * cl((tt - tB + .05) / .15) * (1 - cl((tt - tL) / .5)) : (lightPg ? .32 : .38) * cl(tt / .8) * (1 - cl((tt - (T2 - 1.1)) / 1.1));
         this.gBP = tr && !s2 ? -1.8 + 3.6 * cl(tt / (ga.spread + ga.dur)) : -9;
@@ -868,14 +930,14 @@ void main() {
       gl.uniform1f(G.U.swL, (sweepT < 0 ? 0 : sweepT * 2 * Math.PI - Math.PI)); gl.uniform1f(G.U.swA, sweepT < 0 ? 0 : 1); gl.uniform2f(G.U.C, cx0 * dpr, (H0 - cy0) * dpr); gl.drawArrays(gl.TRIANGLES, 0, 3);
       { const cat = catalog(); if (cat && (G.sw !== false || G.swCat !== cat)) { if (!G.sw || G.swCat !== cat) { G.sw = makeSwarm(gl, cat) || false; G.swCat = cat; }
         if (G.sw) { const so = this.orbObjs().find(o => o.id === this.state.osel), T3 = ga ? ga.spread + .22 + ga.dur : 0;
-          G.sw.draw({ M: [...B.E, ...B.N, ...B.C], C: [cx0 * dpr, (H0 - cy0) * dpr], VP: [W, H], R, dpr, tMs: t, gmst: realGmst(t), light: !!lightPg, sel: so && so.cat != null ? so.cat : -1, hov: -1, show: ga ? Math.max(0, Math.min(1, (tt - T3) / .6)) : 1, only: this.state.osel === 'stl' ? 'starlink' : null });
+          G.sw.draw({ M: [...B.E, ...B.N, ...B.C], C: [cx0 * dpr, (H0 - cy0) * dpr], VP: [W, H], R, dpr, tMs: t, gmst: realGmst(t), light: !!lightPg, sel: so && so.cat != null ? so.cat : -1, hov: -1, show: ga ? Math.max(0, Math.min(1, (tt - T3) / .6)) : 1, only: (() => { const d = this.groupDefs().find(x => x[0] === (this.state.osel === 'stl' ? 'g:starlink' : this.state.osel)); return d ? d[2] : null; })(), hide: this.hiddenGroups(), shell: this.state.osel === 'stl' ? this.state.shell : -1, hidIdx: this.orbObjs().filter(o => o.cat != null && this.isHidden(o.id)).map(o => o.cat).slice(0, 4) });
           gl.useProgram(G.pr); } } }
       if (ga && G.P) {
         const P = G.P, Ax = [0, 1, 2].map(i => B.N[i] * Math.cos(.42) + B.E[i] * Math.sin(.42));
         gl.useProgram(P.pr); gl.bindVertexArray(P.vao); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, lightPg ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE);
         gl.uniformMatrix3fv(P.U.M, false, [...B.E, ...B.N, ...B.C]); gl.uniform2f(P.U.C, cx0 * dpr, (H0 - cy0) * dpr); gl.uniform2f(P.U.VP, W, H); gl.uniform3fv(P.U.Ax, Ax);
         gl.uniform1f(P.U.R, R); gl.uniform1f(P.U.dpr, dpr); gl.uniform1f(P.U.tt, tt); gl.uniform1f(P.U.spread, ga.spread); gl.uniform1f(P.U.dur, ga.dur); gl.uniform1f(P.U.hasD, G.has.day ? 1 : 0); gl.uniform1f(P.U.lightPg, lightPg);
-        gl.uniform1f(P.U.nK, 26000 / P.N); gl.uniform1f(P.U.style, ga.style ? 1 : 0); gl.uniform1f(P.U.bPos, this.gBP); gl.uniform1i(P.U.kind, ga.kind); gl.uniform1i(P.U.md0, MI[ga.md0]); gl.uniform1i(P.U.md1, MI[ga.md1]);
+        gl.uniform1f(P.U.nK, 26000 / P.N); gl.uniform1f(P.U.style, ga.style ? 1 : 0); gl.uniform1f(P.U.bPos, this.gBP); gl.uniform1i(P.U.kind, ga.kind); gl.uniform1i(P.U.md0, MI[ga.md0]); gl.uniform1i(P.U.md1, MI[ga.md1]); gl.uniform1f(P.U.rt, this.gRt); gl.uniform1i(P.U.mdT, MI[ga.mdT || ga.md1]);
         // first the light the grains throw onto the page, very soft; then the grains themselves
         gl.uniform1f(P.U.caus, 1); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, P.N); gl.uniform1f(P.U.caus, 0); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, P.N); gl.disable(gl.BLEND); gl.bindVertexArray(null); gl.useProgram(G.pr);
       }
@@ -892,7 +954,7 @@ void main() {
     const show = Math.max(0, Math.min(1, (rev - .6) / .4)); if (!show) return; g.globalAlpha = show;
     const P = w => { const x = w[0] * B.E[0] + w[1] * B.E[1] + w[2] * B.E[2], y = w[0] * B.N[0] + w[1] * B.N[1] + w[2] * B.N[2], z = w[0] * B.C[0] + w[1] * B.C[1] + w[2] * B.C[2]; return [cx + x * R, cy - y * R, z >= 0 || x * x + y * y > 1]; };
     const ink = dark ? '236,232,223' : '29,32,33';
-    const OB = this.orbObjs();
+    const OB = this.orbObjs().filter(o => !this.isHidden(o.id)); if (sel && this.isHidden(sel.id)) sel = null;
     // Starlink: a faint shell of points
     g.fillStyle = 'rgba(' + ink + ',' + (dark ? .42 : .38) + ')';
     if (!catalog()) for (const s of this.SL) { const p = P(this.satPos(s, t)); if (p[2]) { g.beginPath(); g.arc(p[0], p[1], .9, 0, 6.283); g.fill(); } }
@@ -1006,7 +1068,7 @@ void main() {
     const land = dark ? [.19, .2, .21] : [.966, .957, .937], sea = dark ? [.075, .086, .092] : [.835, .82, .784];
     const du = 1 / TW, dv = 1 / TH, sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
     let pad = null;
-    const L0 = L[0], L1 = L[1], L2 = L[2], S0 = S[0], S1 = S[1], S2 = S[2], lm = dark ? .5 : .8, lw = dark ? .3 : .42, tm = dark ? .55 : .75, fm = dark ? .35 : .14, fa = dark ? .1 : .06;
+    const L0 = L[0], L1 = L[1], L2 = L[2], S0 = S[0], S1 = S[1], S2 = S[2], lm = dark ? .5 : .8, lw = dark ? .3 : .42, tm = dark ? .55 : .75, fm = dark ? .12 : .14, fa = dark ? 0 : .06;
     const lipA = dark ? .14 : .22, shdA = dark ? .35 : .16, shsA = dark ? .3 : .13, hiC = dark ? .92 : 1, loC0 = dark ? 0 : .48, loC1 = dark ? 0 : .5;
     const fRow = mem.f, sRow = mem.s, mRow = mem.m;
     for (let y = y1 - 1; y >= y0; y--) {
@@ -1185,30 +1247,47 @@ void main() {
     if (tabOrbit) {
       const OB = this.orbObjs(), tn = Date.now(), deg = Math.PI / 180, ll = o => { const p = this.satPos(o, tn), la = Math.asin(p[2] / Math.hypot(...p)) / deg, lo = Math.atan2(p[1], p[0]) / deg; return Math.abs(la).toFixed(0) + '°' + (la >= 0 ? 'N' : 'S') + ' ' + Math.abs(lo).toFixed(0) + '°' + (lo >= 0 ? 'E' : 'W'); };
       const spd = o => o.spd || Math.round(Math.sqrt(398600.4 / (6371 + o.alt)) * 3600 / 100) * 100, pt0 = new Date(st.start + passOff * 1000), ptx = this.p2(pt0.getHours()) + ':' + this.p2(pt0.getMinutes());
-      const PASS = { iss: ['lit', 'Visible tonight', 'at ' + ptx + ', up to 64° (6 fists) in the SSW.', () => this.setState({ tab: 'now' })], css: ['pearl', 'Next visible Fri,', 'at 18:05, up to 32° (3 fists) in the SW.', null], hst: ['', 'Not visible from home.', 'Its orbit stays south of about 33° north.', null] };
+      const PASS = { iss: ['lit', 'Visible tonight', 'at ' + ptx + ', up to 64° in the SSW.', () => this.setState({ tab: 'now' })], css: ['pearl', 'Next visible Fri,', 'at 18:05, up to 32° in the SW.', null], hst: ['', 'Not visible from home.', 'Its orbit stays south of about 33° north.', null] };
       const o = OB.find(x => x.id === st.osel), cat = catalog(), nSL = cat ? (cat.counts.starlink || 0).toLocaleString('en') : '7,600+';
       if (o && o.cat != null) {
         const hm2 = ms => { const d = new Date(ms), tod = new Date().toDateString() === d.toDateString() || (ms - Date.now() < 18 * 3600e3 && d.getHours() < 6); return (tod ? '' : d.toLocaleDateString('en', { weekday: 'short' }) + ' ') + this.p2(d.getHours()) + ':' + this.p2(d.getMinutes()); };
         if (!home) PASS[o.id] = ['', 'Where is home?', 'Set it to see when it crosses your sky.', () => askHome(), 'Set home'];
         else {
           const nv = nextVisible(o.cat), na = nv ? null : nextAny(o.cat);
-          if (nv) { const soon = nv.rise - Date.now() < 20 * 3600e3, fi = fistsOf(nv.maxEl); PASS[o.id] = [soon ? 'lit' : 'pearl', (soon ? 'Visible ' : 'Next visible ') + hm2(nv.rise) + ',', 'up to ' + Math.round(nv.maxEl) + '° (' + fi + ' fist' + (fi > 1 ? 's' : '') + ') in the ' + cmp16(nv.maxAz) + '.', o.id === 'iss' && soon ? () => this.setState({ tab: 'now' }) : null, 'Tonight'];
+          if (nv) { const soon = nv.rise - Date.now() < 20 * 3600e3, fi = fistsOf(nv.maxEl); PASS[o.id] = [soon ? 'lit' : 'pearl', (soon ? 'Visible ' : 'Next visible ') + hm2(nv.rise) + ',', 'up to ' + Math.round(nv.maxEl) + '° in the ' + cmp16(nv.maxAz) + '.', o.id === 'iss' && soon ? () => this.setState({ tab: 'now' }) : null, 'Tonight'];
           } else PASS[o.id] = ['', 'Not visible in the next 4 days.', na ? 'It crosses at ' + hm2(na.rise) + ', in daylight or Earth’s shadow.' : 'It never climbs above 10° from home.', null];
         }
       }
       if (o && !PASS[o.id]) PASS[o.id] = ['', o.kind + (o.norad ? ' · NORAD ' + o.norad : ''), o.cospar ? '· launch ID ' + o.cospar : '', null];
       if (o) od = { name: o.name, kind: o.kind + (o.crew ? ' · ' + o.crew + ' aboard' : ' · uncrewed'), facts: [{ k: 'Height', v: o.alt, u: 'km' }, { k: 'Speed', v: spd(o).toLocaleString('en'), u: 'km/h' }, { k: 'Once round', v: o.P.toFixed(1), u: 'min' }, { k: 'Orbit tilt', v: o.inc.toFixed(1), u: '°' }], over: 'Now over ' + ll(o), hasChips: o.chips.length > 0, chips: o.chips, chipTitle: o.chipTitle || '', passCut: PASS[o.id][0], passT: PASS[o.id][1], passD: PASS[o.id][2], passBtn: PASS[o.id][4] || 'Tonight', passAct: PASS[o.id][3] };
-      else od = { name: 'Starlink', kind: cat ? 'Constellation · every satellite drawn' : 'Constellation · a sample is drawn', facts: [{ k: 'In orbit', v: nSL, u: '' }, { k: 'Shells', v: 4, u: '' }, { k: 'Height', v: '540–570', u: 'km' }, { k: 'Orbit tilt', v: '43–98', u: '°' }], over: 'Trains are brightest a day or two after a launch', hasChips: false, chips: [], chipTitle: '', passCut: '', passT: 'No train forecast', passD: 'over home this week.', passAct: null };
-      const pick = id => () => { this.setState({ osel: id }); if (this.gv) { this.gv.fly = id !== 'stl'; this.gv.touch = performance.now(); } };
-      orows = OB.map(x => ({ name: x.name, sub: x.crew ? x.crew + ' aboard · ' + x.chips.length + ' docked' : x.kind, alt: x.alt + ' km', pos: ll(x), dot: x.dot, on: st.osel === x.id ? 'true' : 'false', cls: st.osel === x.id ? 'sunk' : 'raised', pick: pick(x.id) }))
-        .concat([{ name: 'Starlink', sub: nSL + ' in orbit · all drawn', alt: '340–570 km', pos: cat ? 'live' : 'sample shown', dot: 's', on: st.osel === 'stl' ? 'true' : 'false', cls: st.osel === 'stl' ? 'sunk' : 'raised', pick: pick('stl') },
+      else {
+        // a family: Starlink (with its shells) or any other group of craft
+        const gid = st.osel === 'stl' || !st.osel ? 'g:starlink' : st.osel, d = this.groupDefs().find(x => x[0] === gid) || this.groupDefs()[0], gsx = this.groupStats(d[2]);
+        const shells = gid === 'g:starlink' && cat ? cat.shells : [], sh = shells.find(x => x.id === st.shell);
+        const n = sh ? sh.n : gsx ? gsx.n : 0, lo = sh ? sh.alt : gsx ? gsx.lo : 0, hi = sh ? sh.alt : gsx ? gsx.hi : 0;
+        od = { name: d[1], kind: (gid === 'g:starlink' ? 'Constellation' : 'Group') + ' · every craft drawn', facts: [{ k: 'In orbit', v: n.toLocaleString('en'), u: '' }, { k: gid === 'g:starlink' ? 'Shells' : 'Families', v: gid === 'g:starlink' ? shells.filter(x => x.key !== 'move' && x.key !== 'other').length : d[2].length, u: '' }, { k: 'Height', v: lo === hi ? '~' + lo.toLocaleString('en') : lo.toLocaleString('en') + '–' + hi.toLocaleString('en'), u: 'km' }, { k: 'Orbit tilt', v: sh ? sh.inc.toFixed(1) : gsx ? Math.round(gsx.il) + '–' + Math.round(gsx.ih) : '–', u: '°' }],
+          over: d[4] || (gid === 'g:starlink' ? 'Trains are brightest a day or two after a launch' : 'Tap any dot to see that craft'), hasChips: false, chips: [], chipTitle: '', passCut: '', passT: 'Tap a dot', passD: 'to follow one craft and see when it passes over.', passAct: null,
+          dd: shells.length ? { open: !!st.ddOpen, label: 'Shell', value: sh ? sh.label : 'All Starlink', toggle: () => { const open = !st.ddOpen; this.setState({ ddOpen: open }); if (open) { const off = ev => { if (ev.target.closest && ev.target.closest('.udd')) return; document.removeEventListener('pointerdown', off, true); this.setState({ ddOpen: false }); }; setTimeout(() => document.addEventListener('pointerdown', off, true), 0); } },
+            opts: [{ id: -1, label: 'All Starlink', sub: (cat.counts.starlink || 0).toLocaleString('en') + ' craft' }, ...shells.map(x => ({ id: x.id, label: x.label, sub: x.n.toLocaleString('en') + ' · ' + x.sub }))].map((x, i, all) => { const on = x.id === st.shell; return { ...x, on, cls: on ? 'on' : '', pick: () => this.setState({ shell: x.id, ddOpen: false }), delay: '0ms' }; }) } : null };
+        if (od.dd) { const si = od.dd.opts.findIndex(x => x.on); od.dd.sel = si; od.dd.opts.forEach((x, i) => x.delay = (Math.abs(i - si) * 25) + 'ms'); }
+      }
+      const pick = id => () => { this.setState({ osel: id, ddOpen: false }); if (this.gv) { this.gv.fly = id !== 'stl' && !id.startsWith('g:'); this.gv.touch = performance.now(); } };
+      const eye = (id, name) => { const hid = this.isHidden(id); return { hideId: id, hidden: hid, eyeIc: hid ? 'ic-eye-off' : 'ic-eye', eyeLabel: (hid ? 'Show ' : 'Hide ') + name, eyeOn: hid ? 'false' : 'true', toggleEye: e => { e.stopPropagation(); this.toggleHide(id); } }; };
+      const gRows = cat ? this.groupDefs().filter(d => d[0] !== 'g:starlink').map(d => { const g2 = this.groupStats(d[2]); return g2 && g2.n ? { name: d[1], sub: g2.n.toLocaleString('en') + ' in orbit' + (d[4] ? ' · ' + d[4] : ''), alt: g2.lo === g2.hi ? g2.lo + ' km' : g2.lo.toLocaleString('en') + '–' + g2.hi.toLocaleString('en') + ' km', pos: 'live', dot: d[3], on: st.osel === d[0] ? 'true' : 'false', cls: (st.osel === d[0] ? 'sunk' : 'raised') + (this.isHidden(d[0]) ? ' ohid' : ''), pick: pick(d[0]), ...eye(d[0], d[1]) } : null; }).filter(Boolean) : [];
+      orows = OB.map(x => ({ name: x.name, sub: x.crew ? x.crew + ' aboard · ' + x.chips.length + ' docked' : x.kind, alt: x.alt + ' km', pos: ll(x), dot: x.dot, on: st.osel === x.id ? 'true' : 'false', cls: (st.osel === x.id ? 'sunk' : 'raised') + (this.isHidden(x.id) ? ' ohid' : ''), pick: pick(x.id), ...eye(x.id, x.name) }))
+        .concat([{ name: 'Starlink', sub: nSL + ' in orbit · all drawn', alt: (() => { const g2 = this.groupStats(['starlink']); return g2 ? g2.lo + '–' + g2.hi + ' km' : '340–570 km'; })(), pos: cat ? 'live' : 'sample shown', dot: 's', on: st.osel === 'stl' ? 'true' : 'false', cls: (st.osel === 'stl' ? 'sunk' : 'raised') + (this.isHidden('g:starlink') ? ' ohid' : ''), pick: pick('stl'), ...eye('g:starlink', 'Starlink') }, ...gRows,
           ...(() => { const ssE = live0 ? nextOf(/starship/i, st.start) : E[0]; return ssE ? [{ name: 'Starship', sub: 'Not in orbit · next flight', alt: '—', pos: 'in ' + this.inStr(ssE.off - el), dot: 'x', on: 'false', cls: 'raised', pick: () => this.setState({ tab: 'now', sel: live0 ? (ssE.id === E[0].id ? null : ssE.id) : null }) }] : []; })()]);
     }
     const oqHits = tabOrbit && st.oq ? find(st.oq, 12) : [];
     const oqRows = oqHits.map(k => { const c = catalog(); return { name: this.catObj(k).name, sub: (GROUP_LABEL[c.groups[c.group[k]]] || 'Satellite') + ' · NORAD ' + c.norad[k], pick: () => this.pickCat(k) }; });
     const tabs = [['now', 'Now', 'ic-clock'], ['launches', 'Launches', 'ic-calendar'], ['orbit', 'In orbit', 'ic-globe'], ['fleet', 'Fleet', 'ic-rocket']].map(([id, label, ic]) => ({ label, ic, cur: id === (st.tab || 'now') ? 'page' : 'false', weight: id === (st.tab || 'now') ? 600 : 400, seam: id === (st.tab || 'now') ? 'seam lit' : '', seamLit: id === (st.tab || 'now') ? 'lit' : '', go: () => { if (id === 'now' || id === 'orbit') { this.setState({ tab: id }); if (this.bodyEl) this.bodyEl.scrollTop = 0; } else this.say(label + ' isn’t part of this prototype yet'); } }));
     const perm = (() => { try { return Notification.permission; } catch (e) { return 'unsupported'; } })();
+    const tp = themePref(), home2 = getHome();
+    const themeRows = [['light', 'Light', 'ic-sun'], ['dark', 'Dark', 'ic-moon'], ['auto', 'Match system', 'ic-auto']].map(([id, label, ic]) => ({ label, ic, on: tp === id ? 'true' : 'false', cls: tp === id ? 'on' : '', pick: () => { setTheme(id); this.setState({ more: false }); } }));
     return {
+      moreOpen: !!st.more, toggleMore: () => { const open = !st.more; this.setState({ more: open }); if (open) { const off = ev => { if (ev.target.closest && ev.target.closest('.xmenu, .xmore')) return; document.removeEventListener('pointerdown', off, true); this.setState({ more: false }); }; setTimeout(() => document.addEventListener('pointerdown', off, true), 0); } },
+      themeRows, homeLabel: home2 ? 'Forget home location' : 'Set home location', homeSub: home2 ? 'Passes stop until you set it again' : 'For passes over you', homeAct: () => { if (home2) setHome(null); else askHome(); this.setState({ more: false }); },
+      menuInstall: canInstall() && !isInstalled(), menuInstallAct: () => { install(); this.setState({ more: false }); },
       installOn: /[?&]install\b/.test(location.search) && canInstall() && !isInstalled(), doInstall: () => install(),
       slUp: 'Starlink · ' + (catalog() ? (catalog().counts.starlink || 0).toLocaleString('en') : '7,600+') + ' up',
       oq: st.oq || '', oqRows, oqNone: !!st.oq && !oqRows.length, oqOn: !!catalog(), oqPh: catalog() ? 'Search ' + catalog().n.toLocaleString('en') + ' satellites' : 'Loading satellites…', oqIn: e => this.setState({ oq: e.currentTarget.value }), oqKey: e => { if (e.key === 'Enter' && oqHits.length) this.pickCat(oqHits[0]); if (e.key === 'Escape') this.setState({ oq: '' }); },
@@ -1247,7 +1326,7 @@ void main() {
       rows, watchRows, watchEmpty: !watchRows.length, orbRef: n => { if (!n || n === this.orbEl) return; this.orbSig = ''; this.orbEl = n; }, passTime: (LP && new Date(LP.rise).toDateString() !== new Date().toDateString() && new Date(LP.rise).getHours() >= 6 ? new Date(LP.rise).toLocaleDateString('en', { weekday: 'short' }) + ' ' : '') + this.p2(pt.getHours()) + ':' + this.p2(pt.getMinutes()),
       passNeedHome: sc === 'Live' && !home, passNone: sc === 'Live' && !!home && !LP, askHome: () => askHome().then(ok => { if (!ok) this.say('Location is off for this site. Allow it in the browser to see passes.'); }),
       passHead: (() => { if (!LP) return 'Tonight over home'; const d = new Date(LP.rise), h = d.getHours(), dd = Math.round((new Date(d.toDateString()) - new Date(new Date(st.now).toDateString())) / 864e5); return dd === 0 && h >= 12 || dd === 1 && h < 4 ? 'Tonight over home' : dd <= 1 && h >= 4 && h < 12 ? (dd === 0 ? 'This morning over home' : 'Tomorrow morning over home') : 'Next over home'; })(),
-      passLine: Math.max(1, Math.round(pDur / 60)) + ' min · from ' + Lb.r + ', up to ' + Lb.he + '° (' + Lb.hf + ' fist' + (Lb.hf > 1 ? 's' : '') + ') in the ' + Lb.h + ', gone ' + Lb.g,
+      passLine: Math.max(1, Math.round(pDur / 60)) + ' min · from ' + Lb.r + ', up to ' + Lb.he + '° in the ' + Lb.h + ', gone ' + Lb.g,
       issLine: (() => { const S = station('iss'); return S ? (S.crew ?? '?') + ' aboard · ' + dockedLine(S) : '7 aboard · Crew Dragon and Soyuz docked'; })(),
       cssLine: (() => { const S = station('css'); return S ? (S.crew ?? '?') + ' aboard · ' + dockedLine(S) : '3 aboard · Shenzhou docked'; })(), passAlert: st.passAlert ? 'true' : 'false', togglePass: () => this.setState({ passAlert: !st.passAlert }), previewSky: () => this.setState({ skyPreview: true, skyLeft: false, skyStart: Date.now(), sel: null }),
       tabs, note: st.note, swPass: this.swH('pass'), leadChips, beadStyle, leadLand: (bdur * .8).toFixed(2) + 's',

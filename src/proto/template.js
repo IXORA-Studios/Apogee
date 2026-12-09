@@ -4,6 +4,16 @@ import { html } from './html.js';
 export default function template(v) {
   return html`<div class="ap ${v.rootCls}" ref=${v.rootRef} onPointerMove=${v.onMove} onPointerLeave=${v.onLeave} onPointerDown=${v.onDown}>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="ic-more" viewBox="0 0 24 24"><g fill="currentColor"><circle cx="6" cy="12" r="1.6"></circle><circle cx="12" cy="12" r="1.6"></circle><circle cx="18" cy="12" r="1.6"></circle></g></symbol>
+<symbol id="ic-eye" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.75 12C5 7.75 8.25 5.75 12 5.75S19 7.75 21.25 12C19 16.25 15.75 18.25 12 18.25S5 16.25 2.75 12Z"></path><circle cx="12" cy="12" r="3"></circle></g></symbol>
+<symbol id="ic-eye-off" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.6 6.1A9.6 9.6 0 0 1 12 5.75c3.75 0 7 2 9.25 6.25a14 14 0 0 1-2.2 3.05 M6.3 7.6C4.85 8.7 3.7 10.15 2.75 12 5 16.25 8.25 18.25 12 18.25c1.6 0 3.1-.36 4.45-1.1 M10 10a3 3 0 0 0 4 4 M4 4l16 16"></path></g></symbol>
+<symbol id="ic-check" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 12.5l4.25 4.25L18.5 7.75"></path></g></symbol>
+<symbol id="ic-sun" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="12" cy="12" r="4"></circle><path d="M12 2.75v2M12 19.25v2M2.75 12h2M19.25 12h2M5.45 5.45l1.4 1.4M17.15 17.15l1.4 1.4M5.45 18.55l1.4-1.4M17.15 6.85l1.4-1.4"></path></g></symbol>
+<symbol id="ic-moon" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 14.6A7.75 7.75 0 0 1 9.4 4.5a7.75 7.75 0 1 0 10.1 10.1Z"></path></g></symbol>
+<symbol id="ic-auto" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="12" cy="12" r="7.75"></circle><path d="M12 4.25v15.5" ></path><path d="M12 4.25a7.75 7.75 0 0 1 0 15.5Z" fill="currentColor" stroke="none"></path></g></symbol>
+<symbol id="ic-pin" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20.5s-6.25-5.6-6.25-10.25a6.25 6.25 0 0 1 12.5 0C18.25 14.9 12 20.5 12 20.5Z"></path><circle cx="12" cy="10.25" r="2.25"></circle></g></symbol>
+<symbol id="ic-down" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.75v10.5M7.75 11.5 12 15.75l4.25-4.25M5.25 19.25h13.5"></path></g></symbol>
+<symbol id="ic-chev" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 10l4 4 4-4"></path></g></symbol>
 <symbol id="ic-search" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6"></circle><path d="M15 15l5 5"></path></g></symbol>
 <symbol id="ic-rocket" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17V10.5C9 7.6 10.2 5.1 12 3.25c1.8 1.85 3 4.35 3 7.25V17Z M9 10.5h6 M9 13.5l-3 3V20l3-2 M15 13.5l3 3V20l-3-2 M12 17v3.75"></path></g></symbol>
 <symbol id="ic-station" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.75" width="4.5" height="6" rx="1"></rect><rect x="3" y="13.25" width="4.5" height="6" rx="1"></rect><rect x="16.5" y="4.75" width="4.5" height="6" rx="1"></rect><rect x="16.5" y="13.25" width="4.5" height="6" rx="1"></rect><path d="M5.25 10.75v2.5 M18.75 10.75v2.5 M5.25 12h4.25 M14.5 12h4.25"></path><circle cx="12" cy="12" r="2.5"></circle></g></symbol>
@@ -15,16 +25,25 @@ export default function template(v) {
 <symbol id="ic-collapse" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4.5V9H4.5 M19.5 9H15V4.5 M15 19.5V15h4.5 M4.5 15H9v4.5"></path></g></symbol><symbol id="ic-target" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="12" cy="12" r="6.5"></circle><circle cx="12" cy="12" r="1.6"></circle><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"></path></g></symbol><symbol id="ic-help" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"></circle><path d="M9.8 9.6a2.3 2.3 0 1 1 3.2 2.1c-.6.3-1 .8-1 1.5v.4 M12 16.6v.1"></path></g></symbol>
 </svg>
 
-<header class="nonamb" style="display:flex;align-items:center;justify-content:space-between;height:60px;padding:8px 20px 0;box-sizing:border-box;flex:0 0 auto">
+<header class="nonamb xhead" style="position:relative;z-index:6;display:flex;align-items:center;justify-content:space-between;height:60px;padding:8px 20px 0;box-sizing:border-box;flex:0 0 auto">
+<span class="dsl" aria-hidden="true"></span><span class="dsr" aria-hidden="true"></span><span class="dw" aria-hidden="true"><span class="dwg"></span><span class="dwp"></span></span>
 <div style="display:flex;align-items:center;gap:28px">
 <span style="font-family:'Red Hat Display',sans-serif;font-weight:700;font-size:15px;letter-spacing:.24em">APOGEE</span>
 <nav class="toptabs" aria-label="Main">
-${(v.tabs || []).map((t) => html`<button class="nav" onClick=${t.go} aria-current=${t.cur} style="font-weight:${t.weight}"><svg width="18" height="18" aria-hidden="true"><use href="#${t.ic}"></use></svg>${t.label}<span class="sg seam ${t.seamLit}"></span></button>`)}
+${(v.tabs || []).map((t) => html`<button class="nav ${t.cur === 'page' ? 'on' : 'raised'}" data-lit="1" onClick=${t.go} aria-current=${t.cur} style="font-weight:${t.weight}"><svg width="18" height="18" aria-hidden="true"><use href="#${t.ic}"></use></svg>${t.label}<span class="sg"></span></button>`)}
 </nav>
 </div>
 <div style="display:flex;gap:10px">
 <button class="lens" data-lit="1" aria-label="Ambient view" title="Ambient view" onClick=${v.enterAmbient}><span class="pr spec"></span><span class="gl"><svg class="hi" width="20" height="20" aria-hidden="true"><use href="#ic-expand"></use></svg><svg class="ink" width="20" height="20" aria-hidden="true"><use href="#ic-expand"></use></svg></span></button>
 <button class="lens" data-lit="1" aria-label="Search" onClick=${v.onSearch}><span class="pr spec"></span><span class="gl"><svg class="hi" width="20" height="20" aria-hidden="true"><use href="#ic-search"></use></svg><svg class="ink" width="20" height="20" aria-hidden="true"><use href="#ic-search"></use></svg></span></button>
+<button class="lens xmore" data-lit="1" aria-label="More" title="More" aria-haspopup="menu" aria-expanded=${v.moreOpen ? 'true' : 'false'} onClick=${v.toggleMore}><span class="pr spec"></span><span class="gl"><svg class="hi" width="20" height="20" aria-hidden="true"><use href="#ic-more"></use></svg><svg class="ink" width="20" height="20" aria-hidden="true"><use href="#ic-more"></use></svg></span></button>
+${v.moreOpen ? html`<div class="xmenu glass" role="menu" aria-label="More">
+<div class="mono xmh">Appearance</div>
+${v.themeRows.map((r) => html`<button class="xrow ${r.cls}" role="menuitemradio" aria-checked=${r.on} onClick=${r.pick}><span class="xseam"></span><svg width="20" height="20" aria-hidden="true"><use href="#${r.ic}"></use></svg><span class="xl">${r.label}</span><svg class="xchk" width="18" height="18" aria-hidden="true"><use href="#ic-check"></use></svg></button>`)}
+<div class="xsep"></div>
+<button class="xrow" role="menuitem" onClick=${v.homeAct}><span class="xseam"></span><svg width="20" height="20" aria-hidden="true"><use href="#ic-pin"></use></svg><span class="xl">${v.homeLabel}<span class="xsub">${v.homeSub}</span></span></button>
+${v.menuInstall ? html`<button class="xrow" role="menuitem" onClick=${v.menuInstallAct}><span class="xseam"></span><svg width="20" height="20" aria-hidden="true"><use href="#ic-down"></use></svg><span class="xl">Install Apogee<span class="xsub">Its own window, updates itself</span></span></button>` : null}
+</div>` : null}
 </div>
 </header>
 
@@ -163,7 +182,6 @@ ${v.tabOrbit ? html`
 <section class="ostage" aria-label="Globe: what is in orbit now. Drag to turn it.">
 <canvas ref=${v.gRef} class="oglobe" aria-hidden="true"></canvas>
 <canvas ref=${v.ovRef} class="oover" aria-hidden="true" onPointerDown=${v.gDown} onPointerMove=${v.gMove} onPointerUp=${v.gUp} onPointerCancel=${v.gUp}></canvas>
-<div class="mono ohud">In orbit now · ${v.oUtc} UTC</div>
 <div class="okeys"><button class="lens" data-lit="1" aria-label=${v.followLabel} title=${v.followLabel} aria-pressed=${v.followOn} onClick=${v.toggleFollow}><span class="pr spec"></span><span class="gl"><svg class="hi" width="20" height="20" aria-hidden="true"><use href="#ic-target"></use></svg><svg class="ink" width="20" height="20" aria-hidden="true"><use href="#ic-target"></use></svg></span><i class="ofollow ${v.followCls}"></i></button></div>
 <div class="omenu ${v.gmenuCls}">
 <svg class="oarc" viewBox="0 0 220 220" aria-hidden="true"><defs><linearGradient id="oarcG" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#b896f0"></stop><stop offset=".5" stop-color="#ece8df"></stop><stop offset="1" stop-color="#8fe0bd"></stop></linearGradient></defs><path d="M4 216 A 212 212 0 0 1 216 4" fill="none" stroke="url(#oarcG)" stroke-width="1.2" stroke-linecap="round" pathLength="1"></path></svg>
@@ -180,6 +198,10 @@ ${v.tabOrbit ? html`
 <div style="display:flex;align-items:center;gap:10px"><span class="seam lit" style="width:4px;height:20px;flex:0 0 auto"></span><div style="min-width:0"><div class="mono">${v.od.kind}</div><div style="font-family:'Red Hat Display',sans-serif;font-weight:600;font-size:24px;line-height:1.15">${v.od.name}</div></div></div>
 <div class="ofacts">${(v.od.facts || []).map((fa) => html`<div><div class="mono">${fa.k}</div><div class="ofv">${fa.v}<span>${fa.u}</span></div></div>`)}</div>
 <div class="mono" style="margin-top:12px;color:var(--ink)">${v.od.over}</div>
+${v.od.dd ? html`<div class="udd ${v.od.dd.open ? 'open' : ''}" style="--sel:${v.od.dd.sel};--n:${v.od.dd.opts.length}">
+<button class="raised udd-f" data-lit="1" aria-haspopup="listbox" aria-expanded=${v.od.dd.open ? 'true' : 'false'} onClick=${v.od.dd.toggle}><span class="mono">${v.od.dd.label}</span><span class="udd-v">${v.od.dd.value}</span><svg width="18" height="18" aria-hidden="true"><use href="#ic-chev"></use></svg></button>
+${v.od.dd.open ? html`<div class="udd-l glass" role="listbox" aria-label="Starlink shell">${v.od.dd.opts.map((o) => html`<button class="udd-o ${o.cls}" role="option" aria-selected=${o.on ? 'true' : 'false'} onClick=${o.pick} style="animation-delay:${o.delay}"><span class="xseam"></span><span class="xl">${o.label}<span class="xsub">${o.sub}</span></span><svg class="xchk" width="18" height="18" aria-hidden="true"><use href="#ic-check"></use></svg></button>`)}</div>` : null}
+</div>` : null}
 ${v.od.hasChips ? html`<div class="mono" style="margin-top:12px">${v.od.chipTitle}</div><div class="ochips">${(v.od.chips || []).map((ch) => html`<span class="ochip">${ch}</span>`)}</div>` : null}
 <div class="opass"><span class="seam ${v.od.passCut}" style="width:4px;height:28px;flex:0 0 auto"></span><span style="flex:1;font-size:13px;color:var(--ink2);line-height:1.35"><b style="color:var(--ink);font-weight:600">${v.od.passT}</b> ${v.od.passD}</span>${v.od.passAct ? html`<button class="raised key" data-lit="1" onClick=${v.od.passAct} style="font-weight:500;min-height:40px;padding:0 14px">${v.od.passBtn}</button>` : null}</div>
 </div>
@@ -187,13 +209,14 @@ ${v.od.hasChips ? html`<div class="mono" style="margin-top:12px">${v.od.chipTitl
 ${v.oqRows.length ? html`<div class="oqres">${v.oqRows.map((r) => html`<button class="raised row" data-lit="1" onClick=${r.pick}><span style="font-weight:600">${r.name}</span><span class="mono" style="letter-spacing:.06em">${r.sub}</span></button>`)}</div>` : null}
 ${v.oqNone ? html`<div class="mono" style="padding:8px 4px">No satellite by that name</div>` : null}
 <div class="mono" style="padding:12px 0 2px">Up there now</div>
-${(v.orows || []).map((r) => html`
-<button class="${r.cls} row" data-lit="1" aria-pressed=${r.on} onClick=${r.pick} style="display:flex;align-items:center;gap:12px;min-height:64px;padding:10px 14px;border-radius:16px;text-align:left;width:100%">
+${(v.orows || []).map((r) => html`<div class="orow">
+<button class="${r.cls} row" data-lit="1" aria-pressed=${r.on} onClick=${r.pick} style="display:flex;align-items:center;gap:12px;min-height:64px;padding:10px ${r.hideId ? 58 : 14}px 10px 14px;border-radius:16px;text-align:left;width:100%">
 <span class="odotw"><i class="odot ${r.dot}"></i></span>
 <span style="flex:1;min-width:0"><span style="display:block;font-weight:600;font-size:15px">${r.name}</span><span style="display:block;font-size:13px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${r.sub}</span></span>
 <span style="text-align:right;flex:0 0 auto"><span style="display:block;font-family:'Red Hat Mono',monospace;font-size:13px">${r.alt}</span><span class="mono" style="display:block">${r.pos}</span></span>
 </button>
-`)}
+${r.hideId ? html`<button class="oeye" aria-label=${r.eyeLabel} title=${r.eyeLabel} aria-pressed=${r.eyeOn} onClick=${r.toggleEye}><svg width="20" height="20" aria-hidden="true"><use href="#${r.eyeIc}"></use></svg></button>` : null}
+</div>`)}
 <div class="mono" style="padding:16px 0 0;letter-spacing:.08em">Orbits: CelesTrak · positions by SGP4</div>
 </div>
 </section>
@@ -204,8 +227,9 @@ ${(v.orows || []).map((r) => html`
 <div ref=${v.hitRef} role="scrollbar" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow=${v.barNow} aria-label="Scroll the page" onPointerDown=${v.bDown} onPointerMove=${v.bMove} onPointerUp=${v.bUp} onPointerCancel=${v.bUp} onPointerEnter=${v.bEnter} onPointerLeave=${v.bLeave} style="position:absolute;right:0;top:0;bottom:0;width:22px;touch-action:none;display:${v.barShow}"></div>
 </div>
 
-<nav class="tabs glass" aria-label="Main" style="flex:0 0 auto;justify-content:space-around;height:76px;padding:6px 8px 10px;box-sizing:border-box;border-radius:22px 22px 0 0">
-${(v.tabs || []).map((t) => html`<button onClick=${t.go} aria-current=${t.cur} style="position:relative;z-index:1;flex:1;border:0;background:none;font:inherit;color:var(--ink);display:flex;flex-direction:column;align-items:center;gap:4px;padding-top:6px;cursor:pointer;min-height:56px"><span class=${t.seam} style="width:20px;height:3px;border-radius:2px"></span><svg width="22" height="22" aria-hidden="true"><use href="#${t.ic}"></use></svg><span style="font-size:12px;font-weight:${t.weight}">${t.label}</span></button>`)}
+<nav class="tabs glass xbar" aria-label="Main" style="flex:0 0 auto;justify-content:space-around;height:76px;padding:6px 8px 10px;box-sizing:border-box;border-radius:22px 22px 0 0">
+<span class="dsl" aria-hidden="true"></span><span class="dsr" aria-hidden="true"></span><span class="dw up" aria-hidden="true"><span class="dwg"></span><span class="dwp"></span></span>
+${(v.tabs || []).map((t) => html`<button onClick=${t.go} aria-current=${t.cur} style="position:relative;z-index:1;flex:1;border:0;background:none;font:inherit;color:var(--ink);display:flex;flex-direction:column;align-items:center;gap:4px;padding-top:6px;cursor:pointer;min-height:56px"><svg width="22" height="22" aria-hidden="true"><use href="#${t.ic}"></use></svg><span style="font-size:12px;font-weight:${t.weight}">${t.label}</span></button>`)}
 </nav>
 
 ${v.sheetOpen ? html`

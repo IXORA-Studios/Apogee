@@ -5,6 +5,7 @@ import { loadCatalog } from './sky/catalog';
 import { loadLaunches } from './sky/launches';
 import { loadStations } from './sky/stations';
 import { startUpdates } from './app-update';
+import { isDark, onTheme } from './theme';
 
 type Props = Record<string, unknown>;
 
@@ -12,7 +13,7 @@ type Props = Record<string, unknown>;
 function readProps(): Props {
   const p: Props = { ...DEFAULTS };
   p.scenario = 'Live';
-  p.dark = matchMedia('(prefers-color-scheme: dark)').matches;
+  p.dark = isDark();
   p.motion = !matchMedia('(prefers-reduced-motion: reduce)').matches;
   const q = new URLSearchParams(location.search);
   for (const [k, v] of q) {
@@ -36,5 +37,5 @@ startUpdates();
 const root = document.getElementById('app')!;
 const draw = () => render(h(Main as any, readProps()), root);
 draw();
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
+onTheme(draw);
 addEventListener('hashchange', draw);

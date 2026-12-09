@@ -109,7 +109,7 @@ body{margin:0}
 .ap.sky{--limbH:250px}.sky .skyhide{display:none!important}.hero{min-height:max(560px,calc(100vh - 172px))}.toptabs{display:none}.cd{font-size:58px}.side{display:flex}.tabs{display:flex}
 .sidein{display:flex;flex-direction:column;gap:10px}
 @container (min-width:900px){.side .sidein{overflow-y:auto;flex:1 1 auto;min-height:0;padding:24px 28px 28px;scrollbar-width:none;-webkit-mask-image:linear-gradient(180deg,transparent 0,#000 20px,#000 calc(100% - 24px),transparent 100%);mask-image:linear-gradient(180deg,transparent 0,#000 20px,#000 calc(100% - 24px),transparent 100%)}.side .sidein::-webkit-scrollbar{display:none}}
-@container (min-width:900px){.ap{--limbH:170px;--G:96px}.body{flex-direction:row!important;overflow:hidden!important}.hero{min-height:0;height:auto;flex:1 1 auto!important;padding:16px 48px 0!important;overflow-y:auto}.fz{min-height:130px!important}.side{flex:0 0 400px;overflow-y:auto;margin:10px 26px 16px 0;border-radius:26px;background:var(--blade);padding:0!important;overflow:hidden!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.6),4px 6px 22px -8px rgba(36,48,44,.25)}.tabs{display:none!important}.toptabs{display:flex}.cd{font-size:104px}.sky .hero{overflow:hidden!important}.sky .cd{font-size:84px}.sky .fz{min-height:90px!important}.ap.sky{--limbH:clamp(230px,38vh,330px)}.edge{margin-left:-48px!important;margin-right:-48px!important}}
+@container (min-width:900px){.ap{--limbH:170px;--G:96px}.body{flex-direction:row!important;overflow:hidden!important}.hero{min-height:0;height:auto;flex:1 1 auto!important;padding:16px 48px 0!important;overflow-y:auto}.fz{min-height:130px!important}.side{flex:0 0 400px;overflow-y:auto;margin:10px 26px 16px 0;border-radius:26px;background:var(--blade);padding:0!important;overflow:hidden!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.6),4px 6px 22px -8px rgba(36,48,44,.25)}.tabs{display:none!important}.toptabs{display:flex}.cd{font-size:104px}.sky .hero{overflow:hidden!important}.sky .cd{font-size:84px}.sky .fz{min-height:90px!important}.ap.sky{--limbH:clamp(230px,44vh,820px)}.edge{margin-left:-48px!important;margin-right:-48px!important}}
 .ap.ambient{--limbH:clamp(130px,24vh,300px)}.ambient .side,.ambient .tabs,.ambient .toptabs,.ambient .nonamb{display:none!important}.ambient .hero{min-height:0;height:auto;overflow:hidden!important;flex:1 1 auto!important;padding:max(16px,3vh) 6cqw 0!important}.ambient .cd{font-size:min(15vh,16cqw,200px)!important}.ambient .edge{margin-left:-6cqw!important;margin-right:-6cqw!important}.ambient .body{overflow:hidden!important}.ambient h1{font-size:min(5.5vh,9cqw,72px)!important}.ambient .mono{font-size:clamp(12px,1.5vh,18px)!important}.ambient .sd,.ambient .site{font-size:clamp(13px,2.1vh,24px)!important}.ambient .hblk{max-width:none;width:fit-content;padding-right:32px}.ambient .okeys,.ambient .ohint{display:none!important}.ambient .ostage{height:auto;flex:1 1 auto}.ambient .ftag{font-size:clamp(14px,2.4vh,28px)!important}
 /* In orbit: catalogue search */
 .osearch{display:flex;align-items:center;gap:10px;margin:14px 0 4px;padding:0 14px;height:48px;border-radius:16px;color:var(--q)}
@@ -120,3 +120,99 @@ body{margin:0}
 .oqres .row{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 14px;border-radius:14px;text-align:left;width:100%;min-height:52px}
 .odot.c{background:#fff;box-shadow:0 0 0 1.5px var(--q)}
 .osearch input::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none}
+/* installed with the title bar overlaid (older installs): keep the header clear of the window buttons */
+@media (display-mode: window-controls-overlay) {
+  .ap > header { padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 20px) !important; -webkit-app-region: drag; app-region: drag }
+  .ap > header button, .ap > header nav, .ap > header a { -webkit-app-region: no-drag; app-region: no-drag }
+}
+
+/* ---------- Tabs: the doorway (IXORA guide, v3) ----------
+   Unselected tabs are raised matte pills. The chosen one is a doorway: it sinks and opens straight into the page,
+   a dark seam runs along the lip, open at the doorway, with spring green leaking along its walls (about 120 px),
+   and light falling through the doorway fans into the page as a spectrum that leans away from the one light. */
+.xhead .nav{z-index:1;height:44px;border-radius:22px;padding:0 16px;margin:0 3px;align-self:flex-end;margin-bottom:6px}
+.xhead .nav.raised:hover{transform:translateY(-1px)}
+.xhead .nav.on{background:none;box-shadow:none;margin-bottom:0;height:50px;border-radius:18px 18px 0 0}
+.xhead .toptabs{align-self:stretch;align-items:flex-end}
+.dw{position:absolute;left:var(--dx,-999px);width:var(--dw,0);top:var(--dy,8px);height:var(--dh,52px);pointer-events:none;border-radius:18px 18px 0 0;background:var(--well);
+  box-shadow:inset calc(var(--sx,0)*2.5px) calc(3px + var(--sy,0)*2.5px) 9px rgba(36,48,44,.26),inset 0 1px 0 rgba(255,255,255,.6);
+  transition:left var(--ddur,.3s) cubic-bezier(.45,.05,.35,1),width var(--ddur,.3s) cubic-bezier(.45,.05,.35,1)}
+.dk .dw{box-shadow:inset calc(var(--sx,0)*2.5px) calc(3px + var(--sy,0)*2.5px) 9px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.05)}
+.dwg{position:absolute;left:-40%;right:-40%;bottom:-14px;height:44px;background:radial-gradient(50% 60% at 50% 70%,rgba(63,224,138,.42),rgba(63,224,138,.14) 50%,rgba(63,224,138,0));filter:blur(2px)}
+.dwp{position:absolute;top:100%;left:-90px;right:-90px;height:118px;
+  --lean:26px;clip-path:polygon(96px 0,calc(100% - 96px) 0,calc(100% - 28px + var(--lean)) 100%,calc(28px + var(--lean)) 100%);
+  background:linear-gradient(90deg,#b896f0,#82b4fa 25%,#5adcaa 50%,#fad76e 75%,#faa078);
+  -webkit-mask-image:linear-gradient(180deg,rgba(0,0,0,.95),rgba(0,0,0,.45) 55%,transparent);mask-image:linear-gradient(180deg,rgba(0,0,0,.95),rgba(0,0,0,.45) 55%,transparent);
+  filter:blur(2.5px);opacity:.42;transition:opacity .3s,transform .3s cubic-bezier(.45,.05,.35,1);transform-origin:50% 0}
+.dmove .dwp{opacity:.62;--lean:46px;transform:scaleX(1.18)}
+/* dark: a white beam spread across the chosen tab, the spectrum only at its edges */
+.dk .dwp{background:linear-gradient(90deg,rgba(184,150,240,.7),rgba(255,255,255,.9) 18%,rgba(255,255,255,.95) 50%,rgba(255,255,255,.9) 82%,rgba(250,160,120,.7));opacity:.2}
+.dk .dmove .dwp{opacity:.34}
+.dsl,.dsr{position:absolute;height:4px;border-radius:2px;pointer-events:none;bottom:-2px;box-shadow:0 1px 0 rgba(255,255,255,.85)}
+.dk .dsl,.dk .dsr{box-shadow:0 1px 0 rgba(255,255,255,.08)}
+.dsl{left:14px;width:max(0px,calc(var(--dx,0px) - 18px));background:linear-gradient(270deg,rgba(110,250,170,.95),rgba(63,224,138,.45) 42px,#141617 120px);transition:width var(--ddur,.3s) cubic-bezier(.45,.05,.35,1)}
+.dsr{left:calc(var(--dx,0px) + var(--dw,0px) + 4px);right:14px;background:linear-gradient(90deg,rgba(110,250,170,.95),rgba(63,224,138,.45) 42px,#141617 120px);transition:left var(--ddur,.3s) cubic-bezier(.45,.05,.35,1)}
+/* the phone bar: the same doorway, opening upward into the page */
+.xbar{position:relative}
+.xbar > button{z-index:1}
+.xbar .dw{top:-2px;height:auto;bottom:10px;border-radius:0 0 18px 18px}
+.xbar .dwg{bottom:auto;top:-14px}
+.xbar .dwp{top:auto;bottom:calc(100% + 2px);transform:scaleY(-1);transform-origin:50% 100%}
+.xbar.dmove .dwp{transform:scaleY(-1) scaleX(1.18)}
+.xbar .dsl,.xbar .dsr{bottom:auto;top:-2px}
+.ambient .dw,.ambient .dsl,.ambient .dsr{display:none}
+
+/* ---------- ⋯ menu: frosted glass from its key ---------- */
+.xmenu{position:absolute;right:20px;top:62px;width:270px;padding:8px;border-radius:18px;z-index:30;display:flex;flex-direction:column;gap:2px;animation:xin .22s cubic-bezier(.45,.05,.35,1)}
+@keyframes xin{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}
+.xmh{padding:8px 10px 4px}
+.xsep{height:1px;margin:6px 8px;background:rgba(36,48,44,.12)}
+.dk .xsep{background:rgba(255,255,255,.08)}
+.xrow,.udd-o{position:relative;display:flex;align-items:center;gap:12px;min-height:44px;padding:8px 12px 8px 14px;border:0;border-radius:12px;background:none;font:inherit;font-size:14px;color:var(--ink2);text-align:left;cursor:pointer;width:100%}
+.xrow .xl,.udd-o .xl{flex:1;display:flex;flex-direction:column;gap:1px}
+.xsub{font-size:12px;color:var(--q)}
+.xseam{position:absolute;left:3px;top:12px;bottom:12px;width:3px;border-radius:2px;background:transparent}
+.xchk{opacity:0;color:#157a47}
+.dk .xchk{color:#5ee79d}
+/* hover: lifted into the light, with the L-shaped prism along the bottom and up the right edge */
+.xrow:hover,.xrow:focus-visible,.udd-o:hover,.udd-o:focus-visible{color:var(--ink);font-weight:500;background:#fff;box-shadow:0 1px 2px rgba(36,48,44,.14),0 6px 14px -6px rgba(36,48,44,.3);outline:none}
+.dk .xrow:hover,.dk .xrow:focus-visible,.dk .udd-o:hover,.dk .udd-o:focus-visible{background:#2c3133;box-shadow:0 6px 14px -6px rgba(0,0,0,.6)}
+.xrow:hover::after,.xrow:focus-visible::after,.udd-o:hover::after,.udd-o:focus-visible::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:linear-gradient(90deg,transparent 8%,#b896f0 30%,#82b4fa 55%,#5adcaa 82%,#fad76e) bottom/100% 2px no-repeat,linear-gradient(0deg,#fad76e,#faa078 35%,#f0a0b4 65%,transparent 92%) right/2px 100% no-repeat;filter:blur(.5px);opacity:.9}
+/* chosen: pressed in, semibold, a green-lit seam and a check; never colour alone */
+.xrow.on,.udd-o.on{color:var(--ink);font-weight:600;background:var(--well);box-shadow:inset 0 2px 6px rgba(36,48,44,.22),inset 0 -1px 0 rgba(255,255,255,.7)}
+.dk .xrow.on,.dk .udd-o.on{box-shadow:inset 0 2px 6px rgba(0,0,0,.55)}
+.xrow.on .xseam,.udd-o.on .xseam{background:#3fe08a;box-shadow:0 0 8px rgba(63,224,138,.7)}
+.xrow.on .xchk,.udd-o.on .xchk{opacity:1}
+
+/* ---------- In orbit: show or hide each row ---------- */
+.orow{position:relative}
+.oeye{position:absolute;right:10px;top:50%;transform:translateY(-50%);width:40px;height:40px;border:0;border-radius:50%;background:none;color:var(--q);cursor:pointer;display:grid;place-items:center;transition:background .2s,color .2s}
+.oeye:hover{color:var(--ink);background:rgba(255,255,255,.7);box-shadow:0 2px 6px rgba(36,48,44,.18)}
+.dk .oeye:hover{background:rgba(255,255,255,.08)}
+.oeye[aria-pressed="false"]{color:var(--q);opacity:.75}
+.row.ohid{opacity:.55}
+.odot.o{background:#fff;box-shadow:0 0 0 1.5px #b896f0}.odot.k{background:#fff;box-shadow:0 0 0 1.5px #faa078}.odot.n{background:#fff;box-shadow:0 0 0 1.5px #e8c25a}
+
+/* ---------- Dropdown: the unfold, around its own value ---------- */
+.udd{position:relative;margin-top:12px}
+.udd-f{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:0 12px 0 14px;border-radius:14px;text-align:left}
+.udd-f .mono{flex:0 0 auto}
+.udd-v{flex:1;font-weight:600;font-size:15px}
+.udd.open .udd-f{opacity:0}
+.udd-l{position:absolute;left:-6px;right:-6px;top:calc(-6px - var(--sel,0) * 54px);padding:6px;border-radius:18px;z-index:20;display:flex;flex-direction:column;gap:2px;
+  animation:uddo .26s cubic-bezier(.45,.05,.35,1) both}
+@keyframes uddo{from{clip-path:inset(calc(var(--sel,0) * 54px) 0 calc((var(--n,1) - 1 - var(--sel,0)) * 54px) 0 round 16px)}to{clip-path:inset(0 round 18px)}}
+.udd-o{min-height:52px;animation:uddr .22s cubic-bezier(.45,.05,.35,1) both}
+@keyframes uddr{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.udd-l,.udd-o,.xmenu{animation:none}.dw,.dsl,.dsr{transition:none}}
+.udd-l{background:rgba(250,249,246,.94)}
+.dk .udd-l{background:rgba(29,32,33,.95)}
+.xmenu{background:rgba(250,249,246,.9)}
+.dk .xmenu{background:rgba(29,32,33,.94)}
+/* Sky mode on a wide screen: the sky chart takes the room it needs (a container query can't set this on .ap itself) */
+@media (min-width:900px){.ap.sky{--limbH:clamp(250px,calc(100vh - 720px),720px)}}
+/* the header doorway exists only where the top tabs do; phones use the bar's own doorway */
+.xhead .dsl,.xhead .dsr,.xhead .dw{display:none}
+.xbar .dsl,.xbar .dsr,.xbar .dw{display:block}
+@container (min-width:900px){.xhead .dsl,.xhead .dsr,.xhead .dw{display:block}}
