@@ -1,6 +1,7 @@
 import { render, h } from 'preact';
 import { Main } from './Main.js';
 import { DEFAULTS, OPTIONS } from './proto/logic.js';
+import { loadCatalog } from './sky/catalog';
 
 type Props = Record<string, unknown>;
 
@@ -25,6 +26,7 @@ function readProps(): Props {
   return p;
 }
 
+loadCatalog();
 const root = document.getElementById('app')!;
 const draw = () => render(h(Main as any, readProps()), root);
 draw();

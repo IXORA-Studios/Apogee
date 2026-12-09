@@ -173,6 +173,9 @@ ${v.tabOrbit ? html`
 ${v.od.hasChips ? html`<div class="mono" style="margin-top:12px">${v.od.chipTitle}</div><div class="ochips">${(v.od.chips || []).map((ch) => html`<span class="ochip">${ch}</span>`)}</div>` : null}
 <div class="opass"><span class="seam ${v.od.passCut}" style="width:4px;height:28px;flex:0 0 auto"></span><span style="flex:1;font-size:13px;color:var(--ink2);line-height:1.35"><b style="color:var(--ink);font-weight:600">${v.od.passT}</b> ${v.od.passD}</span>${v.od.passAct ? html`<button class="raised key" data-lit="1" onClick=${v.od.passAct} style="font-weight:500;min-height:40px;padding:0 14px">Tonight</button>` : null}</div>
 </div>
+<label class="osearch sunk"><svg width="18" height="18" aria-hidden="true"><use href="#ic-search"></use></svg><input type="search" value=${v.oq} placeholder=${v.oqPh} disabled=${!v.oqOn} onInput=${v.oqIn} onKeyDown=${v.oqKey} aria-label="Search satellites by name or NORAD number" autocomplete="off" spellcheck="false" /></label>
+${v.oqRows.length ? html`<div class="oqres">${v.oqRows.map((r) => html`<button class="raised row" data-lit="1" onClick=${r.pick}><span style="font-weight:600">${r.name}</span><span class="mono" style="letter-spacing:.06em">${r.sub}</span></button>`)}</div>` : null}
+${v.oqNone ? html`<div class="mono" style="padding:8px 4px">No satellite by that name</div>` : null}
 <div class="mono" style="padding:12px 0 2px">Up there now</div>
 ${(v.orows || []).map((r) => html`
 <button class="${r.cls} row" data-lit="1" aria-pressed=${r.on} onClick=${r.pick} style="display:flex;align-items:center;gap:12px;min-height:64px;padding:10px 14px;border-radius:16px;text-align:left;width:100%">
@@ -181,7 +184,7 @@ ${(v.orows || []).map((r) => html`
 <span style="text-align:right;flex:0 0 auto"><span style="display:block;font-family:'Red Hat Mono',monospace;font-size:13px">${r.alt}</span><span class="mono" style="display:block">${r.pos}</span></span>
 </button>
 `)}
-<div class="mono" style="padding:16px 0 0;letter-spacing:.08em">Prototype · sample orbits · Apogee will use real orbital elements</div>
+<div class="mono" style="padding:16px 0 0;letter-spacing:.08em">Orbits: CelesTrak · positions by SGP4</div>
 </div>
 </section>
 ` : null}

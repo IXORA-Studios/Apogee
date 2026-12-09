@@ -1,0 +1,56 @@
+name: Deploy
+
+# Fresh orbits and launches every 3 hours, and on every change to main.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '17 */3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # The last good data, so a source that refuses one run never ships an empty app
+      - uses: actions/cache@v4
+        with:
+          path: public/data
+          key: data-${{ github.run_id }}
+          restore-keys: data-
+      - name: Data
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then npm run data -- --fixture; else npm run data; fi
+          test -s public/data/sats.json || npm run data -- --fixture
+      - run: npm run build
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request'
+        with:
+          path: dist
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

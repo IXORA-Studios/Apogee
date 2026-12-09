@@ -9,7 +9,8 @@
     "checkJs": false,
     "skipLibCheck": true,
     "noEmit": true,
-    "types": ["vite/client"]
+    "types": ["vite/client"],
+    "paths": { "sat-js/*": ["./node_modules/satellite.js/dist/*"] }
   },
   "include": ["src"]
 }
