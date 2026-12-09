@@ -36,7 +36,10 @@ const listeners = new Set<() => void>();
 export function catalog() { return cat; }
 export function onCatalog(fn: () => void) { listeners.add(fn); if (cat) fn(); return () => listeners.delete(fn); }
 
+let timer = 0;
 export async function loadCatalog(url = 'data/sats.json'): Promise<Catalog | null> {
+  // fresh elements every 2 hours while the app stays open (CelesTrak's own cycle)
+  if (!timer) timer = window.setInterval(() => loadCatalog(url), 2 * 3600e3);
   try {
     const res = await fetch(url, { cache: 'no-cache' });
     if (!res.ok) throw new Error(String(res.status));

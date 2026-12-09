@@ -33,3 +33,9 @@ npm run dev
 ## Deploy
 
 GitHub Pages, from the `Deploy` workflow. In the repository settings, set Pages → Source to **GitHub Actions**.
+
+## Install
+
+Open https://ixora-studios.github.io/Apogee/?install in Chrome or Edge and press **Install Apogee** (or use the install icon in the address bar). On iPhone or iPad: Safari → Share → Add to Home Screen.
+
+Installed or not, Apogee updates itself: a service worker checks for a new deploy when the app opens, every 30 minutes and when the connection returns, downloads it in the background, and swaps it in the next time the window is hidden or idle. It also opens offline with the last data it saw.

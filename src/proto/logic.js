@@ -6,6 +6,7 @@ import { liveEvents, nextOf, onLaunches } from '../sky/launches';
 import { getHome, onHome, askHome, nextVisible, nextAny, compass as cmp16, fists as fistsOf } from '../sky/passes';
 import { station, dockedLine, onStations } from '../sky/stations';
 import { indexOfNorad } from '../sky/catalog';
+import { canInstall, onInstallable, install, isInstalled } from '../app-update';
 
 export const DEFAULTS = {
   "scenario": "ISS pass in 4 min (Sky mode)",
@@ -63,6 +64,7 @@ export class Logic extends Component {
   componentDidMount() {
     this.offLL = onLaunches(() => this.forceUpdate());
     this.offHome = onHome(() => { this.pg = null; this.pgK = null; this.forceUpdate(); });
+    this.offIn = onInstallable(() => this.forceUpdate());
     this.offSt = onStations(() => { this.OB = null; this.forceUpdate(); });
     this.offCat = onCatalog(() => { this.OB = null; this.gK = ''; this.forceUpdate(); });
     this.reduce = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -83,7 +85,7 @@ export class Logic extends Component {
     const loop = now => { this.raf = requestAnimationFrame(loop); if (!this.vis || document.hidden) { this.last = now; return; } const dt = Math.min(.05, (now - this.last) / 1000); this.last = now; this.t += dt; this.step(dt, now); };
     this.raf = requestAnimationFrame(loop);
   }
-  componentWillUnmount() { this.offHome && this.offHome(); this.offSt && this.offSt(); this.offLL && this.offLL(); this.offCat && this.offCat(); clearInterval(this.iv); clearTimeout(this.nt); cancelAnimationFrame(this.raf); cancelAnimationFrame(this.lr); cancelAnimationFrame(this.lq); this.gStop(); clearTimeout(this.idT); this.limbTok = -1; window.removeEventListener('keydown', this.onKey); document.removeEventListener('fullscreenchange', this.onFs); if (this.bodyEl) this.bodyEl.removeEventListener('scroll', this.onScroll); try { this.ro && this.ro.disconnect(); this.io && this.io.disconnect(); } catch (e) {} this.releaseWake(); }
+  componentWillUnmount() { this.offIn && this.offIn(); this.offHome && this.offHome(); this.offSt && this.offSt(); this.offLL && this.offLL(); this.offCat && this.offCat(); clearInterval(this.iv); clearTimeout(this.nt); cancelAnimationFrame(this.raf); cancelAnimationFrame(this.lr); cancelAnimationFrame(this.lq); this.gStop(); clearTimeout(this.idT); this.limbTok = -1; window.removeEventListener('keydown', this.onKey); document.removeEventListener('fullscreenchange', this.onFs); if (this.bodyEl) this.bodyEl.removeEventListener('scroll', this.onScroll); try { this.ro && this.ro.disconnect(); this.io && this.io.disconnect(); } catch (e) {} this.releaseWake(); }
   componentDidUpdate(pp) {
     if (pp.tab !== this.props.tab) this.setState({ tab: String(this.props.tab || '').startsWith('In orbit') ? 'orbit' : 'now' });
     if (pp.scenario !== this.props.scenario) { this.setState({ start: Date.now(), now: Date.now(), sel: null, skyPreview: false, skyLeft: false, movedSeen: false, skyStart: Date.now() }); return; }
@@ -472,7 +474,7 @@ export class Logic extends Component {
     }
     for (const o of OB) {
       const S = (o.id === 'iss' || o.id === 'css') && station(o.id);
-      if (S) { if (S.crew != null) o.crew = S.crew; o.chips = [...new Set(S.docked.map(d => d.craft.name))]; }
+      if (S) { if (S.crew != null) o.crew = S.crew; o.chips = [...new Set(S.docked.map(d => d.craft.name.replace(/\s*\(.*\)\s*$/, '')))]; }
     }
     return (this.OB = OB);
   }
@@ -864,7 +866,7 @@ void main() {
         gl.uniform1f(G.U.dim, dm); gl.uniform1f(G.U.sty, s2); gl.uniform1f(G.U.liftAt, s2 ? .15 : 0); gl.uniform1f(G.U.bPos, this.gBP);
         gl.uniform1f(G.U.fl, s2 ? Math.exp(-Math.pow((tt - tB) / .09, 2)) : 0); gl.uniform1f(G.U.pul, s2 && tt > tL ? Math.min(1, (tt - tL) / .8) : -1); } gl.uniform1f(G.U.hasD, G.has.day ? 1 : 0); gl.uniform1f(G.U.hasN, G.has.night ? 1 : 0); gl.uniform1f(G.U.R, R);
       gl.uniform1f(G.U.swL, (sweepT < 0 ? 0 : sweepT * 2 * Math.PI - Math.PI)); gl.uniform1f(G.U.swA, sweepT < 0 ? 0 : 1); gl.uniform2f(G.U.C, cx0 * dpr, (H0 - cy0) * dpr); gl.drawArrays(gl.TRIANGLES, 0, 3);
-      { const cat = catalog(); if (cat && G.sw !== false) { if (!G.sw) G.sw = makeSwarm(gl, cat) || false;
+      { const cat = catalog(); if (cat && (G.sw !== false || G.swCat !== cat)) { if (!G.sw || G.swCat !== cat) { G.sw = makeSwarm(gl, cat) || false; G.swCat = cat; }
         if (G.sw) { const so = this.orbObjs().find(o => o.id === this.state.osel), T3 = ga ? ga.spread + .22 + ga.dur : 0;
           G.sw.draw({ M: [...B.E, ...B.N, ...B.C], C: [cx0 * dpr, (H0 - cy0) * dpr], VP: [W, H], R, dpr, tMs: t, gmst: realGmst(t), light: !!lightPg, sel: so && so.cat != null ? so.cat : -1, hov: -1, show: ga ? Math.max(0, Math.min(1, (tt - T3) / .6)) : 1, only: this.state.osel === 'stl' ? 'starlink' : null });
           gl.useProgram(G.pr); } } }
@@ -1207,6 +1209,7 @@ void main() {
     const tabs = [['now', 'Now', 'ic-clock'], ['launches', 'Launches', 'ic-calendar'], ['orbit', 'In orbit', 'ic-globe'], ['fleet', 'Fleet', 'ic-rocket']].map(([id, label, ic]) => ({ label, ic, cur: id === (st.tab || 'now') ? 'page' : 'false', weight: id === (st.tab || 'now') ? 600 : 400, seam: id === (st.tab || 'now') ? 'seam lit' : '', seamLit: id === (st.tab || 'now') ? 'lit' : '', go: () => { if (id === 'now' || id === 'orbit') { this.setState({ tab: id }); if (this.bodyEl) this.bodyEl.scrollTop = 0; } else this.say(label + ' isn’t part of this prototype yet'); } }));
     const perm = (() => { try { return Notification.permission; } catch (e) { return 'unsupported'; } })();
     return {
+      installOn: /[?&]install\b/.test(location.search) && canInstall() && !isInstalled(), doInstall: () => install(),
       slUp: 'Starlink · ' + (catalog() ? (catalog().counts.starlink || 0).toLocaleString('en') : '7,600+') + ' up',
       oq: st.oq || '', oqRows, oqNone: !!st.oq && !oqRows.length, oqOn: !!catalog(), oqPh: catalog() ? 'Search ' + catalog().n.toLocaleString('en') + ' satellites' : 'Loading satellites…', oqIn: e => this.setState({ oq: e.currentTarget.value }), oqKey: e => { if (e.key === 'Enter' && oqHits.length) this.pickCat(oqHits[0]); if (e.key === 'Escape') this.setState({ oq: '' }); },
       rootCls: (dark ? 'dk' : '') + (sky ? ' sky' : '') + (ambient ? ' ambient' : '') + (ambient && st.idle ? ' idle' : ''), idleCls: st.amb && st.idle ? 'idle' : '', poke: () => this.poke(), decoRef: n => { if (!n || n === this.decoEl) return; this.topoSig = ''; this.decoEl = n; }, rootRef: n => { this.rootEl = n; },

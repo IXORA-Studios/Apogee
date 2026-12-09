@@ -8,7 +8,9 @@ let list: Station[] = [];
 const listeners = new Set<() => void>();
 export const onStations = (fn: () => void) => { listeners.add(fn); return () => listeners.delete(fn); };
 
+let timer = 0;
 export async function loadStations(url = 'data/stations.json') {
+  if (!timer) timer = window.setInterval(() => loadStations(url), 30 * 60e3);
   try {
     const r = await fetch(url, { cache: 'no-cache' }); if (!r.ok) throw new Error(String(r.status));
     list = (await r.json()).stations || []; listeners.forEach(f => f());
