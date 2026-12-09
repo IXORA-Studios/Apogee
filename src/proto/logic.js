@@ -2,6 +2,7 @@
 import { Component } from 'preact';
 import { catalog, onCatalog, ecef, facts, swarmAt, gmst as realGmst, GROUP_LABEL, find } from '../sky/catalog';
 import { makeSwarm } from '../sky/swarm';
+import { liveEvents, nextOf, onLaunches } from '../sky/launches';
 
 export const DEFAULTS = {
   "scenario": "ISS pass in 4 min (Sky mode)",
@@ -15,6 +16,7 @@ export const DEFAULTS = {
 };
 export const OPTIONS = {
   "scenario": [
+    "Live",
     "Days out (NET)",
     "Hours out (confirmed)",
     "Moved (2 h later)",
@@ -56,6 +58,7 @@ export class Logic extends Component {
     this.sw = {}; this.swEl = {}; this.lit = []; this.mDirty = true;
   }
   componentDidMount() {
+    this.offLL = onLaunches(() => this.forceUpdate());
     this.offCat = onCatalog(() => { this.OB = null; this.gK = ''; this.forceUpdate(); });
     this.reduce = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
     this.iv = setInterval(() => { if (!document.hidden) this.setState({ now: Date.now() }); }, 1000);
@@ -75,7 +78,7 @@ export class Logic extends Component {
     const loop = now => { this.raf = requestAnimationFrame(loop); if (!this.vis || document.hidden) { this.last = now; return; } const dt = Math.min(.05, (now - this.last) / 1000); this.last = now; this.t += dt; this.step(dt, now); };
     this.raf = requestAnimationFrame(loop);
   }
-  componentWillUnmount() { this.offCat && this.offCat(); clearInterval(this.iv); clearTimeout(this.nt); cancelAnimationFrame(this.raf); cancelAnimationFrame(this.lr); cancelAnimationFrame(this.lq); this.gStop(); clearTimeout(this.idT); this.limbTok = -1; window.removeEventListener('keydown', this.onKey); document.removeEventListener('fullscreenchange', this.onFs); if (this.bodyEl) this.bodyEl.removeEventListener('scroll', this.onScroll); try { this.ro && this.ro.disconnect(); this.io && this.io.disconnect(); } catch (e) {} this.releaseWake(); }
+  componentWillUnmount() { this.offLL && this.offLL(); this.offCat && this.offCat(); clearInterval(this.iv); clearTimeout(this.nt); cancelAnimationFrame(this.raf); cancelAnimationFrame(this.lr); cancelAnimationFrame(this.lq); this.gStop(); clearTimeout(this.idT); this.limbTok = -1; window.removeEventListener('keydown', this.onKey); document.removeEventListener('fullscreenchange', this.onFs); if (this.bodyEl) this.bodyEl.removeEventListener('scroll', this.onScroll); try { this.ro && this.ro.disconnect(); this.io && this.io.disconnect(); } catch (e) {} this.releaseWake(); }
   componentDidUpdate(pp) {
     if (pp.tab !== this.props.tab) this.setState({ tab: String(this.props.tab || '').startsWith('In orbit') ? 'orbit' : 'now' });
     if (pp.scenario !== this.props.scenario) { this.setState({ start: Date.now(), now: Date.now(), sel: null, skyPreview: false, skyLeft: false, movedSeen: false, skyStart: Date.now() }); return; }
@@ -1042,12 +1045,14 @@ void main() {
   renderVals() {
     const H = 3600, D = 86400, motion = this.props.motion ?? true, st = this.state;
     const sc = this.props.scenario || 'Hours out (confirmed)';
-    const S = { 'Days out (NET)': [2 * D + 7 * H + 840, 'net'], 'Hours out (confirmed)': [5 * H + 760, 'conf'], 'Moved (2 h later)': [7 * H + 760, 'moved'], 'Final hour (GO)': [520, 'go'], 'Hold': [570, 'hold'], 'Liftoff (T+)': [-130, 'live'], 'Scrub': [D + 2 * H, 'scrub'], 'ISS pass in 4 min (Sky mode)': [5 * H + 760, 'conf'], 'Offline': [5 * H + 760, 'conf'] }[sc] || [5 * H + 760, 'conf'];
+    // Live: the real next launches; the named scenarios stay as test states
+    const LE = sc === 'Live' ? liveEvents(st.start) : null, live0 = LE && LE.length ? LE : null;
+    const S = live0 ? [live0[0].off, live0[0].base] : { 'Days out (NET)': [2 * D + 7 * H + 840, 'net'], 'Hours out (confirmed)': [5 * H + 760, 'conf'], 'Moved (2 h later)': [7 * H + 760, 'moved'], 'Final hour (GO)': [520, 'go'], 'Hold': [570, 'hold'], 'Liftoff (T+)': [-130, 'live'], 'Scrub': [D + 2 * H, 'scrub'], 'ISS pass in 4 min (Sky mode)': [5 * H + 760, 'conf'], 'Offline': [5 * H + 760, 'conf'] }[sc] || [5 * H + 760, 'conf'];
     const el = (st.now - st.start) / 1000;
     const passOff = sc.startsWith('ISS') || st.skyPreview ? 236 : 6 * H + 720;
     const sky = (sc.startsWith('ISS') || st.skyPreview) && !st.skyLeft;
     const dark = !!this.props.dark || sky, ambient = !!this.props.ambient || st.amb;
-    const E = [
+    const E = live0 || [
       { id: 'ss', name: 'Flight test', vehicle: 'Starship', site: 'Starbase, Texas', pad: 'STARBASE', lat: 25.997, lon: -97.157, tz: -6, tzn: 'CST', glyph: 'ic-rocket', off: S[0] },
       { id: 'f9', name: 'Starlink group', vehicle: 'Falcon 9', site: 'Cape Canaveral SLC-40', pad: 'CAPE CANAVERAL', lat: 28.56, lon: -80.58, tz: -5, tzn: 'EST', glyph: 'ic-rocket', off: 2 * D + 19 * H },
       { id: 'cr', name: 'ISS crew rotation', vehicle: 'Crew Dragon', site: 'Kennedy LC-39A', pad: 'KENNEDY', lat: 28.61, lon: -80.6, tz: -5, tzn: 'EST', glyph: 'ic-station', off: 3 * D + 22 * H },
@@ -1162,13 +1167,14 @@ void main() {
       const pick = id => () => { this.setState({ osel: id }); if (this.gv) { this.gv.fly = id !== 'stl'; this.gv.touch = performance.now(); } };
       orows = OB.map(x => ({ name: x.name, sub: x.crew ? x.crew + ' aboard · ' + x.chips.length + ' docked' : x.kind, alt: x.alt + ' km', pos: ll(x), dot: x.dot, on: st.osel === x.id ? 'true' : 'false', cls: st.osel === x.id ? 'sunk' : 'raised', pick: pick(x.id) }))
         .concat([{ name: 'Starlink', sub: nSL + ' in orbit · all drawn', alt: '340–570 km', pos: cat ? 'live' : 'sample shown', dot: 's', on: st.osel === 'stl' ? 'true' : 'false', cls: st.osel === 'stl' ? 'sunk' : 'raised', pick: pick('stl') },
-          { name: 'Starship', sub: 'Not in orbit · next flight test', alt: '—', pos: 'in ' + this.inStr(E[0].off - el), dot: 'x', on: 'false', cls: 'raised', pick: () => this.setState({ tab: 'now', sel: null }) }]);
+          ...(() => { const ssE = live0 ? nextOf(/starship/i, st.start) : E[0]; return ssE ? [{ name: 'Starship', sub: 'Not in orbit · next flight', alt: '—', pos: 'in ' + this.inStr(ssE.off - el), dot: 'x', on: 'false', cls: 'raised', pick: () => this.setState({ tab: 'now', sel: live0 ? (ssE.id === E[0].id ? null : ssE.id) : null }) }] : []; })()]);
     }
     const oqHits = tabOrbit && st.oq ? find(st.oq, 12) : [];
     const oqRows = oqHits.map(k => { const c = catalog(); return { name: this.catObj(k).name, sub: (GROUP_LABEL[c.groups[c.group[k]]] || 'Satellite') + ' · NORAD ' + c.norad[k], pick: () => this.pickCat(k) }; });
     const tabs = [['now', 'Now', 'ic-clock'], ['launches', 'Launches', 'ic-calendar'], ['orbit', 'In orbit', 'ic-globe'], ['fleet', 'Fleet', 'ic-rocket']].map(([id, label, ic]) => ({ label, ic, cur: id === (st.tab || 'now') ? 'page' : 'false', weight: id === (st.tab || 'now') ? 600 : 400, seam: id === (st.tab || 'now') ? 'seam lit' : '', seamLit: id === (st.tab || 'now') ? 'lit' : '', go: () => { if (id === 'now' || id === 'orbit') { this.setState({ tab: id }); if (this.bodyEl) this.bodyEl.scrollTop = 0; } else this.say(label + ' isn’t part of this prototype yet'); } }));
     const perm = (() => { try { return Notification.permission; } catch (e) { return 'unsupported'; } })();
     return {
+      slUp: 'Starlink · ' + (catalog() ? (catalog().counts.starlink || 0).toLocaleString('en') : '7,600+') + ' up',
       oq: st.oq || '', oqRows, oqNone: !!st.oq && !oqRows.length, oqOn: !!catalog(), oqPh: catalog() ? 'Search ' + catalog().n.toLocaleString('en') + ' satellites' : 'Loading satellites…', oqIn: e => this.setState({ oq: e.currentTarget.value }), oqKey: e => { if (e.key === 'Enter' && oqHits.length) this.pickCat(oqHits[0]); if (e.key === 'Escape') this.setState({ oq: '' }); },
       rootCls: (dark ? 'dk' : '') + (sky ? ' sky' : '') + (ambient ? ' ambient' : '') + (ambient && st.idle ? ' idle' : ''), idleCls: st.amb && st.idle ? 'idle' : '', poke: () => this.poke(), decoRef: n => { if (!n || n === this.decoEl) return; this.topoSig = ''; this.decoEl = n; }, rootRef: n => { this.rootEl = n; },
       ambientOn: st.amb, enterAmbient: () => this.enterAmb(), exitAmbient: () => this.exitAmb(),

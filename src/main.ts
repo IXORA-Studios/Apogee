@@ -2,13 +2,14 @@ import { render, h } from 'preact';
 import { Main } from './Main.js';
 import { DEFAULTS, OPTIONS } from './proto/logic.js';
 import { loadCatalog } from './sky/catalog';
+import { loadLaunches } from './sky/launches';
 
 type Props = Record<string, unknown>;
 
 // Props come from the prototype's defaults, the system (dark mode, reduced motion) and the address bar.
 function readProps(): Props {
   const p: Props = { ...DEFAULTS };
-  p.scenario = 'Days out (NET)';
+  p.scenario = 'Live';
   p.dark = matchMedia('(prefers-color-scheme: dark)').matches;
   p.motion = !matchMedia('(prefers-reduced-motion: reduce)').matches;
   const q = new URLSearchParams(location.search);
@@ -27,6 +28,7 @@ function readProps(): Props {
 }
 
 loadCatalog();
+loadLaunches();
 const root = document.getElementById('app')!;
 const draw = () => render(h(Main as any, readProps()), root);
 draw();

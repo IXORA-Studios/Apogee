@@ -133,7 +133,7 @@ ${(v.rows || []).map((r) => html`
 <div style="min-width:0;flex:1;display:flex;flex-direction:column;gap:9px">
 <div><div style="font-weight:600;font-size:15px;display:flex;align-items:center;gap:8px"><i class="odot g"></i>ISS</div><div style="font-size:13px;color:var(--ink2);margin-top:1px">7 aboard · Crew Dragon and Soyuz docked</div></div>
 <div><div style="font-weight:600;font-size:15px;display:flex;align-items:center;gap:8px"><i class="odot p"></i>Tiangong</div><div style="font-size:13px;color:var(--ink2);margin-top:1px">3 aboard · Shenzhou docked</div></div>
-<div class="mono">Starlink · 7,600+ up</div>
+<div class="mono">${v.slUp}</div>
 </div>
 </div>
 <div class="mono" style="padding:16px 0 2px">Your watch list</div>
