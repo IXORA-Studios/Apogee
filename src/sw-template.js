@@ -16,6 +16,12 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const r = e.request, u = new URL(r.url);
   if (r.method !== 'GET' || u.origin !== location.origin) return;
+  // the app's name and icons: always ask the network (past the browser's own cache), so installing never picks up an old icon
+  if (/manifest\.webmanifest$|apogee-[a-z0-9-]+\.png$/.test(u.pathname)) {
+    e.respondWith(fetch(new Request(r, { cache: 'no-cache' })).then(res => { if (res.ok) { const c = res.clone(); caches.open(APP).then(x => x.put(r, c)); } return res; })
+      .catch(() => caches.match(r, { ignoreSearch: true, ignoreVary: true })));
+    return;
+  }
   // live data and the page itself: the network first, the last copy when offline
   if (u.pathname.includes('/data/') || r.mode === 'navigate') {
     e.respondWith(fetch(r).then(res => { if (res.ok) { const c = res.clone(); caches.open(r.mode === 'navigate' ? APP : DATA).then(x => x.put(r.mode === 'navigate' ? './' : r, c)); } return res; })

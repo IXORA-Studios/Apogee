@@ -21,6 +21,8 @@ function serviceWorker(): Plugin {
       const src = readFileSync(fileURLToPath(new URL('./src/sw-template.js', import.meta.url)), 'utf8')
         .replace('__BUILD__', build).replace('__SHELL__', JSON.stringify(['./', ...shell.filter(f => f !== 'index.html')]));
       writeFileSync(join(dist, 'sw.js'), src);
+      // the manifest's address changes with every build, so no cache anywhere can hand an old one to the installer
+      const ix = join(dist, 'index.html'); writeFileSync(ix, readFileSync(ix, 'utf8').replace('href="manifest.webmanifest"', `href="manifest.webmanifest?v=${build}"`));
       writeFileSync(join(dist, 'version.json'), JSON.stringify({ build, at: new Date().toISOString() }));
     },
   };

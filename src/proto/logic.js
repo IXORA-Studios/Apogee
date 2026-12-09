@@ -74,11 +74,13 @@ export class Logic extends Component {
     this.offCat = onCatalog(() => { this.OB = null; this.gK = ''; this.forceUpdate(); });
     this.reduce = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
     this.iv = setInterval(() => { if (!document.hidden) this.setState({ now: Date.now() }); }, 1000);
-    this.onKey = e => { this.poke(); if (e.key === 'Escape' && (this.state.more || this.state.ddOpen)) { this.setState({ more: false, ddOpen: false }); return; } if (e.key === 'Escape' && this.state.gmenu) { this.setState({ gmenu: false }); return; } if (e.key === 'Escape' && (this.state.amb || this.state.sheet)) { if (this.state.amb) this.exitAmb(); this.setState({ sheet: false }); } };
+    this.onKey = e => { this.poke(); if (e.key === 'Escape' && (this.state.more || this.state.ddOpen)) { this.setState({ more: false, ddOpen: false }); return; } if (e.key === 'Escape' && this.state.gmenu) { this.setState({ gmenu: false }); return; } if (e.key === 'Escape' && (this.state.amb || this.state.sheet)) { if (this.state.amb) this.exitAmb(); this.setState({ sheet: false }); return; }
+      const typing = e.target && e.target.closest && e.target.closest('input, textarea, select, [contenteditable]'); if (typing || this.state.tab !== 'orbit' || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'Escape') this.deselect(); else if ((e.key === '+' || e.key === '=') && this.gv) this.gZoomTo((this.gv.zt || 1) * 1.6); else if (e.key === '-' && this.gv) this.gZoomTo((this.gv.zt || 1) / 1.6); else if (e.key === '0' && this.gv) this.gZoomTo(1); };
     window.addEventListener('keydown', this.onKey);
     this.onFs = () => { if (!document.fullscreenElement && this.state.amb) this.exitAmb(); };
     document.addEventListener('fullscreenchange', this.onFs);
-    this.onScroll = () => { this.mDirty = true; };
+    this.onScroll = () => { this.mDirty = true; this.kick(); };
     if (this.bodyEl) this.bodyEl.addEventListener('scroll', this.onScroll, { passive: true });
     try { this.ro = new ResizeObserver(() => { this.mDirty = true; this.queueLimb(); }); if (this.rootEl) this.ro.observe(this.rootEl); if (this.limbEl) this.ro.observe(this.limbEl); } catch (e) {}
     this.vis = true;
@@ -87,14 +89,23 @@ export class Logic extends Component {
     img.onload = () => { try { this.texImg = img; const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0); this.tex = x.getImageData(0, 0, img.width, img.height).data; this.TW = img.width; this.TH = img.height; this.limbSig = ''; this.queueLimb(); } catch (e) {} };
     img.src = 'tex/elevation.png';
     this.last = performance.now(); this.lastDraw = 0;
-    const loop = now => { this.raf = requestAnimationFrame(loop); if (!this.vis || document.hidden) { this.last = now; return; } const dt = Math.min(.05, (now - this.last) / 1000); this.last = now; this.t += dt; this.step(dt, now); };
-    this.raf = requestAnimationFrame(loop);
+    // low-power devices (few cores, little memory, data saver, a low battery off the charger) get calmer, slower passive motion
+    this.eco = (() => { try { const n = navigator; return (n.hardwareConcurrency || 8) <= 4 || (n.deviceMemory || 8) <= 4 || !!(n.connection && n.connection.saveData); } catch (e) { return false; } })();
+    try { navigator.getBattery && navigator.getBattery().then(b => { const f = () => { this.ecoBat = !b.charging && b.level <= .2; }; f(); b.addEventListener('levelchange', f); b.addEventListener('chargingchange', f); }); } catch (e) {}
+    // the light only runs as fast as it has to: full rate while something moves under the hand, a slow breath otherwise, asleep when still
+    const loop = now => {
+      this.raf = 0; this.lto = 0;
+      if (!this.vis || document.hidden) { this.last = now; this.lto = setTimeout(() => { this.raf = requestAnimationFrame(loop); }, 600); return; }
+      const dt = Math.min(.05, (now - this.last) / 1000); this.last = now; this.t += dt; const wait = this.step(dt, now) || 0;
+      if (wait <= 0) this.raf = requestAnimationFrame(loop); else this.lto = setTimeout(() => { this.lto = 0; this.raf = requestAnimationFrame(loop); }, wait);
+    };
+    this.lloop = loop; this.raf = requestAnimationFrame(loop);
   }
-  componentWillUnmount() { window.removeEventListener('resize', this.onDoorResize); this.offIn && this.offIn(); this.offHome && this.offHome(); this.offSt && this.offSt(); this.offLL && this.offLL(); this.offCat && this.offCat(); clearInterval(this.iv); clearTimeout(this.nt); cancelAnimationFrame(this.raf); cancelAnimationFrame(this.lr); cancelAnimationFrame(this.lq); this.gStop(); clearTimeout(this.idT); this.limbTok = -1; window.removeEventListener('keydown', this.onKey); document.removeEventListener('fullscreenchange', this.onFs); if (this.bodyEl) this.bodyEl.removeEventListener('scroll', this.onScroll); try { this.ro && this.ro.disconnect(); this.io && this.io.disconnect(); } catch (e) {} this.releaseWake(); }
+  componentWillUnmount() { clearTimeout(this.lto); clearTimeout(this.gTo); window.removeEventListener('resize', this.onDoorResize); this.offIn && this.offIn(); this.offHome && this.offHome(); this.offSt && this.offSt(); this.offLL && this.offLL(); this.offCat && this.offCat(); clearInterval(this.iv); clearTimeout(this.nt); cancelAnimationFrame(this.raf); cancelAnimationFrame(this.lr); cancelAnimationFrame(this.lq); this.gStop(); clearTimeout(this.idT); this.limbTok = -1; window.removeEventListener('keydown', this.onKey); document.removeEventListener('fullscreenchange', this.onFs); if (this.bodyEl) this.bodyEl.removeEventListener('scroll', this.onScroll); try { this.ro && this.ro.disconnect(); this.io && this.io.disconnect(); } catch (e) {} this.releaseWake(); }
   componentDidUpdate(pp) {
     if (pp.tab !== this.props.tab) this.setState({ tab: String(this.props.tab || '').startsWith('In orbit') ? 'orbit' : 'now' });
     if (pp.scenario !== this.props.scenario) { this.setState({ start: Date.now(), now: Date.now(), sel: null, skyPreview: false, skyLeft: false, movedSeen: false, skyStart: Date.now() }); return; }
-    this.mDirty = true; this.queueLimb(); this.paintSky(); this.placeDoor();
+    this.mDirty = true; this.kick(); this.queueLimb(); this.paintSky(); this.placeDoor();
     const el = this.cdEl; if (!el || !el.querySelectorAll) return;
     const cur = Array.from(el.querySelectorAll('[data-k]')).map(s => s.textContent).join('|');
     const prev = this.prevDigits ? this.prevDigits.split('|') : null; this.prevDigits = cur;
@@ -102,6 +113,10 @@ export class Logic extends Component {
     el.querySelectorAll('[data-k]').forEach((s, i) => { if (s.className === 'dg' && prev[i] !== undefined && prev[i] !== s.textContent && s.animate) s.animate([{ transform: 'translateY(-55%) scaleY(1.18)', opacity: 0 }, { transform: 'translateY(4%) scaleY(.96)', opacity: 1, offset: .6 }, { transform: 'none', opacity: 1 }], { duration: 380, easing: 'cubic-bezier(.45,.05,.35,1)' }); });
   }
   motionOn() { return (this.props.motion ?? true) && !this.reduce; }
+  lowPower() { return !!(this.eco || this.ecoBat); }
+  // wake the sleeping loops at once (a touch, a key, a new state)
+  kick() { if (this.lto && this.lloop) { clearTimeout(this.lto); this.lto = 0; this.raf = requestAnimationFrame(this.lloop); } this.gKick(); }
+  gKick() { if (this.gTo && this.gLoop) { clearTimeout(this.gTo); this.gTo = 0; this.graf = requestAnimationFrame(this.gLoop); } }
   say(t) { clearTimeout(this.nt); this.setState({ note: t }); this.nt = setTimeout(() => this.setState({ note: '' }), 2800); }
   async enterAmb() { this.setState({ amb: true, idle: false }); setTimeout(() => this.poke(), 0); try { if (this.rootEl && this.rootEl.requestFullscreen) await this.rootEl.requestFullscreen(); } catch (e) {} try { if (navigator.wakeLock) this.wake = await navigator.wakeLock.request('screen'); } catch (e) {} }
   exitAmb() { clearTimeout(this.idT); this.setState({ amb: false, idle: false }); try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {} this.releaseWake(); }
@@ -114,34 +129,40 @@ export class Logic extends Component {
     for (const key in this.swEl) { const c = this.swEl[key]; if (c && c.isConnected) { const b = c.getBoundingClientRect(); this.sw[key] = this.sw[key] || {}; this.sw[key].cx = b.left - r.left + b.width / 2; this.sw[key].cy = b.top - r.top + b.height / 2; this.sw[key].sk = ''; } }
     this.mDirty = false; this.mAt = performance.now();
   }
-  shade(p) {
+  shade(p, q = 100) {
     let sx = (p.x - this.L.x) / this.lz, sy = (p.y - this.L.y) / this.lz; const m = Math.hypot(sx, sy);
     if (m > 1.8) { sx *= 1.8 / m; sy *= 1.8 / m; }
-    const hm = Math.min(1, m * 1.4) / (m || 1), v = [sx.toFixed(2), sy.toFixed(2), (-sx * hm).toFixed(2), (-sy * hm).toFixed(2)], k = v.join();
+    const hm = Math.min(1, m * 1.4) / (m || 1), f = x => (Math.round(x * q) / q).toFixed(2), v = [f(sx), f(sy), f(-sx * hm), f(-sy * hm)], k = v.join();
     if (k === p.el._lk) return; p.el._lk = k;
     const st = p.el.style; st.setProperty('--sx', v[0]); st.setProperty('--sy', v[1]); st.setProperty('--hx', v[2]); st.setProperty('--hy', v[3]);
   }
   step(dt, now) {
-    const root = this.rootEl; if (!root) return;
+    const root = this.rootEl; if (!root) return 200;
     if (this.mDirty || now - (this.mAt || 0) > 1500) this.measure();
     const rest = { x: Math.min(90, (this.rw || 390) * .16), y: 36 }, motion = this.motionOn();
     if (this.placed) this.T = { ...this.placed };
-    else if (!this.inside && now - this.lastPointer > 1500) { if (motion) { const a = this.t * 2 * Math.PI / 10; this.T = { x: rest.x + Math.sin(a) * 70, y: rest.y + Math.sin(a * 2) * 26 }; } else this.T = rest; }
+    else if (!this.inside && now - this.lastPointer > 1500) { if (motion && !this.lowPower()) { const a = this.t * 2 * Math.PI / 10; this.T = { x: rest.x + Math.sin(a) * 70, y: rest.y + Math.sin(a * 2) * 26 }; } else this.T = rest; }
     const k = this.reduce ? 1 : 1 - Math.exp(-dt * 8);
     this.L.x += (this.T.x - this.L.x) * k; this.L.y += (this.T.y - this.L.y) * k;
     const busy = Object.values(this.sw).some(a => a.kT < 1 || Math.abs(a.hov - a.hovT) > .01 || Math.abs(a.prs - a.prsT) > .01 || (a.g > .01 && motion)) || this.barBusy;
-    // ambient-only frames run at 30 a second; interaction runs at full rate
-    if (!busy && !this.inside && now - this.lastDraw < 33) return; this.lastDraw = now;
+    // interaction runs at full rate; the breathing light and glowing switches at 20 a second (10 on low power); a still page sleeps
+    const moving = Math.abs(this.T.x - this.L.x) + Math.abs(this.T.y - this.L.y) > .4, breathe = motion && !this.placed && !this.inside && !this.lowPower();
+    const passive = this.lowPower() ? 100 : 50, handOn = this.inside || this.barDrag || this.barBusy || Object.values(this.sw).some(a => a.kT < 1 || Math.abs(a.hov - a.hovT) > .01 || Math.abs(a.prs - a.prsT) > .01);
+    const nap = handOn ? 0 : busy || breathe || moving ? passive : 400;
+    if (!handOn && now - this.lastDraw < passive - 4) return Math.max(4, passive - (now - this.lastDraw)); this.lastDraw = now;
     const Lk = Math.round(this.L.x / 2) + ',' + Math.round(this.L.y / 2);
     if (Lk !== this.Lk) {
       this.Lk = Lk;
-      const dark = root.classList.contains('dk');
-      root.style.backgroundImage = dark ? 'radial-gradient(1100px 820px at ' + Math.round(this.L.x) + 'px ' + Math.round(this.L.y) + 'px,#23272a 0%,#16191a 48%,#0f1112 100%)' : 'radial-gradient(1100px 820px at ' + Math.round(this.L.x) + 'px ' + Math.round(this.L.y) + 'px,#faf8f4 0%,#ece9e2 46%,#ddd9d0 100%)';
-      root.style.setProperty('--lx', Math.round(this.L.x) + 'px'); root.style.setProperty('--ly', Math.round(this.L.y) + 'px');
-      for (const p of this.lit) this.shade(p);
+      // the light's pool is its own layer, moved on the compositor: no repaint of the page, no style work
+      let bed = this.bedEl; if (!bed || !bed.isConnected) { bed = this.bedEl = document.createElement('div'); bed.className = 'lbed'; bed.setAttribute('aria-hidden', 'true'); root.prepend(bed); }
+      bed.style.transform = 'translate3d(' + Math.round(this.L.x) + 'px,' + Math.round(this.L.y) + 'px,0)';
+      const hf = this.hfEl && this.hfEl.isConnected ? this.hfEl : (this.hfEl = root.querySelector('.hfield')); if (hf) { hf.style.setProperty('--lx', Math.round(this.L.x) + 'px'); hf.style.setProperty('--ly', Math.round(this.L.y) + 'px'); }
     }
+    // the lit keys follow the light exactly under the hand; while it only breathes, a few times a second and in coarser steps
+    if (this.Lk !== this.shK && (handOn || now - (this.shAt || 0) > 160)) { this.shK = this.Lk; this.shAt = now; for (const p of this.lit) this.shade(p, handOn ? 100 : 25); }
     for (const key in this.sw) this.stepSwitch(key, dt, now);
     this.stepScroll(dt, now);
+    return nap;
   }
   // ---- the inset prism switch (Controls board, scaled to a 60 x 32 track) ----
   swOn(key) { return key === 'pass' ? this.state.passAlert : !!((this.state.watched[this.curId] || {})[key]); }
@@ -176,7 +197,7 @@ export class Logic extends Component {
     a.g = on ? Math.max(a.g, S(gTarget)) : Math.max(0, a.g - dt / .12);
     const g = a.g, hov = a.hov, prs = a.prs, motion = this.motionOn(), dark = this.rootEl.classList.contains('dk');
     const sk = [this.Lk, Math.round(a.kx * 1000), Math.round(hov * 200), Math.round(prs * 200), Math.round(g * 500), dark].join();
-    if (sk === a.sk && (g <= .01 || !motion || now - (a.t30 || 0) < 33)) return; a.sk = sk; a.t30 = now;
+    if (sk === a.sk && (g <= .01 || !motion || now - (a.t30 || 0) < (this.lowPower() ? 96 : 46))) return; a.sk = sk; a.t30 = now;
     const s = .47, W = 60, H = 32, R = 16, X0 = 24, Y0 = 24;
     let lx = this.L.x - a.cx, ly = this.L.y - a.cy; const ld = Math.hypot(lx, ly) || 1, ux = lx / ld, uy = ly / ld;
     const sx = Math.max(-1.6, Math.min(1.6, -lx / this.lz)), sy = Math.max(-1.6, Math.min(1.6, -ly / this.lz));
@@ -547,10 +568,26 @@ export class Logic extends Component {
     const st = { n: alts.length, lo: r5(q(alts, .05)), hi: r5(q(alts, .95)), il: q(incs, .05), ih: q(incs, .95) };
     return (this.gst.m[key] = st);
   }
+  // orbital planes of the chosen shell or group: members clustered by where their orbits cross the equator (RAAN), refreshed each minute
+  planes(t) {
+    const cat = catalog(), st = this.state; if (!cat) return [];
+    const sl = cat.groups.indexOf('starlink'), d = st.osel === 'stl' ? null : this.groupDefs().find(x => x[0] === st.osel);
+    if (st.osel === 'stl' && !(st.shell >= 0)) return []; if (st.osel !== 'stl' && !d) return [];
+    const gi = d ? d[2].map(x => cat.groups.indexOf(x)) : [sl], key = [cat.t0, st.osel, st.shell, Math.floor(t / 60000)].join('|');
+    if (this.plK === key) return this.plV; const ts = (t - cat.t0) / 1000, m = [];
+    for (let k = 0; k < cat.n; k++) { const o = k * 12, gr = cat.gpu[o + 10]; if (!gi.includes(gr)) continue; if (st.osel === 'stl' && cat.gpu[o + 11] !== st.shell) continue;
+      const W = ((cat.gpu[o + 4] + cat.gpu[o + 8] * (ts - cat.gpu[o + 7])) % 6.2832 + 6.2832) % 6.2832; m.push([W, cat.gpu[o + 2], cat.gpu[o + 3]]); }
+    m.sort((a, b) => a[0] - b[0]); const cl = [], gap = .8 * Math.PI / 180;
+    for (const x of m) { const c = cl[cl.length - 1]; if (c && x[0] - c.last < gap) { c.s.push(x); c.last = x[0]; } else cl.push({ s: [x], last: x[0] }); }
+    if (cl.length > 1 && cl[0].s[0][0] + 6.2832 - cl[cl.length - 1].last < gap) { const f = cl.shift(); f.s.forEach(x => cl[cl.length - 1].s.push([x[0] + 6.2832, x[1], x[2]])); }
+    const sizes = cl.map(c => c.s.length).sort((a, b) => a - b), med = sizes[sizes.length >> 1] || 1;
+    const out = cl.filter(c => c.s.length >= Math.max(3, med * .25)).map(c => { const n = c.s.length, av = j => c.s.reduce((a, x) => a + x[j], 0) / n; return { W: av(0), i: av(1), a: av(2) }; }).slice(0, 220);
+    out.sl = st.osel === 'stl'; this.plK = key; this.plV = out; return out;
+  }
   hiddenGroups() { const h = this.state.hide || {}; return this.groupDefs().filter(d => h[d[0]]).flatMap(d => d[2]); }
   // a tap on the globe picks the nearest craft within reach of the finger
   pickAt(e) {
-    const cat = catalog(), el = this.gEl, v = this.gv; if (!cat || !el || !v) return;
+    const cat = catalog(), el = this.gEl, v = this.gv; if (!cat || !el || !v) return true;
     const rc = el.getBoundingClientRect(), x0 = e.clientX - rc.left, y0 = e.clientY - rc.top, W0 = rc.width, H0 = rc.height;
     const R0 = this.gR || 150, cx = W0 / 2, cy = H0 * .53, B = this.gBasis(), P = this.swBuf = swarmAt(Date.now(), this.swBuf);
     let best = -1, bd = (e.pointerType === 'touch' ? 24 : 14) ** 2; const hg = this.hiddenGroups().map(g => cat.groups.indexOf(g));
@@ -563,6 +600,7 @@ export class Logic extends Component {
       if (d < bd || (d < bd * 1.5 && cat.group[k] === 0)) { bd = d; best = k; }
     }
     if (best >= 0) this.pickCat(best);
+    return best >= 0;
   }
   // earth-fixed unit-ish position of a craft at time t (ms); radius in earth radii
   satPos(o, t) {
@@ -573,6 +611,26 @@ export class Logic extends Component {
     return [(x * c + y * s) * k, (-x * s + y * c) * k, z * k];
   }
   inertialPos(o, t, u) { if (o.cat != null) { const p = ecef(o.cat, t + u / (2 * Math.PI) * o.P * 60000, t); if (p) return p; } const r = Math.PI / 180, i = o.inc * r, W = o.raan * r, cu = Math.cos(u), su = Math.sin(u), x = Math.cos(W) * cu - Math.sin(W) * Math.cos(i) * su, y = Math.sin(W) * cu + Math.cos(W) * Math.cos(i) * su, z = Math.sin(i) * su, th = 2 * Math.PI * (t / 1000 / 86164.1) + 1.75, c = Math.cos(th), s = Math.sin(th), k = 1 + o.alt / 6371; return [(x * c + y * s) * k, (-x * s + y * c) * k, z * k]; }
+  // the point of the planet under a screen point (canvas px), or null off the disc
+  gUnproj(x, y) {
+    const R = this.gR, C = this.gC; if (!R || !C) return null; const X = (x - C[0]) / R, Y = (C[1] - y) / R, q = X * X + Y * Y; if (q >= .995) return null;
+    const Z = Math.sqrt(1 - q), B = this.gBasis(); return [0, 1, 2].map(i => X * B.E[i] + Y * B.N[i] + Z * B.C[i]);
+  }
+  // turn the planet (north up) so the point p lands under screen point (x, y): solved exactly for an orthographic view
+  gAim(p, x, y, R, cx, cy) {
+    const v = this.gv, X = (x - cx) / R, Y = (cy - y) / R; if (X * X + Y * Y >= .995) return false;
+    const phi = Math.asin(Math.max(-1, Math.min(1, p[2]))), lam = Math.atan2(p[1], p[0]), cp = Math.cos(phi); if (Math.abs(X) >= cp) return false;
+    const d = Math.asin(X / cp), c = cp * Math.cos(d), rho = Math.hypot(Math.sin(phi), c), gam = Math.atan2(c, Math.sin(phi));
+    const phi0 = Math.acos(Math.max(-1, Math.min(1, Y / rho))) - gam, la = phi0 * 180 / Math.PI; if (la < -80 || la > 80) { v.lat = Math.max(-80, Math.min(80, la)); return false; }
+    v.lat = la; v.lon = (lam - d) * 180 / Math.PI; return true;
+  }
+  gZoomTo(z, x, y) {
+    const v = this.gv; if (!v) return; const zt = Math.max(1, Math.min(6, z)); if (Math.abs(zt - (v.zt || 1)) < 1e-4) return;
+    if (x == null && this.gC) { x = this.gC[0]; y = this.gC[1]; } v.zt = zt; v.za = { p: this.gUnproj(x, y), x, y }; v.touch = performance.now(); v.fly = false; this.gKick();
+  }
+  gPt(e) { const r = (this.ovEl || e.currentTarget).getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+  // nothing chosen: every craft drawn alike, the panel gives the overview
+  deselect() { if (this.state.osel === 'none') return; this.setState({ osel: 'none', follow: false, ddOpen: false }); if (this.gv) { this.gv.fly = false; this.gv.touch = performance.now(); } }
   gBasis() { const r = Math.PI / 180, la = this.gv.lat * r, lo = this.gv.lon * r, C = [Math.cos(la) * Math.cos(lo), Math.cos(la) * Math.sin(lo), Math.sin(la)], E = [-Math.sin(lo), Math.cos(lo), 0], N = [-Math.sin(la) * Math.cos(lo), -Math.sin(la) * Math.sin(lo), Math.cos(la)]; return { E, N, C }; }
   gShader() {
     return `#version 300 es
@@ -880,21 +938,33 @@ void main() {
   gMode() { const m = this.state.gmode; return m || (this.rootEl && this.rootEl.classList.contains('dk') ? 'graphite' : 'ixora'); }
   gStart() {
     if (this.gRun) return; this.gRun = true; this.gv = this.gv || { lon: -30, lat: 22, t0: performance.now(), last: performance.now(), rev: 0 }; this.gv.t0 = performance.now(); this.gv.rev = 1; this.gArrive = this.motionOn(); this.gv.touch = performance.now(); this.gK = '';
-    const loop = now => { if (!this.gRun) return; if (!this.gEl || !this.gEl.isConnected) { this.gStop(); this.gEl = null; return; } this.gFrame(now); this.graf = requestAnimationFrame(loop); }; this.graf = requestAnimationFrame(loop);
+    // draws only when something changes: full rate under the hand, 24 a second for the idle turn (12 on low power), once a second when still, nothing off screen
+    const loop = now => {
+      this.graf = 0; this.gTo = 0; if (!this.gRun) return; if (!this.gEl || !this.gEl.isConnected) { this.gStop(); this.gEl = null; return; }
+      const wait = document.hidden || this.gOff ? 800 : this.gFrame(now);
+      if (!wait) this.graf = requestAnimationFrame(loop); else this.gTo = setTimeout(() => { this.gTo = 0; this.graf = requestAnimationFrame(loop); }, wait);
+    };
+    this.gLoop = loop; this.graf = requestAnimationFrame(loop);
+    try { this.gio && this.gio.disconnect(); this.gio = new IntersectionObserver(es => { this.gOff = !es[es.length - 1].isIntersecting; if (!this.gOff) this.gKick(); }); this.gio.observe(this.gEl); } catch (e) {}
   }
-  gStop() { this.gRun = false; cancelAnimationFrame(this.graf); this.gGL = null; this.gTried = false; this.gCpuSig = ''; this.gm = null; }
+  gStop() { this.gRun = false; cancelAnimationFrame(this.graf); clearTimeout(this.gTo); this.gTo = 0; try { this.gio && this.gio.disconnect(); } catch (e) {} this.gGL = null; this.gTried = false; this.gCpuSig = ''; this.gm = null; }
   gFrame(now) {
-    const cv = this.gEl, ov = this.ovEl; if (!cv || !ov || !this.tex) return;
+    const cv = this.gEl, ov = this.ovEl; if (!cv || !ov || !this.tex) return 200;
     const v = this.gv, dt = Math.min(.1, (now - v.last) / 1000); v.last = now;
-    const W0 = cv.clientWidth, H0 = cv.clientHeight; if (!W0 || !H0) return;
-    const dpr = Math.min(2, window.devicePixelRatio || 1), motion = this.motionOn(), idle = now - v.touch > 8000 && motion && !v.drag;
+    const W0 = cv.clientWidth, H0 = cv.clientHeight; if (!W0 || !H0) return 250;
+    const dpr = Math.min(this.lowPower() ? 1.25 : 2, window.devicePixelRatio || 1), motion = this.motionOn(), idle = now - v.touch > 8000 && motion && !v.drag && !v.pinch;
+    // zoom eases toward its target, keeping the point under the cursor (or the fingers) where it is
+    const wideZ = W0 >= 640, baseR = Math.min(W0 * (wideZ ? .36 : .42), H0 * .4); v.zoom = v.zoom || 1; v.zt = v.zt || 1;
+    let zooming = false;
+    if (Math.abs(v.zt - v.zoom) > .0005) { const kz = 1 - Math.exp(-dt * 14); v.zoom = Math.exp(Math.log(v.zoom) + (Math.log(v.zt) - Math.log(v.zoom)) * kz); if (Math.abs(v.zt - v.zoom) < .002) v.zoom = v.zt; zooming = true;
+      if (v.za && v.za.p) this.gAim(v.za.p, v.za.x, v.za.y, baseR * v.zoom, W0 / 2, H0 * .53); }
     // arrival: one scan across the face (2.1 s), then the craft fade in
     if (v.rev < 1) v.rev = 1;
     // follow the chosen craft, fly to a newly chosen one, or turn slowly eastward when left alone
     const sel = this.orbObjs().find(o => o.id === this.state.osel), t = Date.now();
-    let busy = v.rev < 1 || v.drag;
+    let busy = v.rev < 1 || v.drag || v.pinch || zooming; const hand = !!(v.drag || v.pinch || zooming || v.fly);
     if (sel && (this.state.follow || v.fly)) { const p = this.satPos(sel, t), la = Math.asin(p[2] / Math.hypot(...p)) * 180 / Math.PI, lo = Math.atan2(p[1], p[0]) * 180 / Math.PI; let dl = ((lo - v.lon + 540) % 360) - 180; const k = 1 - Math.exp(-dt * (v.fly ? 3.2 : 6)); v.lon += dl * k; v.lat += (Math.max(-70, Math.min(70, la)) - v.lat) * k; if (Math.abs(dl) < .05 && v.fly) v.fly = false; busy = true; }
-    else if (idle) { v.lon -= 1.6 * dt; busy = true; }
+    else if (idle) { v.lon -= 1.6 * dt / v.zoom; busy = true; }
     const sweepT = motion && idle ? (now / 1000 % 24) / 24 : -1;
     // a new material paints in behind a green meridian, left limb to right (1.1 s); Earth waits for its imagery
     const MI = { ixora: 0, earth: 1, graphite: 2 }, want = this.gMode(), gm = this.gm || (this.gm = { cur: want, prev: want, t0: 0, mx: 1 });
@@ -909,10 +979,12 @@ void main() {
     let ga = this.ga, tt = 0; if (ga) { tt = (now - ga.t0) / 1000; if (tt > ga.spread + .22 + ga.dur + .75 && (!ga.rt0 || now - ga.rt0 > 520)) { this.ga = ga = null; } else busy = true; }
     gm.mx = 1;
     // draw at most 30 a second while anything moves, else once a second (the craft move about 4 degrees a minute)
-    const key = [W0, H0, this.rootEl.className, Math.round(v.lon * 50), Math.round(v.lat * 50), v.rev.toFixed(3), this.state.osel, Math.floor(t / 1000), sweepT < 0 ? -1 : Math.round(sweepT * 600), gm.cur, ga ? tt.toFixed(3) : -1].join('|');
-    if (key === this.gK || (busy && !ga && now - (this.gLast || 0) < 33)) return; this.gK = key; this.gLast = now;
+    const passive = this.lowPower() ? 83 : 41, toSec = 1010 - t % 1000;
+    const key = [W0, H0, this.rootEl.className, Math.round(v.lon * 50 * v.zoom), Math.round(v.lat * 50 * v.zoom), v.zoom.toFixed(4), v.rev.toFixed(3), this.state.osel, this.state.shell, Math.floor(t / 1000), sweepT < 0 ? -1 : Math.round(sweepT * 600), gm.cur, ga ? tt.toFixed(3) : -1].join('|');
+    if (key === this.gK) return busy || ga ? (hand || ga ? 0 : passive) : toSec;
+    if (busy && !ga && !hand && now - (this.gLast || 0) < passive - 4) return passive - (now - (this.gLast || 0)); this.gK = key; this.gLast = now;
     const br = ga && ga.kind === 4 ? .02 * Math.sin(Math.PI * Math.min(1, Math.max(0, (tt - (ga.spread + .22 + ga.dur - .15)) / .6))) : 0;
-    const W = Math.round(W0 * dpr), H = Math.round(H0 * dpr), wide = W0 >= 640, R0 = Math.min(W0 * (wide ? .36 : .42), H0 * .4) * (1 + br), cx0 = W0 / 2, cy0 = H0 * .53, R = R0 * dpr; this.gR = R0;
+    const W = Math.round(W0 * dpr), H = Math.round(H0 * dpr), R0 = baseR * v.zoom * (1 + br), cx0 = W0 / 2, cy0 = H0 * .53, R = R0 * dpr; this.gR = R0; this.gBase = baseR; this.gC = [cx0, cy0];
     const B = this.gBasis(), dark = gm.cur !== 'ixora';
     const Lv = [-.55, .62, .56], ll = Math.hypot(...Lv), Lw = [0, 1, 2].map(i => (Lv[0] * B.E[i] + Lv[1] * B.N[i] + Lv[2] * B.C[i]) / ll);
     const dd = new Date(t), doy = (t - Date.UTC(dd.getUTCFullYear(), 0, 0)) / 864e5, rr = Math.PI / 180, dec = 23.44 * Math.sin(2 * Math.PI * (284 + doy) / 365) * rr, sLon = -((dd.getUTCHours() + dd.getUTCMinutes() / 60) - 12) * 15 * rr, S = [Math.cos(dec) * Math.cos(sLon), Math.cos(dec) * Math.sin(sLon), Math.sin(dec)];
@@ -930,7 +1002,7 @@ void main() {
       gl.uniform1f(G.U.swL, (sweepT < 0 ? 0 : sweepT * 2 * Math.PI - Math.PI)); gl.uniform1f(G.U.swA, sweepT < 0 ? 0 : 1); gl.uniform2f(G.U.C, cx0 * dpr, (H0 - cy0) * dpr); gl.drawArrays(gl.TRIANGLES, 0, 3);
       { const cat = catalog(); if (cat && (G.sw !== false || G.swCat !== cat)) { if (!G.sw || G.swCat !== cat) { G.sw = makeSwarm(gl, cat) || false; G.swCat = cat; }
         if (G.sw) { const so = this.orbObjs().find(o => o.id === this.state.osel), T3 = ga ? ga.spread + .22 + ga.dur : 0;
-          G.sw.draw({ M: [...B.E, ...B.N, ...B.C], C: [cx0 * dpr, (H0 - cy0) * dpr], VP: [W, H], R, dpr, tMs: t, gmst: realGmst(t), light: !!lightPg, sel: so && so.cat != null ? so.cat : -1, hov: -1, show: ga ? Math.max(0, Math.min(1, (tt - T3) / .6)) : 1, only: (() => { const d = this.groupDefs().find(x => x[0] === (this.state.osel === 'stl' ? 'g:starlink' : this.state.osel)); return d ? d[2] : null; })(), hide: this.hiddenGroups(), shell: this.state.osel === 'stl' ? this.state.shell : -1, hidIdx: this.orbObjs().filter(o => o.cat != null && this.isHidden(o.id)).map(o => o.cat).slice(0, 4) });
+          G.sw.draw({ M: [...B.E, ...B.N, ...B.C], C: [cx0 * dpr, (H0 - cy0) * dpr], VP: [W, H], R, dpr, tMs: t, gmst: realGmst(t), light: !!lightPg, sel: so && so.cat != null ? so.cat : -1, hov: -1, show: ga ? Math.max(0, Math.min(1, (tt - T3) / .6)) : 1, only: (() => { const d = this.groupDefs().find(x => x[0] === (this.state.osel === 'stl' ? 'g:starlink' : this.state.osel)); return d ? d[2] : null; })(), hide: this.hiddenGroups(), shell: this.state.osel === 'stl' ? this.state.shell : -1, lift: this.state.osel === 'stl' && this.state.shell < 0 ? 1.15 : 2, hidIdx: this.orbObjs().filter(o => o.cat != null && this.isHidden(o.id)).map(o => o.cat).slice(0, 4) });
           gl.useProgram(G.pr); } } }
       if (ga && G.P) {
         const P = G.P, Ax = [0, 1, 2].map(i => B.N[i] * Math.cos(.42) + B.E[i] * Math.sin(.42));
@@ -947,6 +1019,7 @@ void main() {
       if (sig !== this.gCpuSig) { this.gCpuSig = sig; const px = this.limbPx(this.tex, this.TW, this.TH, S2, S2, { lat: v.lat, lon: v.lon, t, dark, rF: .5, top: 0, padY: .5, relief: 9, s: dpr }).px; if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } const x = cv.getContext('2d'); x.clearRect(0, 0, W, H); const tmp = document.createElement('canvas'); tmp.width = S2; tmp.height = S2; tmp.getContext('2d').putImageData(new ImageData(px, S2, S2), 0, 0); x.drawImage(tmp, Math.round(cx0 * dpr - S2 / 2), Math.round(cy0 * dpr - S2 / 2)); }
     }
     this.gDrawOver(ov, W0, H0, dpr, cx0, cy0, R0, B, t, sel, dark, ga && ga.kind === 0 ? .6 + .4 * Math.max(0, Math.min(1, (tt - ga.spread - ga.dur) / .5)) : 1);
+    return hand || ga ? 0 : busy ? passive : toSec;
   }
   gDrawOver(ov, W0, H0, dpr, cx, cy, R, B, t, sel, dark, rev) {
     const W = Math.round(W0 * dpr), H = Math.round(H0 * dpr); if (ov.width !== W || ov.height !== H) { ov.width = W; ov.height = H; }
@@ -964,6 +1037,14 @@ void main() {
       for (let k = 0; k <= 180; k++) { const p = P(this.inertialPos(o, t, k / 180 * 2 * Math.PI)); if (p[2]) { pen ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]); pen = true; } else pen = false; }
       g.stroke();
     }
+    // the chosen shell's (or group's) orbital planes as faint hairline rings, so its lattice reads
+    { const pl = this.planes(t); if (pl.length) {
+      const th = realGmst(t), ct = Math.cos(th), st2 = Math.sin(th), col = pl.sl ? (dark ? '158,189,250' : '51,82,148') : ink;
+      g.strokeStyle = 'rgba(' + col + ',' + (dark ? .2 : .17) + ')'; g.lineWidth = .7; g.beginPath();
+      for (const q of pl) { const cW = Math.cos(q.W), sW = Math.sin(q.W), ci = Math.cos(q.i), si = Math.sin(q.i); let pen = false;
+        for (let k = 0; k <= 96; k++) { const u = k / 96 * 6.2832, cu = Math.cos(u), su = Math.sin(u), X = (cW * cu - sW * ci * su) * q.a, Y = (sW * cu + cW * ci * su) * q.a, Z = si * su * q.a;
+          const pp = P([X * ct + Y * st2, -X * st2 + Y * ct, Z]); if (pp[2]) { pen ? g.lineTo(pp[0], pp[1]) : g.moveTo(pp[0], pp[1]); pen = true; } else pen = false; } }
+      g.stroke(); } }
     if (sel) {
       // the wake: the last 40 minutes as a seam that thins and cools, mint at the craft through pearl to lilac
       const mins = 40; let prev = null;
@@ -1260,6 +1341,11 @@ void main() {
       }
       if (o && !PASS[o.id]) PASS[o.id] = ['', o.kind + (o.norad ? ' · NORAD ' + o.norad : ''), o.cospar ? '· launch ID ' + o.cospar : '', null];
       if (o) od = { name: o.name, kind: o.kind + (o.crew ? ' · ' + o.crew + ' aboard' : ' · uncrewed'), facts: [{ k: 'Height', v: o.alt, u: 'km' }, { k: 'Speed', v: spd(o).toLocaleString('en'), u: 'km/h' }, { k: 'Once round', v: o.P.toFixed(1), u: 'min' }, { k: 'Orbit tilt', v: o.inc.toFixed(1), u: '°' }], over: 'Now over ' + ll(o), hasChips: o.chips.length > 0, chips: o.chips, chipTitle: o.chipTitle || '', passCut: PASS[o.id][0], passT: PASS[o.id][1], passD: PASS[o.id][2], passBtn: PASS[o.id][4] || 'Tonight', passAct: PASS[o.id][3] };
+      else if (st.osel === 'none') {
+        const crew = OB.filter(x => x.crew).length, nG = this.groupDefs().filter(d => { const g2 = this.groupStats(d[2]); return g2 && g2.n; }).length;
+        od = { name: 'Everything in orbit', kind: 'Live · every craft drawn', facts: [{ k: 'In orbit', v: cat ? cat.n.toLocaleString('en') : '–', u: '' }, { k: 'Starlink', v: cat ? (cat.counts.starlink || 0).toLocaleString('en') : '–', u: '' }, { k: 'Crewed stations', v: crew, u: '' }, { k: 'Groups', v: nG, u: '' }],
+          over: 'Tap a dot, or pick one from the list', hasChips: false, chips: [], chipTitle: '', passCut: '', passT: 'Nothing chosen.', passD: 'Pick a craft to follow it and see when it passes over.', passAct: null };
+      }
       else {
         // a family: Starlink (with its shells) or any other group of craft
         const gid = st.osel === 'stl' || !st.osel ? 'g:starlink' : st.osel, d = this.groupDefs().find(x => x[0] === gid) || this.groupDefs()[0], gsx = this.groupStats(d[2]);
@@ -1313,16 +1399,34 @@ void main() {
       limbRef: n => { if (!n || n === this.limbEl) return; this.limbSig = ''; this.limbSite = ''; this.limbEl = n; }, scanRef: n => { this.scanEl = n; }, pinX, pinY, padLabelTop, padLabel,
       tabNow: !tabOrbit, tabOrbit, od: od || { facts: [], chips: [] }, orows, oUtc: this.p2(new Date().getUTCHours()) + ':' + this.p2(new Date().getUTCMinutes()),
       gRef: n => { if (!n || n === this.gEl) return; this.gStop(); this.gEl = n; this.gStart(); }, ovRef: n => { if (n) this.ovEl = n; },
-      gDown: e => { const v = this.gv; if (!v) return; v.drag = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, touch: e.pointerType === 'touch' }; v.touch = performance.now(); v.fly = false; if (st.follow || !st.gTouched) this.setState({ follow: false, gTouched: true }); try { e.currentTarget.setPointerCapture(e.pointerId); } catch (x) {} },
-      gMove: e => { const v = this.gv; if (!v || !v.drag) return; const R0 = this.gR || 150, dx = e.clientX - v.drag.x, dy = e.clientY - v.drag.y; v.drag.x = e.clientX; v.drag.y = e.clientY; v.lon -= dx / R0 * 57.3; if (!v.drag.touch) v.lat = Math.max(-80, Math.min(80, v.lat + dy / R0 * 57.3)); v.touch = performance.now(); },
-      gUp: e => { const v = this.gv; if (!v) return; const d = v.drag; v.drag = null; v.touch = performance.now(); if (d && e && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 6) this.pickAt(e); },
+      gDown: e => { const v = this.gv; if (!v) return; const P = this.gPts || (this.gPts = new Map()); const [x, y] = this.gPt(e); P.set(e.pointerId, { x, y }); v.touch = performance.now(); v.fly = false; try { e.currentTarget.setPointerCapture(e.pointerId); } catch (x2) {} if (st.follow || !st.gTouched) this.setState({ follow: false, gTouched: true });
+        if (P.size >= 2) { const [a, b] = [...P.values()], mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2; v.drag = null; v.pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, z0: v.zoom || 1, p: this.gUnproj(mx, my), moved: false }; }
+        else v.drag = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, touch: e.pointerType === 'touch', p: e.pointerType === 'touch' ? null : this.gUnproj(x, y) };
+        this.gKick(); },
+      gMove: e => { const v = this.gv; if (!v) return; const P = this.gPts; if (P && P.has(e.pointerId)) { const [x, y] = this.gPt(e); P.set(e.pointerId, { x, y }); }
+        if (v.pinch && P && P.size >= 2) { const [a, b] = [...P.values()], mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, z = Math.max(1, Math.min(6, v.pinch.z0 * Math.hypot(a.x - b.x, a.y - b.y) / v.pinch.d0)); v.zoom = v.zt = z; v.pinch.moved = true;
+          if (this.gBase && this.gC) { this.gR = this.gBase * z; if (v.pinch.p) this.gAim(v.pinch.p, mx, my, this.gR, this.gC[0], this.gC[1]); } v.touch = performance.now(); this.gKick(); return; }
+        if (!v.drag) return; const R0 = this.gR || 150, dx = e.clientX - v.drag.x, dy = e.clientY - v.drag.y; v.drag.x = e.clientX; v.drag.y = e.clientY;
+        // the grabbed point stays under the cursor; off the planet, or with one finger, it turns by the distance moved
+        let held = false; if (v.drag.p && this.gC) { const [x, y] = this.gPt(e); held = this.gAim(v.drag.p, x, y, R0, this.gC[0], this.gC[1]); }
+        if (!held) { v.lon -= dx / R0 * 57.3; if (!v.drag.touch) v.lat = Math.max(-80, Math.min(80, v.lat + dy / R0 * 57.3)); }
+        v.touch = performance.now(); this.gKick(); },
+      gUp: e => { const v = this.gv; if (!v) return; const P = this.gPts; if (P) P.delete(e && e.pointerId); if (v.pinch) { if (!P || P.size < 2) v.pinch = null; v.drag = null; v.touch = performance.now(); return; } const d = v.drag; v.drag = null; v.touch = performance.now();
+        // a tap: the nearest craft, or, if there is none near, clear the choice
+        if (d && e && e.type === 'pointerup' && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 6 && !this.pickAt(e)) this.deselect(); this.gKick(); },
+      gWheel: e => { const v = this.gv; if (!v) return; const sc = this.bodyEl, pageScrolls = sc && sc.scrollHeight > sc.clientHeight + 4;
+        // Ctrl + scroll (and a trackpad pinch) zooms toward the cursor; plain scroll does too when the page itself cannot scroll
+        if (e.ctrlKey || e.metaKey || !pageScrolls) { e.preventDefault(); const [x, y] = this.gPt(e), k = e.deltaMode === 1 ? .06 : e.deltaMode === 2 ? 1 : .0025; this.gZoomTo((v.zt || 1) * Math.exp(-e.deltaY * k), x, y); }
+        else if (!this.state.zHint) { this.setState({ zHint: true }); clearTimeout(this.zhT); this.zhT = setTimeout(() => this.setState({ zHint: false }), 1600); } },
+      zoomIn: () => { const v = this.gv; if (v) this.gZoomTo((v.zt || 1) * 1.6); }, zoomOut: () => { const v = this.gv; if (v) this.gZoomTo((v.zt || 1) / 1.6); },
+      zoomInOff: this.gv && (this.gv.zt || 1) >= 6 ? 'true' : 'false', zoomOutOff: !this.gv || (this.gv.zt || 1) <= 1 ? 'true' : 'false',
       gmats: (() => { const cur = st.gmode || (dark ? 'graphite' : 'ixora'), gG = this.gGL, dayOk = !gG || (gG.has && gG.has.day); return [['ixora', 'IXORA', 'Raised matte, engraved height lines'], ['earth', 'Earth', 'The real surface by day, city lights by night'], ['graphite', 'Graphite', 'Dark matte, lit edges']].map(([k, label, title], i) => ({ k, i, label, title: label + ' · ' + title, on: cur === k ? 'true' : 'false', ti: st.gmenu ? '0' : '-1', cls: (cur === k ? 'on' : '') + (k === 'earth' && cur === 'earth' && !dayOk ? ' wait' : ''), pre: () => { if (k === 'earth' && this.gGL) this.gAux(this.gGL, 'day'); }, pick: () => { if (this.gv) this.gv.touch = performance.now(); if (this.gGL && k === 'earth') this.gAux(this.gGL, 'day'); this.setState({ gmode: k, gmenu: false }); try { localStorage.setItem('apogee.globe', k); } catch (e) {} } })); })(),
       gmenuCls: st.gmenu ? 'open' : '', gmenuOpen: st.gmenu ? 'true' : 'false', gmCurK: (st.gmode || (dark ? 'graphite' : 'ixora')) + (((st.gmode || '') === 'earth' && this.gGL && !(this.gGL.has && this.gGL.has.day)) ? ' wait' : ''),
       gmKeyLabel: 'Globe material: ' + ({ ixora: 'IXORA', earth: 'Earth', graphite: 'Graphite' }[st.gmode || (dark ? 'graphite' : 'ixora')]) + (st.gmenu ? ' · close' : ' · change'),
       toggleGmenu: () => { this.setState({ gmenu: !st.gmenu }); if (!st.gmenu && this.gGL) this.gAux(this.gGL, 'day'); },
-      gHint: st.gTouched ? '' : 'Drag to turn · pick one below to fly to it',
-      followOn: st.follow ? 'true' : 'false', followCls: st.follow ? 'on' : '', followLabel: st.osel === 'stl' ? 'Pick a station to follow it' : st.follow ? 'Stop following' : 'Follow ' + ({ iss: 'the ISS', css: 'Tiangong', hst: 'Hubble' }[st.osel] || ''),
-      toggleFollow: () => { if (st.osel === 'stl') return; this.setState({ follow: !st.follow }); if (this.gv) { this.gv.fly = false; this.gv.touch = performance.now(); } },
+      gHint: st.zHint ? (/Mac|iPhone|iPad/.test(navigator.platform || '') ? 'Hold ⌘ and scroll to zoom' : 'Hold Ctrl and scroll to zoom') : st.gTouched ? '' : 'Drag to turn · Ctrl + scroll or pinch to zoom · tap space to clear',
+      followOn: st.follow ? 'true' : 'false', followCls: st.follow ? 'on' : '', followLabel: st.osel === 'stl' || st.osel === 'none' || String(st.osel).startsWith('g:') ? 'Pick a craft to follow it' : st.follow ? 'Stop following' : 'Follow ' + ({ iss: 'the ISS', css: 'Tiangong', hst: 'Hubble' }[st.osel] || ''),
+      toggleFollow: () => { if (st.osel === 'stl' || st.osel === 'none' || String(st.osel).startsWith('g:')) return; this.setState({ follow: !st.follow }); if (this.gv) { this.gv.fly = false; this.gv.touch = performance.now(); } },
       rows, watchRows, watchEmpty: !watchRows.length, orbRef: n => { if (!n || n === this.orbEl) return; this.orbSig = ''; this.orbEl = n; }, passTime: (LP && new Date(LP.rise).toDateString() !== new Date().toDateString() && new Date(LP.rise).getHours() >= 6 ? new Date(LP.rise).toLocaleDateString('en', { weekday: 'short' }) + ' ' : '') + this.p2(pt.getHours()) + ':' + this.p2(pt.getMinutes()),
       passNeedHome: sc === 'Live' && !home, passNone: sc === 'Live' && !!home && !LP, askHome: () => askHome().then(ok => { if (!ok) this.say('Location is off for this site. Allow it in the browser to see passes.'); }),
       passHead: (() => { if (!LP) return 'Tonight over home'; const d = new Date(LP.rise), h = d.getHours(), dd = Math.round((new Date(d.toDateString()) - new Date(new Date(st.now).toDateString())) / 864e5); return dd === 0 && h >= 12 || dd === 1 && h < 4 ? 'Tonight over home' : dd <= 1 && h >= 4 && h < 12 ? (dd === 0 ? 'This morning over home' : 'Tomorrow morning over home') : 'Next over home'; })(),
@@ -1332,7 +1436,7 @@ void main() {
       tabs, note: st.note, swPass: this.swH('pass'), leadChips, beadStyle, leadLand: (bdur * .8).toFixed(2) + 's',
       bodyRef: n => { this.bodyEl = n; }, sideRef: n => { if (!n || n === this.sideEl) return; if (this.sideEl) this.sideEl.removeEventListener('scroll', this.onScroll); this.sideEl = n; n.addEventListener('scroll', this.onScroll, { passive: true }); this.lastSc = null; }, hitRef: n => { this.hitEl = n; }, barRef: n => { this.barEl = n; }, barShow: this.barCan ? 'block' : 'none', barNow: st.barNow,
       bEnter: () => { this.barHover = true; }, bLeave: () => { this.barHover = false; }, bDown: e => { if (!this.thumb || !this.barEl) return; const b = this.barEl.parentElement.getBoundingClientRect(), y = e.clientY - b.top; this.barDrag = true; this.grab = y >= this.thumb[0] && y <= this.thumb[1] ? y - this.thumb[0] : (this.thumb[1] - this.thumb[0]) / 2; try { e.currentTarget.setPointerCapture(e.pointerId); } catch (x) {} this.barTo(e.clientY, this.grab); }, bMove: e => { if (this.barDrag) this.barTo(e.clientY, this.grab); }, bUp: () => { this.barDrag = false; },
-      onMove: e => { this.poke(); if (e.pointerType === 'touch' || !this.rootEl) return; this.inside = true; this.placed = null; this.lastPointer = performance.now(); this.T = this.rel(e); }, onLeave: () => { this.inside = false; this.lastPointer = performance.now(); }, onDown: e => { this.poke(); if (this.state.gmenu && !(e.target && e.target.closest && e.target.closest('.omenu'))) this.setState({ gmenu: false }); if (e.pointerType === 'touch' && this.rootEl) { this.placed = this.rel(e); this.lastPointer = performance.now(); } },
+      onMove: e => { this.poke(); this.kick(); if (e.pointerType === 'touch' || !this.rootEl) return; this.inside = true; this.placed = null; this.lastPointer = performance.now(); this.T = this.rel(e); }, onLeave: () => { this.inside = false; this.lastPointer = performance.now(); this.kick(); }, onDown: e => { this.poke(); this.kick(); if (this.state.gmenu && !(e.target && e.target.closest && e.target.closest('.omenu'))) this.setState({ gmenu: false }); if (e.pointerType === 'touch' && this.rootEl) { this.placed = this.rel(e); this.lastPointer = performance.now(); } },
       sheetOpen: st.sheet && !sky, closeSheet: () => this.setState({ sheet: false }), alertRows,
       unwatch: () => { const n = { ...st.watched }; delete n[ev.id]; this.setState({ watched: n, sheet: false }); },
       subLabel: st.sub ? 'Subscribed' : 'Subscribe', subscribe: () => { this.setState({ sub: true }); this.say('Adds the watch feed (.ics) to your calendar app'); },
