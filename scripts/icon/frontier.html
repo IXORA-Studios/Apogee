@@ -1,0 +1,180 @@
+<!doctype html><!-- Apogee app icon · Frontier (Ember, Keyline). IXORA. Render with scripts/icon/render.py --><html><body style="margin:0;background:#000">
+<canvas id="c" width="2048" height="2048"></canvas>
+<script>
+// Frontier · Spectrum v2: a thin accretion disk around a non-spinning black hole, imaged the way Luminet (1979) did it,
+// with Beloborodov's (2002) light-bending relation, Doppler and gravitational shifts, and Novikov-Thorne brightness.
+// Composition on the golden ratio: the disk leans at atan(1/phi); our craft sits on the golden point.
+const PHI = (1 + Math.sqrt(5)) / 2, S = 2048, u = S / 1024;
+const c = document.getElementById('c'); let g = c.getContext('2d'); const mainG = g;
+const Q = new URLSearchParams(location.search), INC = +(Q.get('inc') || 85), WARM = +(Q.get('warm') || 1.4), DOP = +(Q.get('dop') || 3), EXP = +(Q.get('exp') || 1);
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const cx = 440 * u, cy = 590 * u, bc = 1.5 * Math.sqrt(3), rv = 166 * u, k = rv / +(Q.get('hole') || 3.55);   // the dark hole you see is bounded by the image of the inner disk edge (~3.6 rs), not the shadow
+const tilt = -Math.atan(1 / PHI), ct = Math.cos(tilt), st = Math.sin(tilt);
+
+// ---- 1. deep space ----
+const bg = g.createRadialGradient(cx, cy, 0, cx, cy, S * .8);
+bg.addColorStop(0, '#0d1113'); bg.addColorStop(.55, '#07090a'); bg.addColorStop(1, '#030404');
+g.fillStyle = bg; g.fillRect(0, 0, S, S);
+const neb = (x, y, r, col, a) => { const n = g.createRadialGradient(x, y, 0, x, y, r); n.addColorStop(0, `rgba(${col},${a})`); n.addColorStop(1, `rgba(${col},0)`); g.fillStyle = n; g.fillRect(0, 0, S, S); };
+neb(230 * u, 230 * u, 520 * u, '130,110,200', .07); neb(880 * u, 880 * u, 560 * u, '240,150,90', .045);
+const STARS = []; for (let i = 0; i < 240; i++) STARS.push([rnd() * S, rnd() * S, (.3 + rnd() * rnd() * 1.6) * u, (.12 + rnd() * .5) * (rnd() < .1 ? 1 : .5)]);
+
+// ---- 2. the instrument ring, faint ----
+g.save(); g.lineWidth = 1.4 * u; const R2 = rv * PHI * PHI * 1.02;
+const seg = (a0, a1) => { g.strokeStyle = 'rgba(236,232,223,.09)'; g.beginPath(); g.arc(cx, cy, R2, a0, a1); g.stroke();
+  for (let a = a0; a <= a1; a += Math.PI / 60) { const big = Math.round(a / (Math.PI / 12) * 1000) % 1000 < 30; g.strokeStyle = `rgba(236,232,223,${big ? .14 : .07})`; g.beginPath(); g.moveTo(cx + Math.cos(a) * (R2 + 2 * u), cy + Math.sin(a) * (R2 + 2 * u)); g.lineTo(cx + Math.cos(a) * (R2 + (big ? 14 : 6) * u), cy + Math.sin(a) * (R2 + (big ? 14 : 6) * u)); g.stroke(); } };
+seg(Math.PI * .98, Math.PI * 1.42); seg(Math.PI * 1.92, Math.PI * 2.3); g.restore();
+
+// ---- 3. the disk, traced ----
+// observer 90-INC degrees above the disk; disk in the xy plane, normal z; observer direction n
+const ti = INC * Math.PI / 180, n = [0, -Math.sin(ti), Math.cos(ti)];
+const e2 = (() => { const z = [0, 0, 1], d = z[2] * n[2]; const v = [-d * n[0], -d * n[1], 1 - d * n[2]]; const l = Math.hypot(...v); return v.map(x => x / l); })(), e1 = [1, 0, 0];
+// blackbody colour (Kelvin -> sRGB, after Tanner Helland's fit)
+function bb(T) {
+  const t = T / 100; let r, gg, b;
+  r = t <= 66 ? 255 : 329.7 * Math.pow(t - 60, -.1332);
+  gg = t <= 66 ? 99.47 * Math.log(t) - 161.1 : 288.1 * Math.pow(t - 60, -.0755);
+  b = t >= 66 ? 255 : t <= 19 ? 0 : 138.5 * Math.log(t - 10) - 305;
+  return [r, gg, b].map(x => Math.max(0, Math.min(255, x)) / 255);
+}
+const W = S, H = S, acc = new Float32Array(W * H * 3);
+const splat = (x, y, r, gg, b) => { const xi = x | 0, yi = y | 0; if (xi < 0 || yi < 0 || xi >= W - 1 || yi >= H - 1) return; const fx = x - xi, fy = y - yi;
+  const w = [(1 - fx) * (1 - fy), fx * (1 - fy), (1 - fx) * fy, fx * fy], o = [(yi * W + xi) * 3, (yi * W + xi + 1) * 3, ((yi + 1) * W + xi) * 3, ((yi + 1) * W + xi + 1) * 3];
+  for (let q = 0; q < 4; q++) { acc[o[q]] += r * w[q]; acc[o[q] + 1] += gg * w[q]; acc[o[q] + 2] += b * w[q]; } };
+const toScreen = (X, Y) => { const sx = X * k, sy = -Y * k; return [cx + sx * ct - sy * st, cy + sx * st + sy * ct]; };
+const rin = 3, rout = +(Q.get('rout') || 11), T0 = +(Q.get('t0') || 6500), PROF = +(Q.get('prof') || 3.6);
+// Traced per pixel, backwards: for each pixel, which point of the disk sent this light?
+// A ray leaving us at impact parameter b along sky direction d lies in the plane of n and d.
+// Primary image: the disk point at angle psi from n, on the d side. Secondary: on the -d side, having gone 2pi - psi round.
+const SOFT = +(Q.get('soft') || .42);
+function colour(T) { const c = bb(Math.max(1600, Math.min(30000, T))), m = Math.max(...c); return c.map(x => (x / m) * (1 - SOFT) + SOFT); }
+const OUT = +(Q.get('out') || .01), RO2 = +(Q.get('ro2') || 26);
+const prof = r => (Math.pow(r, -PROF) * Math.exp(-Math.pow(r / rout, 3)) + OUT * Math.pow(r, -1.2) * Math.exp(-Math.pow(r / RO2, 4))) * (1 - Math.sqrt(rin / r));
+// streamlines, procedurally: fine rings in r, each cell its own strength and its own slow wave round the disk
+const hsh = i => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+function strands(r, ph) {
+  let v = 0;
+  for (const [F, wgt, sh] of [[+(Q.get('f1') || 42), .5, 9], [+(Q.get('f2') || 96), .5, 4]]) {
+    const q = r * F, i = Math.floor(q), f = q - i, sm = f * f * (3 - 2 * f);
+    const cell = j => { const m = 1 + (hsh(j * 3.1 + F) * 4 | 0), p0 = hsh(j * 7.7 + F) * 6.283, base = hsh(j + F * .13);
+      return Math.pow(base, 1.6) * (.45 + .55 * (.5 + .5 * Math.sin(m * ph + p0))); };
+    const c0 = cell(i), c1 = cell(i + 1), line = Math.pow(Math.sin(Math.PI * f), sh);
+    v += wgt * (c0 + (c1 - c0) * sm) * (.35 + .65 * line);
+  }
+  return v;
+}
+const GR = +(Q.get('grain') || .75);
+function shade(r, ph) {   // what the disk point sends us: colour x surface brightness (g^4-ish x emission x streamlines)
+  const uu = 1 / r, beta = Math.sqrt(uu / (2 * (1 - uu))), vlos = (-Math.sin(ph) * n[0] + Math.cos(ph) * n[1]) * beta;
+  const gfac = Math.sqrt(1 - uu) * Math.sqrt(1 - beta * beta) / (1 - vlos);
+  const gr = Math.min(.97, GR + (1 - GR) * Math.min(1, (r - rin) / (rout * 1.3))), I = prof(r) * Math.pow(gfac, DOP) * ((1 - gr) + gr * 1.6 * strands(r, ph));
+  const col = colour(T0 * Math.pow(r / rin, -.75) * Math.pow(gfac, WARM));
+  return [col[0] * I, col[1] * I, col[2] * I];
+}
+const bPrim = (r, cpsi) => { const uu = 1 / r, ca = 1 - (1 - cpsi) * (1 - uu); return r * Math.sqrt(Math.max(0, 1 - ca * ca)) / Math.sqrt(1 - uu); };
+function trace(X, Y) {
+  const b = Math.hypot(X, Y); if (b < 1e-6) return null;
+  const dx = X / b, dy = Y / b, d = [dx * e1[0] + dy * e2[0], dx * e1[1] + dy * e2[1], dx * e1[2] + dy * e2[2]];
+  // primary: P = cos(psi) n + sin(psi) d with P_z = 0
+  let psi = Math.atan2(-n[2], d[2]); if (psi < 0) psi += Math.PI; const cpsi = Math.cos(psi);
+  if (bPrim(rin, cpsi) < b) {
+    let lo = rin, hi = RO2 * 1.6;
+    if (bPrim(hi, cpsi) > b) { for (let it = 0; it < 26; it++) { const mid = (lo + hi) / 2; bPrim(mid, cpsi) < b ? lo = mid : hi = mid; }
+      const r = (lo + hi) / 2, P = [cpsi * n[0] + Math.sin(psi) * d[0], cpsi * n[1] + Math.sin(psi) * d[1]];
+      const c = shade(r, Math.atan2(P[1], P[0])), op = 1 / (1 + Math.pow(r / (rout * .9), 4));   // the inner disk is thick; the outer haze lets the far rings through
+      if (op > .98) return c; const bk = behind(b, d); if (!bk) return c;
+      return [c[0] + bk[0] * (1 - op), c[1] + bk[1] * (1 - op), c[2] + bk[2] * (1 - op)]; }
+  }
+  return behind(b, d);
+}
+function behind(b, d) {
+  // secondary: P on the -d side; bent by 2pi - psi; a thin ring hugging the shadow
+  let ps = Math.atan2(-n[2], -d[2]); if (ps < 0) ps += Math.PI;
+  const psi2 = 2 * Math.PI - ps, A = .015 + .085 * Math.exp(-(psi2 - Math.PI) * 1.2), Xr = (b / bc - 1.006) / A;
+  if (Xr > 0 && Xr < 1) { const r = rin / (1 - Xr);
+    if (r > rin && r < RO2 * 1.6) { const P = [Math.cos(ps) * n[0] - Math.sin(ps) * d[0], Math.cos(ps) * n[1] - Math.sin(ps) * d[1]];
+      const c = shade(r, Math.atan2(P[1], P[0])), f = .85 * Math.exp(-(psi2 - Math.PI) * .7); return [c[0] * f, c[1] * f, c[2] * f]; } }
+  // higher orders: light that circled more than once piles up in a hairline at the photon ring
+  const pr = (b / bc - 1.0015) / .0035; if (Math.abs(pr) < 3) { const c = shade(rin * 1.25, Math.atan2(-d[1], -d[0])), f = PRK * Math.exp(-pr * pr); return [c[0] * f, c[1] * f, c[2] * f]; }
+  return null;   // inside the shadow, or past the disk: nothing from the disk
+}
+const SS = +(Q.get('ss') || 4), PRK = +(Q.get('prk') || .5);
+for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+  let R = 0, G = 0, B = 0;
+  for (let j = 0; j < SS; j++) for (let i = 0; i < SS; i++) {
+    const jx = hsh(x * 12.9898 + y * 78.233 + i * 3.7 + j * 1.3), jy = hsh(x * 39.346 + y * 11.135 + i * 5.1 + j * 9.7), ddx = x + (i + jx) / SS - cx, ddy = y + (j + jy) / SS - cy;
+    const sx = ddx * ct + ddy * st, sy = -ddx * st + ddy * ct, c = trace(sx / k, -sy / k);
+    if (c) { R += c[0]; G += c[1]; B += c[2]; }
+  }
+  const o = (y * W + x) * 3; acc[o] = R / (SS * SS); acc[o + 1] = G / (SS * SS); acc[o + 2] = B / (SS * SS);
+}
+// auto exposure: the brightest half-percent of the disk sits at the shoulder of the curve
+{ const lum = []; for (let i = 0; i < acc.length; i += 3 * 37) { const v = acc[i] + acc[i + 1] + acc[i + 2]; if (v > 0) lum.push(v / 3); }
+  lum.sort((a, b) => a - b); const ref = lum[Math.floor(lum.length * .995)] || 1, kx = +(Q.get('key') || 1.7) / ref; for (let i = 0; i < acc.length; i++) acc[i] *= kx; }
+// tone map (filmic), so the hottest light rolls off to white instead of clipping
+const L = document.createElement('canvas'); L.width = L.height = S; const lg = L.getContext('2d'); const id = lg.createImageData(S, S), d = id.data;
+const tm = x => { x *= .9; return Math.pow((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 1 / 1.08); };
+for (let i = 0, p = 0; i < acc.length; i += 3, p += 4) { d[p] = Math.min(255, tm(acc[i]) * 255); d[p + 1] = Math.min(255, tm(acc[i + 1]) * 255); d[p + 2] = Math.min(255, tm(acc[i + 2]) * 255); d[p + 3] = 255; }
+lg.putImageData(id, 0, 0);
+for (const [x, y, r, a] of STARS) { const o = ((y | 0) * W + (x | 0)) * 3, l = acc[o] + acc[o + 1] + acc[o + 2]; if (l > .02 || Math.hypot(x - cx, y - cy) < rv * 1.08) continue;
+  g.fillStyle = `rgba(236,232,223,${a})`; g.beginPath(); g.arc(x, y, r, 0, 6.283); g.fill(); }
+// the shadow is perfectly dark wherever no light from in front of it falls
+// (front parts of the disk already landed on top; the shadow only darkens what is behind)
+// ---- 4. dispersion: a hair of spectrum on every bright edge, coherent, centred on the hole ----
+const PR = [[184, 150, 240], [130, 180, 250], [90, 220, 170], [250, 215, 110], [250, 160, 120]];
+const T = document.createElement('canvas'); T.width = T.height = S; const tg = T.getContext('2d');
+g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = +(Q.get('base') || .82); g.drawImage(L, 0, 0); g.restore();
+const LB = document.createElement('canvas'); LB.width = LB.height = S; const lbg = LB.getContext('2d'); lbg.filter = `blur(${2.2 * u}px)`; lbg.drawImage(L, 0, 0);
+PR.forEach((col, i) => {
+  tg.globalCompositeOperation = 'source-over'; tg.drawImage(LB, 0, 0);
+  tg.globalCompositeOperation = 'multiply'; tg.fillStyle = `rgb(${col})`; tg.fillRect(0, 0, S, S);
+  const sc = 1 + (i - 2) * +(Q.get('disp') || .008); g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = +(Q.get('pa') || .1);
+  g.translate(cx, cy); g.scale(sc, sc); g.translate(-cx, -cy); g.drawImage(T, 0, 0); g.restore();
+});
+// bloom
+g.save(); g.globalCompositeOperation = 'lighter'; g.filter = `blur(${22 * u}px)`; g.globalAlpha = +(Q.get('bl1') || .2); g.drawImage(c, 0, 0); g.filter = 'none'; g.restore();
+g.save(); g.globalCompositeOperation = 'lighter'; g.filter = `blur(${70 * u}px)`; g.globalAlpha = +(Q.get('bl2') || .08); g.drawImage(c, 0, 0); g.filter = 'none'; g.restore();
+
+// ---- 5. us: one craft on its orbit at the golden point ----
+const bx = 1024 / PHI * u, by = (1024 - 1024 / PHI) * u;
+const CR = Q.get('craft') || 'key', SG = '63,224,138';
+{ // a dark keyline cut out of the disk, so the green never mixes into the amber behind it
+  const KR = (CR === 'old' ? 44 : 40) * u, cl = g.createRadialGradient(bx, by, 0, bx, by, KR);
+  if (CR === 'old') { cl.addColorStop(0, 'rgba(3,4,4,.9)'); cl.addColorStop(.5, 'rgba(3,4,4,.55)'); cl.addColorStop(1, 'rgba(3,4,4,0)'); }
+  else { cl.addColorStop(0, 'rgba(4,6,5,.97)'); cl.addColorStop(.72, 'rgba(4,6,5,.93)'); cl.addColorStop(1, 'rgba(4,6,5,0)'); }
+  g.fillStyle = cl; g.fillRect(bx - KR, by - KR, 2 * KR, 2 * KR);
+  // the flown track: our orbit behind us, in spring green; the dotted path ahead
+  const dx = bx - cx, dy = by - cy, lx = dx * ct + dy * st, ly = -dx * st + dy * ct, kk = .34, Ro = Math.sqrt(lx * lx + (ly / kk) * (ly / kk)), a0 = Math.atan2(ly / kk, lx);
+  const at = a => { const x = Math.cos(a) * Ro, y = Math.sin(a) * Ro * kk; return [cx + x * ct - y * st, cy + x * st + y * ct]; };
+  const TW = CR === 'old' ? 2.4 : 4.2, TL = CR === 'old' ? .42 : .5;
+  g.save(); g.lineCap = 'round'; g.beginPath(); for (let a = a0 - TL; a <= a0 - .02; a += .005) { const [x, y] = at(a); a === a0 - TL ? g.moveTo(x, y) : g.lineTo(x, y); }
+  if (CR !== 'old') { g.strokeStyle = 'rgba(4,6,5,.6)'; g.lineWidth = (TW + 3.5) * u; g.stroke(); }
+  const tg2 = g.createLinearGradient(...at(a0 - TL), bx, by); tg2.addColorStop(0, `rgba(${SG},0)`); tg2.addColorStop(1, `rgba(${SG},1)`);
+  g.strokeStyle = tg2; g.lineWidth = TW * u; g.stroke(); g.globalCompositeOperation = 'lighter'; g.filter = `blur(${4 * u}px)`; g.lineWidth = TW * 2.6 * u; g.globalAlpha = .45; g.stroke(); g.filter = 'none'; g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+  for (let i = 1; i <= 7; i++) { const [x, y] = at(a0 + .05 + i * .07); g.fillStyle = `rgba(236,232,223,${.7 * (1 - i / 8)})`; g.beginPath(); g.arc(x, y, (i % 3 ? 2 : 3) * u, 0, 6.283); g.fill(); }
+  g.restore(); }
+g.save(); g.globalCompositeOperation = 'lighter';
+const GL = CR === 'beacon' ? 120 : CR === 'old' ? 70 : 90, glw = g.createRadialGradient(bx, by, 0, bx, by, GL * u);
+glw.addColorStop(0, `rgba(${SG},${CR === 'beacon' ? .95 : .75})`); glw.addColorStop(.3, `rgba(${SG},${CR === 'beacon' ? .3 : .2})`); glw.addColorStop(1, `rgba(${SG},0)`);
+g.fillStyle = glw; g.fillRect(bx - GL * u, by - GL * u, 2 * GL * u, 2 * GL * u);
+const CH = CR === 'old' ? 46 : 58; g.strokeStyle = 'rgba(236,252,244,.5)'; g.lineWidth = 1.6 * u; g.beginPath();
+g.moveTo(bx - CH * u, by); g.lineTo(bx - 28 * u, by); g.moveTo(bx + 28 * u, by); g.lineTo(bx + CH * u, by); g.moveTo(bx, by - CH * u); g.lineTo(bx, by - 28 * u); g.moveTo(bx, by + 28 * u); g.lineTo(bx, by + CH * u); g.stroke();
+g.restore();
+if (CR === 'beacon') {   // a spring-green core: the colour itself is the mark
+  const bd = g.createRadialGradient(bx - 6 * u, by - 6 * u, 0, bx, by, 20 * u); bd.addColorStop(0, '#d9ffe9'); bd.addColorStop(.35, '#5ff0a0'); bd.addColorStop(1, '#2bbf72');
+  g.fillStyle = bd; g.beginPath(); g.arc(bx, by, 18 * u, 0, 6.283); g.fill();
+  g.strokeStyle = '#ece8df'; g.lineWidth = 2.6 * u; g.beginPath(); g.arc(bx, by, 22.5 * u, 0, 6.283); g.stroke();
+} else {
+  const R0 = CR === 'old' ? 13 : 18, bd = g.createRadialGradient(bx - 6 * u, by - 6 * u, 0, bx, by, R0 * 1.15 * u); bd.addColorStop(0, '#ffffff'); bd.addColorStop(.6, '#ece8df'); bd.addColorStop(1, '#bdb6cc');
+  g.fillStyle = bd; g.beginPath(); g.arc(bx, by, R0 * u, 0, 6.283); g.fill();
+  g.strokeStyle = '#3fe08a'; g.lineWidth = (CR === 'old' ? 3.4 : 6) * u; g.beginPath(); g.arc(bx, by, R0 * u, 0, 6.283); g.stroke();
+}
+
+// ---- 6. grain and vignette ----
+const id2 = g.getImageData(0, 0, S, S), d2 = id2.data; seed = 11;
+for (let i = 0; i < d2.length; i += 4) { const nn = (rnd() - .5) * 7; d2[i] += nn; d2[i + 1] += nn; d2[i + 2] += nn; }
+g.putImageData(id2, 0, 0);
+const vg = g.createRadialGradient(S / 2, S / 2, S * .35, S / 2, S / 2, S * .75); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.45)');
+g.fillStyle = vg; g.fillRect(0, 0, S, S);
+document.title = 'done';
+</script></body></html>
