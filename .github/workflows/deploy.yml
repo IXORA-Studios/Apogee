@@ -1,12 +1,12 @@
 name: Deploy
 
-# Fresh orbits and launches every 3 hours, and on every change to main.
+# Fresh launches and station crews every hour, orbits every 2 hours (CelesTrak's update cycle), and on every change to main.
 on:
   push:
     branches: [main]
   pull_request:
   schedule:
-    - cron: '17 */3 * * *'
+    - cron: '17 * * * *'
   workflow_dispatch:
 
 permissions:

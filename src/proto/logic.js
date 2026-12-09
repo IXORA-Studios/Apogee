@@ -3,6 +3,9 @@ import { Component } from 'preact';
 import { catalog, onCatalog, ecef, facts, swarmAt, gmst as realGmst, GROUP_LABEL, find } from '../sky/catalog';
 import { makeSwarm } from '../sky/swarm';
 import { liveEvents, nextOf, onLaunches } from '../sky/launches';
+import { getHome, onHome, askHome, nextVisible, nextAny, compass as cmp16, fists as fistsOf } from '../sky/passes';
+import { station, dockedLine, onStations } from '../sky/stations';
+import { indexOfNorad } from '../sky/catalog';
 
 export const DEFAULTS = {
   "scenario": "ISS pass in 4 min (Sky mode)",
@@ -59,6 +62,8 @@ export class Logic extends Component {
   }
   componentDidMount() {
     this.offLL = onLaunches(() => this.forceUpdate());
+    this.offHome = onHome(() => { this.pg = null; this.pgK = null; this.forceUpdate(); });
+    this.offSt = onStations(() => { this.OB = null; this.forceUpdate(); });
     this.offCat = onCatalog(() => { this.OB = null; this.gK = ''; this.forceUpdate(); });
     this.reduce = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
     this.iv = setInterval(() => { if (!document.hidden) this.setState({ now: Date.now() }); }, 1000);
@@ -78,7 +83,7 @@ export class Logic extends Component {
     const loop = now => { this.raf = requestAnimationFrame(loop); if (!this.vis || document.hidden) { this.last = now; return; } const dt = Math.min(.05, (now - this.last) / 1000); this.last = now; this.t += dt; this.step(dt, now); };
     this.raf = requestAnimationFrame(loop);
   }
-  componentWillUnmount() { this.offLL && this.offLL(); this.offCat && this.offCat(); clearInterval(this.iv); clearTimeout(this.nt); cancelAnimationFrame(this.raf); cancelAnimationFrame(this.lr); cancelAnimationFrame(this.lq); this.gStop(); clearTimeout(this.idT); this.limbTok = -1; window.removeEventListener('keydown', this.onKey); document.removeEventListener('fullscreenchange', this.onFs); if (this.bodyEl) this.bodyEl.removeEventListener('scroll', this.onScroll); try { this.ro && this.ro.disconnect(); this.io && this.io.disconnect(); } catch (e) {} this.releaseWake(); }
+  componentWillUnmount() { this.offHome && this.offHome(); this.offSt && this.offSt(); this.offLL && this.offLL(); this.offCat && this.offCat(); clearInterval(this.iv); clearTimeout(this.nt); cancelAnimationFrame(this.raf); cancelAnimationFrame(this.lr); cancelAnimationFrame(this.lq); this.gStop(); clearTimeout(this.idT); this.limbTok = -1; window.removeEventListener('keydown', this.onKey); document.removeEventListener('fullscreenchange', this.onFs); if (this.bodyEl) this.bodyEl.removeEventListener('scroll', this.onScroll); try { this.ro && this.ro.disconnect(); this.io && this.io.disconnect(); } catch (e) {} this.releaseWake(); }
   componentDidUpdate(pp) {
     if (pp.tab !== this.props.tab) this.setState({ tab: String(this.props.tab || '').startsWith('In orbit') ? 'orbit' : 'now' });
     if (pp.scenario !== this.props.scenario) { this.setState({ start: Date.now(), now: Date.now(), sel: null, skyPreview: false, skyLeft: false, movedSeen: false, skyStart: Date.now() }); return; }
@@ -326,6 +331,9 @@ export class Logic extends Component {
   }
   // one pass across the sky: a great circle peaking at 64 degrees in the SSW, 10 degrees up at each end
   passGeo() {
+    const LP = this.livePass;
+    if (LP) { if (this.pgK !== LP.rise) { this.pgK = LP.rise; this.pg = LP.pts.map(p => ({ az: p.az, el: p.el })); } return this.pg; }
+    if (this.pgK !== 'demo') { this.pgK = 'demo'; this.pg = null; }
     if (this.pg) return this.pg;
     const r = Math.PI / 180, v = (az, el) => [Math.cos(el * r) * Math.sin(az * r), Math.cos(el * r) * Math.cos(az * r), Math.sin(el * r)];
     const P = v(202, 64), A = v(112, 0), U = Math.acos(Math.sin(10 * r) / Math.sin(64 * r)), pts = [];
@@ -333,7 +341,14 @@ export class Logic extends Component {
     return (this.pg = pts);
   }
   compass(az) { return ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'][Math.round(((az % 360) + 360) % 360 / 22.5) % 16]; }
+  // words for the pass: where it appears, peaks and goes, from the real pass when there is one
+  passLabels() {
+    const LP = this.livePass;
+    if (!LP) return { r: 'WNW', h: 'SSW', g: 'ESE', he: 64, hf: 6, face: 202, sunAz: 290 };
+    return { r: cmp16(LP.riseAz), h: cmp16(LP.maxAz), g: cmp16(LP.setAz), he: Math.round(LP.maxEl), hf: fistsOf(LP.maxEl), face: LP.maxAz, sunAz: LP.sunAz };
+  }
   skySvg(kind, W, H, q, o) {
+    const Lb = this.passLabels();
     // on wide screens keep the chart at a readable width and centre it, so the sky is not stretched flat
     if (!o.mini && !o.inner) { const Wc = Math.round(Math.min(W, kind === 1 ? Math.max(390, (H - 112) * 3.4) : kind === 2 ? H + 250 : H + 290)), ox = Math.round((W - Wc) / 2); if (ox > 0) return this.skySvg(kind, Wc, H, q, { ...o, inner: true, ox }).replace('viewBox="0 0 ' + Wc + ' ' + H + '"', 'viewBox="' + (-ox) + ' 0 ' + W + ' ' + H + '"'); }
     const pts = this.passGeo(), mini = o.mini, dk = o.dark, f = n => n.toFixed(1), rad = Math.PI / 180;
@@ -363,7 +378,7 @@ export class Logic extends Component {
       c += '<path d="M' + f(cx - 3) + ' ' + f(cy) + 'h6M' + f(cx) + ' ' + f(cy - 3) + 'v6" stroke="' + dim + '"></path>';
       if (!mini) { c += T(cx, cy - Rr - 5, 'N') + T(cx + Rr + 9, cy + 3.5, 'E') + T(cx, cy + Rr + 13, 'S') + T(cx - Rr - 9, cy + 3.5, 'W') + T(cx + 4, cy - (60 / 90) * Rr * 0 - (30 / 90) * Rr + 3, '60°', 'start', faint.replace(/\.1[46]\)/, '.45)')) + T(cx + 4, cy - (60 / 90) * Rr + 3, '30°', 'start', faint.replace(/\.1[46]\)/, '.45)')); }
       c += trail(XY);
-      if (!mini) { const x0 = cx + Rr + 34; [['APPEARS', stops[0], 'WNW · low, 1 fist up'], ['HIGHEST', stops[1], 'SSW · 64°, 6 fists up'], ['GONE', stops[2], 'ESE · fades low']].forEach((s3, k) => { const y = 26 + k * 40; c += T(x0, y, s3[0], 'start') + '<text x="' + x0 + '" y="' + (y + 16) + '" font-family="Red Hat Display,sans-serif" font-size="15" font-weight="600" fill="' + ink + '">' + s3[1] + '</text>' + T(x0 + 48, y + 15, s3[2], 'start'); }); }
+      if (!mini) { const x0 = cx + Rr + 34; [['APPEARS', stops[0], Lb.r + ' · low, 1 fist up'], ['HIGHEST', stops[1], Lb.h + ' · ' + Lb.he + '°, ' + Lb.hf + ' fist' + (Lb.hf > 1 ? 's' : '') + ' up'], ['GONE', stops[2], Lb.g + ' · fades low']].forEach((s3, k) => { const y = 26 + k * 40; c += T(x0, y, s3[0], 'start') + '<text x="' + x0 + '" y="' + (y + 16) + '" font-family="Red Hat Display,sans-serif" font-size="15" font-weight="600" fill="' + ink + '">' + s3[1] + '</text>' + T(x0 + 48, y + 15, s3[2], 'start'); }); }
       return svg(c);
     }
     if (kind === 3) { // look cue: a compass dial with an arrow where to look now, and how high in fists
@@ -381,7 +396,7 @@ export class Logic extends Component {
         const gx = cx + Rr + 30, gy0 = H - 18, gy1 = 18, fists = Math.round(cur.el / 10);
         for (let k = 0; k <= 9; k++) { const y = gy0 - (gy0 - gy1) * k / 9, on = k < Math.max(1, fists); c += '<rect x="' + f(gx) + '" y="' + f(y - 5) + '" width="14" height="9" rx="4" fill="' + (on ? '#3fe08a' : 'none') + '" stroke="' + (on ? '#3fe08a' : faint) + '" opacity="' + (on ? .85 : 1) + '"></rect>'; }
         c += T(gx + 7, gy0 + 15, 'fists up', 'middle');
-        const tx = gx + 34, lines = q > 0 && q < 1 ? ['NOW', 'Look ' + this.compass(cur.az), Math.max(1, fists) + ' fist' + (fists > 1 ? 's' : '') + ' up · ' + Math.round(cur.el) + '°'] : ['AT ' + stops[0], 'Look WNW', 'low · 1 fist up'];
+        const tx = gx + 34, lines = q > 0 && q < 1 ? ['NOW', 'Look ' + this.compass(cur.az), Math.max(1, fists) + ' fist' + (fists > 1 ? 's' : '') + ' up · ' + Math.round(cur.el) + '°'] : ['AT ' + stops[0], 'Look ' + Lb.r, 'low · 1 fist up'];
         c += T(tx, 34, lines[0], 'start') + '<text x="' + tx + '" y="62" font-family="Red Hat Display,sans-serif" font-size="24" font-weight="600" fill="' + ink + '">' + lines[1] + '</text>' + T(tx, 84, lines[2], 'start', ink);
         c += T(tx, 112, 'Peak ' + stops[1] + ' · gone ' + stops[2], 'start');
       }
@@ -390,12 +405,12 @@ export class Logic extends Component {
     // 01 horizon: a window onto the sky you see facing the pass. Ground and compass along the bottom, a fist ruler up the side,
     // the path with numbered moments, and a key under it that reads like a sighting notice
     const ex = o.ox || 0, legH = mini ? 0 : 66, gH = mini ? 13 : 46, base = H - legH - gH, top = mini ? 3 : 16;
-    const padL = mini ? 6 : 74, padR = mini ? 6 : 24, azL = 300, azR = 104;
-    const X = az => padL + (azL - az) / (azL - azR) * (W - padL - padR), Y = el => base - el / 90 * (base - top), XY = p => [X(p.az), Y(p.el)];
+    const padL = mini ? 6 : 74, padR = mini ? 6 : 24, wrap = a => ((a % 360) + 540) % 360 - 180, half = Math.max(70, Math.min(125, Math.max(...pts.map(p => Math.abs(wrap(p.az - Lb.face)))) + 14));
+    const X = az => padL + (wrap(az - Lb.face) + half) / (2 * half) * (W - padL - padR), Y = el => base - el / 90 * (base - top), XY = p => [X(p.az), Y(p.el)];
     const id = o.id, skyA = dk ? ['rgba(14,20,32,0)', 'rgba(16,24,38,.72)', 'rgba(34,52,70,.7)'] : ['rgba(226,220,240,0)', 'rgba(222,216,240,.55)', 'rgba(244,226,214,.75)'];
     const ground = dk ? '#0b0d0e' : '#d3cdc2', gInk = dk ? 'rgba(236,232,223,.86)' : '#2a2d2e', gDim = dk ? 'rgba(236,232,223,.46)' : 'rgba(29,32,33,.5)';
     let c = '<defs><linearGradient id="hS' + id + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + skyA[0] + '"></stop><stop offset=".35" stop-color="' + skyA[1] + '"></stop><stop offset="1" stop-color="' + skyA[2] + '"></stop></linearGradient>'
-      + '<radialGradient id="hW' + id + '" cx="' + f(X(290)) + '" cy="' + f(base) + '" r="' + f((W + 2 * ex) * .45) + '" gradientUnits="userSpaceOnUse" gradientTransform="translate(0 ' + f(base) + ') scale(1 .38) translate(0 ' + f(-base) + ')"><stop offset="0" stop-color="#f0a46e" stop-opacity="' + (dk ? .3 : .35) + '"></stop><stop offset="1" stop-color="#f0a46e" stop-opacity="0"></stop></radialGradient></defs>';
+      + '<radialGradient id="hW' + id + '" cx="' + f(X(Math.abs(wrap(Lb.sunAz - Lb.face)) < half ? Lb.sunAz : Lb.face + Math.sign(wrap(Lb.sunAz - Lb.face)) * half)) + '" cy="' + f(base) + '" r="' + f((W + 2 * ex) * .45) + '" gradientUnits="userSpaceOnUse" gradientTransform="translate(0 ' + f(base) + ') scale(1 .38) translate(0 ' + f(-base) + ')"><stop offset="0" stop-color="#f0a46e" stop-opacity="' + (dk ? .3 : .35) + '"></stop><stop offset="1" stop-color="#f0a46e" stop-opacity="0"></stop></radialGradient></defs>';
     c += '<rect x="' + (-ex) + '" y="0" width="' + (W + 2 * ex) + '" height="' + f(base + 6) + '" fill="url(#hS' + id + ')"></rect><rect x="' + (-ex) + '" y="0" width="' + (W + 2 * ex) + '" height="' + f(base + 6) + '" fill="url(#hW' + id + ')"></rect>';
     if (dk) { let sd = 7; const rn = () => (sd = (sd * 16807) % 2147483647) / 2147483647; for (let k = 0; k < (mini ? 10 : 46); k++) { const sx = -ex + rn() * (W + 2 * ex), sy = top + rn() * (base - top - 16), sr = .35 + rn() * (mini ? .4 : .8); c += '<circle cx="' + f(sx) + '" cy="' + f(sy) + '" r="' + f(sr) + '" fill="#ece8df" opacity="' + f(.2 + rn() * .55) + '"></circle>'; } }
     if (!mini) {
@@ -410,16 +425,16 @@ export class Logic extends Component {
     gp += 'L' + (W + ex + 8) + ' ' + H + 'Z';
     c += '<path d="' + gp + '" fill="' + ground + '"></path><path d="' + gp.replace(/^M[^L]*L/, 'M').replace(/L[^L]*Z$/, '').replace(/L[-0-9.]+ [-0-9.]+$/, '') + '" fill="none" stroke="' + (dk ? 'rgba(236,232,223,.4)' : 'rgba(255,255,255,.95)') + '" stroke-width="1"></path>';
     // compass along the ground, with you in the middle facing south
-    [[292.5, 'WNW', 0], [270, 'W', 1], [247.5, 'WSW', 0], [225, 'SW', 1], [202.5, 'SSW', 0], [180, 'S', 1], [157.5, 'SSE', 0], [135, 'SE', 1], [112.5, 'ESE', 0]].forEach(([a2, l, big]) => {
+    Array.from({ length: 16 }, (_, k) => [k * 22.5, cmp16(k * 22.5), k % 2 === 0 ? 1 : 0]).filter(([a2]) => Math.abs(wrap(a2 - Lb.face)) <= half).forEach(([a2, l, big]) => {
       const x = X(a2); if (x < padL - 4 || x > W - padR + 4) return;
-      if (mini) { if (big && (l === 'W' || l === 'S' || l === 'SE')) c += '<text x="' + f(x) + '" y="' + f(base + 10) + '" font-family="Red Hat Mono,monospace" font-size="7" fill="' + gDim + '" text-anchor="middle">' + l + '</text>'; return; }
+      if (mini) { if (big && a2 % 90 === 0) c += '<text x="' + f(x) + '" y="' + f(base + 10) + '" font-family="Red Hat Mono,monospace" font-size="7" fill="' + gDim + '" text-anchor="middle">' + l + '</text>'; return; }
       c += '<path d="M' + f(x) + ' ' + f(base + 5) + 'v' + (big ? 5 : 3) + '" stroke="' + gDim + '"></path><text x="' + f(x) + '" y="' + f(base + 23) + '" font-family="' + (big ? 'Red Hat Display,sans-serif' : 'Red Hat Mono,monospace') + '" font-size="' + (big ? 13 : 9) + '" font-weight="' + (big ? 600 : 400) + '" fill="' + (big ? gInk : gDim) + '" text-anchor="middle">' + l + '</text>';
     });
-    if (!mini) c += '<path d="M' + f(X(180) - 4) + ' ' + f(base + 37) + 'l4 -5l4 5" fill="none" stroke="' + gDim + '" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"></path>' + T(X(180) + 9, base + 37, 'YOU, FACING SOUTH', 'start', gDim);
+    if (!mini) c += '<path d="M' + f(X(Lb.face) - 4) + ' ' + f(base + 37) + 'l4 -5l4 5" fill="none" stroke="' + gDim + '" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"></path>' + T(X(Lb.face) + 9, base + 37, 'YOU, FACING ' + cmp16(Lb.face), 'start', gDim);
     c += trail(XY);
     if (!mini) {
       // numbered moments on the path, and the key underneath that explains them
-      const ms = [[pts[0], 1, 'APPEARS', stops[0], 'WNW · 1 fist up'], [pts[30], 2, 'HIGHEST', stops[1], 'SSW · 6 fists up'], [pts[n], 3, 'GONE', stops[2], 'ESE · fades low']];
+      const pk = pts.reduce((b, p, k) => p.el > pts[b].el ? k : b, 0), ms = [[pts[0], 1, 'APPEARS', stops[0], Lb.r + ' · 1 fist up'], [pts[pk], 2, 'HIGHEST', stops[1], Lb.h + ' · ' + Lb.hf + ' fist' + (Lb.hf > 1 ? 's' : '') + ' up'], [pts[n], 3, 'GONE', stops[2], Lb.g + ' · fades low']];
       ms.forEach(([p, k]) => { const [x, y] = XY(p), ty = y - 17; c += '<path d="M' + f(x) + ' ' + f(y - 5) + 'V' + f(ty + 7) + '" stroke="' + gDim + '"></path><circle cx="' + f(x) + '" cy="' + f(ty) + '" r="7.5" fill="' + (dk ? '#14181a' : '#f4f1ea') + '" stroke="' + (k === 2 ? '#8fe0bd' : '#b8a6e0') + '" stroke-width="1.2"></circle><text x="' + f(x) + '" y="' + f(ty + 3.4) + '" font-family="Red Hat Display,sans-serif" font-size="9.5" font-weight="700" fill="' + gInk + '" text-anchor="middle">' + k + '</text>'; });
       const ly0 = H - legH + 14, L0 = Math.max(16, padL - 40), colW = (W - padR - L0) / 3;
       ms.forEach(([p, k, lab, tm, det2], j) => {
@@ -454,6 +469,10 @@ export class Logic extends Component {
       const ids = { iss: 25544, css: 48274, hst: 20580 };
       for (const o of OB) { const k = Array.prototype.indexOf.call(cat.norad, ids[o.id]); if (k >= 0) this.catFacts(o, k); }
       if (this.pickObj && !OB.some(o => o.cat === this.pickObj.cat)) OB.unshift(this.pickObj);
+    }
+    for (const o of OB) {
+      const S = (o.id === 'iss' || o.id === 'css') && station(o.id);
+      if (S) { if (S.crew != null) o.crew = S.crew; o.chips = [...new Set(S.docked.map(d => d.craft.name))]; }
     }
     return (this.OB = OB);
   }
@@ -1049,8 +1068,13 @@ void main() {
     const LE = sc === 'Live' ? liveEvents(st.start) : null, live0 = LE && LE.length ? LE : null;
     const S = live0 ? [live0[0].off, live0[0].base] : { 'Days out (NET)': [2 * D + 7 * H + 840, 'net'], 'Hours out (confirmed)': [5 * H + 760, 'conf'], 'Moved (2 h later)': [7 * H + 760, 'moved'], 'Final hour (GO)': [520, 'go'], 'Hold': [570, 'hold'], 'Liftoff (T+)': [-130, 'live'], 'Scrub': [D + 2 * H, 'scrub'], 'ISS pass in 4 min (Sky mode)': [5 * H + 760, 'conf'], 'Offline': [5 * H + 760, 'conf'] }[sc] || [5 * H + 760, 'conf'];
     const el = (st.now - st.start) / 1000;
-    const passOff = sc.startsWith('ISS') || st.skyPreview ? 236 : 6 * H + 720;
-    const sky = (sc.startsWith('ISS') || st.skyPreview) && !st.skyLeft;
+    const home = getHome(), issK = catalog() ? (this.issK != null && this.issCat === catalog() ? this.issK : (this.issCat = catalog(), this.issK = indexOfNorad(25544))) : -1;
+    const LP = (sc === 'Live' || sc.startsWith('ISS')) && home && issK >= 0 ? nextVisible(issK, st.now) : null; this.livePass = LP;
+    const pDur = LP ? (LP.set - LP.rise) / 1000 : 330;
+    const liveSky = sc === 'Live' && !!LP && st.passAlert && LP.rise - st.now < 240e3 && st.now < LP.set + 20e3;
+    const passOff = st.skyPreview || sc.startsWith('ISS') ? 236 : LP ? (LP.rise - (liveSky ? st.skyStart : st.start)) / 1000 : 6 * H + 720;
+    const sky = (sc.startsWith('ISS') || st.skyPreview || liveSky) && !st.skyLeft;
+    const Lb = this.passLabels();
     const dark = !!this.props.dark || sky, ambient = !!this.props.ambient || st.amb;
     const E = live0 || [
       { id: 'ss', name: 'Flight test', vehicle: 'Starship', site: 'Starbase, Texas', pad: 'STARBASE', lat: 25.997, lon: -97.157, tz: -6, tzn: 'CST', glyph: 'ic-rocket', off: S[0] },
@@ -1068,7 +1092,7 @@ void main() {
     const tms = evStart + ev.off * 1000, td = new Date(tms), up = sky && rem <= 0;
     const siteT = sky ? '' : this.siteTime(tms, ev.tz), localT = this.p2(td.getHours()) + ':' + this.p2(td.getMinutes());
     const day = sky ? '' : this.siteDay(tms, ev.tz);
-    const words = { net: 'NET', conf: 'Confirmed', moved: 'Moved', go: 'Go', hold: 'Hold', live: 'Liftoff', scrub: 'Scrubbed', sky: up ? 'Overhead' : 'Look WNW' };
+    const words = { net: 'NET', conf: 'Confirmed', moved: 'Moved', go: 'Go', hold: 'Hold', live: 'Liftoff', scrub: 'Scrubbed', sky: up ? 'Overhead' : 'Look ' + Lb.r };
     const details = {
       net: 'No earlier than ' + day + ', ' + siteT + ' ' + (ev.tzn || ''),
       conf: day + ' · ' + siteT + ' ' + (ev.tzn || '') + ' · ' + localT + ' your time',
@@ -1077,7 +1101,7 @@ void main() {
       hold: 'Holding at T−00:09:30 · new time to come',
       live: 'Lifted off ' + siteT + ' ' + (ev.tzn || ''),
       scrub: 'Weather · next attempt NET ' + day + ', ' + siteT + ' ' + (ev.tzn || ''),
-      sky: 'Rises ' + localT + ' · 5 min overhead · 64° high'
+      sky: 'Rises ' + localT + ' · ' + Math.max(1, Math.round(pDur / 60)) + ' min overhead · ' + Lb.he + '° high'
     };
     const cut = { net: '', conf: '', moved: 'pearl', go: 'lit', hold: 'amb', live: 'lit', scrub: 'rose', sky: 'lit' }[status];
     let cells = [], prefix = live ? 'T+' : 'T−', cdLabel;
@@ -1133,7 +1157,7 @@ void main() {
     }
     const pad = st.texOn && st.pad;
     const pinX = pad ? pad.x.toFixed(1) + 'px' : '50%', pinY = pad ? pad.y.toFixed(1) + 'px' : '34px', padLabelTop = pad ? (pad.y + 12).toFixed(1) + 'px' : '50px';
-    { const rise = sky ? tms : st.start + passOff * 1000, hm = ms => { const d = new Date(ms); return this.p2(d.getHours()) + ':' + this.p2(d.getMinutes()); }; this.skyArgs = { kind: +String(this.props.chart || '01').slice(0, 2) || 1, q: up ? Math.min(1, -rem / 330) : 0, dark: true, cardDark: dark, times: [hm(rise), hm(rise + 165e3), hm(rise + 330e3)] }; }
+    { const rise = sky ? tms : st.start + passOff * 1000, hm = ms => { const d = new Date(ms); return this.p2(d.getHours()) + ':' + this.p2(d.getMinutes()); }; this.skyArgs = { kind: +String(this.props.chart || '01').slice(0, 2) || 1, q: up ? Math.min(1, -rem / pDur) : 0, dark: true, cardDark: dark, times: LP ? [hm(rise), hm(rise + (LP.max - LP.rise)), hm(rise + (LP.set - LP.rise))] : [hm(rise), hm(rise + 165e3), hm(rise + 330e3)] }; }
     const skyBead = (() => { const q = up ? Math.min(1, -rem / 300) : 0, a = (1 - q) * (1 - q), b = 2 * q * (1 - q), c = q * q; return { x: (a * 368 + b * 210 + c * 40).toFixed(1), y: (a * 126 + b * -30 + c * 120).toFixed(1) }; })();
     // alerts
     const w = st.watched[ev.id];
@@ -1152,7 +1176,7 @@ void main() {
     const pt = new Date(st.start + passOff * 1000);
     const leadTxt = ['10 min', '1 h', '1 day'][st.lead], okC = dark ? '#8ff7bf' : '#157a47';
     const watchRows = E.filter(e => st.watched[e.id]).map(e => { const d = new Date(st.start + e.off * 1000), wd = st.watched[e.id], n = 1 + (wd.moved ? 1 : 0) + (wd.hold ? 1 : 0); return { name: e.vehicle + ' · ' + e.name, when: this.dayStr(d) + ' · ' + this.p2(d.getHours()) + ':' + this.p2(d.getMinutes()) + ' · ' + e.site, cut: e.id === ev.id ? cut : '', tagColor: okC, alerts: n + (n === 1 ? ' alert' : ' alerts') + ' · ' + leadTxt, pick: () => this.setState({ sel: e.id === 'ss' ? null : e.id, skyPreview: false }) }; });
-    if (st.passAlert) watchRows.push({ name: 'ISS pass · tonight', when: this.p2(pt.getHours()) + ':' + this.p2(pt.getMinutes()) + ' · rises WNW · 64° high', cut: 'pearl', tagColor: okC, alerts: '1 alert · 5 min', pick: () => this.setState({ skyPreview: true, skyLeft: false, skyStart: Date.now(), sel: null }) });
+    if (st.passAlert && (sc !== 'Live' || LP)) watchRows.push({ name: 'ISS pass · tonight', when: this.p2(pt.getHours()) + ':' + this.p2(pt.getMinutes()) + ' · rises ' + Lb.r + ' · ' + Lb.he + '° high', cut: 'pearl', tagColor: okC, alerts: '1 alert · 5 min', pick: () => this.setState({ skyPreview: true, skyLeft: false, skyStart: Date.now(), sel: null }) });
     // ---------- In orbit ----------
     const tab = st.tab || 'now', tabOrbit = tab === 'orbit';
     let od = null, orows = [];
@@ -1161,8 +1185,17 @@ void main() {
       const spd = o => o.spd || Math.round(Math.sqrt(398600.4 / (6371 + o.alt)) * 3600 / 100) * 100, pt0 = new Date(st.start + passOff * 1000), ptx = this.p2(pt0.getHours()) + ':' + this.p2(pt0.getMinutes());
       const PASS = { iss: ['lit', 'Visible tonight', 'at ' + ptx + ', up to 64° (6 fists) in the SSW.', () => this.setState({ tab: 'now' })], css: ['pearl', 'Next visible Fri,', 'at 18:05, up to 32° (3 fists) in the SW.', null], hst: ['', 'Not visible from home.', 'Its orbit stays south of about 33° north.', null] };
       const o = OB.find(x => x.id === st.osel), cat = catalog(), nSL = cat ? (cat.counts.starlink || 0).toLocaleString('en') : '7,600+';
+      if (o && o.cat != null) {
+        const hm2 = ms => { const d = new Date(ms), tod = new Date().toDateString() === d.toDateString() || (ms - Date.now() < 18 * 3600e3 && d.getHours() < 6); return (tod ? '' : d.toLocaleDateString('en', { weekday: 'short' }) + ' ') + this.p2(d.getHours()) + ':' + this.p2(d.getMinutes()); };
+        if (!home) PASS[o.id] = ['', 'Where is home?', 'Set it to see when it crosses your sky.', () => askHome(), 'Set home'];
+        else {
+          const nv = nextVisible(o.cat), na = nv ? null : nextAny(o.cat);
+          if (nv) { const soon = nv.rise - Date.now() < 20 * 3600e3, fi = fistsOf(nv.maxEl); PASS[o.id] = [soon ? 'lit' : 'pearl', (soon ? 'Visible ' : 'Next visible ') + hm2(nv.rise) + ',', 'up to ' + Math.round(nv.maxEl) + '° (' + fi + ' fist' + (fi > 1 ? 's' : '') + ') in the ' + cmp16(nv.maxAz) + '.', o.id === 'iss' && soon ? () => this.setState({ tab: 'now' }) : null, 'Tonight'];
+          } else PASS[o.id] = ['', 'Not visible in the next 4 days.', na ? 'It crosses at ' + hm2(na.rise) + ', in daylight or Earth’s shadow.' : 'It never climbs above 10° from home.', null];
+        }
+      }
       if (o && !PASS[o.id]) PASS[o.id] = ['', o.kind + (o.norad ? ' · NORAD ' + o.norad : ''), o.cospar ? '· launch ID ' + o.cospar : '', null];
-      if (o) od = { name: o.name, kind: o.kind + (o.crew ? ' · ' + o.crew + ' aboard' : ' · uncrewed'), facts: [{ k: 'Height', v: o.alt, u: 'km' }, { k: 'Speed', v: spd(o).toLocaleString('en'), u: 'km/h' }, { k: 'Once round', v: o.P.toFixed(1), u: 'min' }, { k: 'Orbit tilt', v: o.inc.toFixed(1), u: '°' }], over: 'Now over ' + ll(o), hasChips: o.chips.length > 0, chips: o.chips, chipTitle: o.chipTitle || '', passCut: PASS[o.id][0], passT: PASS[o.id][1], passD: PASS[o.id][2], passAct: PASS[o.id][3] };
+      if (o) od = { name: o.name, kind: o.kind + (o.crew ? ' · ' + o.crew + ' aboard' : ' · uncrewed'), facts: [{ k: 'Height', v: o.alt, u: 'km' }, { k: 'Speed', v: spd(o).toLocaleString('en'), u: 'km/h' }, { k: 'Once round', v: o.P.toFixed(1), u: 'min' }, { k: 'Orbit tilt', v: o.inc.toFixed(1), u: '°' }], over: 'Now over ' + ll(o), hasChips: o.chips.length > 0, chips: o.chips, chipTitle: o.chipTitle || '', passCut: PASS[o.id][0], passT: PASS[o.id][1], passD: PASS[o.id][2], passBtn: PASS[o.id][4] || 'Tonight', passAct: PASS[o.id][3] };
       else od = { name: 'Starlink', kind: cat ? 'Constellation · every satellite drawn' : 'Constellation · a sample is drawn', facts: [{ k: 'In orbit', v: nSL, u: '' }, { k: 'Shells', v: 4, u: '' }, { k: 'Height', v: '540–570', u: 'km' }, { k: 'Orbit tilt', v: '43–98', u: '°' }], over: 'Trains are brightest a day or two after a launch', hasChips: false, chips: [], chipTitle: '', passCut: '', passT: 'No train forecast', passD: 'over home this week.', passAct: null };
       const pick = id => () => { this.setState({ osel: id }); if (this.gv) { this.gv.fly = id !== 'stl'; this.gv.touch = performance.now(); } };
       orows = OB.map(x => ({ name: x.name, sub: x.crew ? x.crew + ' aboard · ' + x.chips.length + ' docked' : x.kind, alt: x.alt + ' km', pos: ll(x), dot: x.dot, on: st.osel === x.id ? 'true' : 'false', cls: st.osel === x.id ? 'sunk' : 'raised', pick: pick(x.id) }))
@@ -1208,7 +1241,12 @@ void main() {
       gHint: st.gTouched ? '' : 'Drag to turn · pick one below to fly to it',
       followOn: st.follow ? 'true' : 'false', followCls: st.follow ? 'on' : '', followLabel: st.osel === 'stl' ? 'Pick a station to follow it' : st.follow ? 'Stop following' : 'Follow ' + ({ iss: 'the ISS', css: 'Tiangong', hst: 'Hubble' }[st.osel] || ''),
       toggleFollow: () => { if (st.osel === 'stl') return; this.setState({ follow: !st.follow }); if (this.gv) { this.gv.fly = false; this.gv.touch = performance.now(); } },
-      rows, watchRows, watchEmpty: !watchRows.length, orbRef: n => { if (!n || n === this.orbEl) return; this.orbSig = ''; this.orbEl = n; }, passTime: this.p2(pt.getHours()) + ':' + this.p2(pt.getMinutes()), passAlert: st.passAlert ? 'true' : 'false', togglePass: () => this.setState({ passAlert: !st.passAlert }), previewSky: () => this.setState({ skyPreview: true, skyLeft: false, skyStart: Date.now(), sel: null }),
+      rows, watchRows, watchEmpty: !watchRows.length, orbRef: n => { if (!n || n === this.orbEl) return; this.orbSig = ''; this.orbEl = n; }, passTime: (LP && new Date(LP.rise).toDateString() !== new Date().toDateString() && new Date(LP.rise).getHours() >= 6 ? new Date(LP.rise).toLocaleDateString('en', { weekday: 'short' }) + ' ' : '') + this.p2(pt.getHours()) + ':' + this.p2(pt.getMinutes()),
+      passNeedHome: sc === 'Live' && !home, passNone: sc === 'Live' && !!home && !LP, askHome: () => askHome().then(ok => { if (!ok) this.say('Location is off for this site. Allow it in the browser to see passes.'); }),
+      passHead: (() => { if (!LP) return 'Tonight over home'; const d = new Date(LP.rise), h = d.getHours(), dd = Math.round((new Date(d.toDateString()) - new Date(new Date(st.now).toDateString())) / 864e5); return dd === 0 && h >= 12 || dd === 1 && h < 4 ? 'Tonight over home' : dd <= 1 && h >= 4 && h < 12 ? (dd === 0 ? 'This morning over home' : 'Tomorrow morning over home') : 'Next over home'; })(),
+      passLine: Math.max(1, Math.round(pDur / 60)) + ' min · from ' + Lb.r + ', up to ' + Lb.he + '° (' + Lb.hf + ' fist' + (Lb.hf > 1 ? 's' : '') + ') in the ' + Lb.h + ', gone ' + Lb.g,
+      issLine: (() => { const S = station('iss'); return S ? (S.crew ?? '?') + ' aboard · ' + dockedLine(S) : '7 aboard · Crew Dragon and Soyuz docked'; })(),
+      cssLine: (() => { const S = station('css'); return S ? (S.crew ?? '?') + ' aboard · ' + dockedLine(S) : '3 aboard · Shenzhou docked'; })(), passAlert: st.passAlert ? 'true' : 'false', togglePass: () => this.setState({ passAlert: !st.passAlert }), previewSky: () => this.setState({ skyPreview: true, skyLeft: false, skyStart: Date.now(), sel: null }),
       tabs, note: st.note, swPass: this.swH('pass'), leadChips, beadStyle, leadLand: (bdur * .8).toFixed(2) + 's',
       bodyRef: n => { this.bodyEl = n; }, sideRef: n => { if (!n || n === this.sideEl) return; if (this.sideEl) this.sideEl.removeEventListener('scroll', this.onScroll); this.sideEl = n; n.addEventListener('scroll', this.onScroll, { passive: true }); this.lastSc = null; }, hitRef: n => { this.hitEl = n; }, barRef: n => { this.barEl = n; }, barShow: this.barCan ? 'block' : 'none', barNow: st.barNow,
       bEnter: () => { this.barHover = true; }, bLeave: () => { this.barHover = false; }, bDown: e => { if (!this.thumb || !this.barEl) return; const b = this.barEl.parentElement.getBoundingClientRect(), y = e.clientY - b.top; this.barDrag = true; this.grab = y >= this.thumb[0] && y <= this.thumb[1] ? y - this.thumb[0] : (this.thumb[1] - this.thumb[0]) / 2; try { e.currentTarget.setPointerCapture(e.pointerId); } catch (x) {} this.barTo(e.clientY, this.grab); }, bMove: e => { if (this.barDrag) this.barTo(e.clientY, this.grab); }, bUp: () => { this.barDrag = false; },
