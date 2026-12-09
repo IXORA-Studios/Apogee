@@ -9,10 +9,12 @@ Launches and everything in orbit, live. A space tracker by IXORA.
 
 ## Data
 
-A scheduled GitHub Action rebuilds the site every 3 hours with fresh data:
+A scheduled GitHub Action rebuilds the site every hour with fresh data:
 
 - Orbits: [CelesTrak](https://celestrak.org) GP data for all active satellites (OMM). Positions use SGP4 via [satellite.js](https://github.com/shashwatak/satellite-js) for a chosen craft; the swarm is moved on the GPU from the same elements.
-- Launches: [Launch Library 2](https://thespacedevs.com/llapi) by The Space Devs.
+- Launches, station crews and docked vehicles: [Launch Library 2](https://thespacedevs.com/llapi) by The Space Devs, every hour. In the last two hours before a launch the app also asks Launch Library directly every 5 minutes, so holds and slips show quickly.
+- Orbits refresh every 2 hours, CelesTrak's own update cycle.
+- Passes over home: worked out in the browser with SGP4 from the user's location (asked once, rounded to about 1 km, kept on the device). Visible means the craft is sunlit while the sky is dark (Sun 6° or more below the horizon).
 
 Browsers never call these sources directly, which keeps Apogee within CelesTrak's one-download-per-update rule and Launch Library's free rate limit.
 

@@ -114,15 +114,25 @@ ${(v.rows || []).map((r) => html`
 <span style="text-align:right;flex:0 0 auto"><span style="display:block;font-family:'Red Hat Mono',monospace;font-size:13px">${r.when}</span><span class="mono" style="display:block;color:${r.tagColor}">${r.inTxt}</span></span>
 </button>
 `)}
-<div class="mono" style="padding:14px 0 2px">Tonight over home</div>
-<div class="sunk" data-lit="1" style="border-radius:18px;padding:14px 16px">
+<div class="mono" style="padding:14px 0 2px">${v.passHead}</div>
+${v.passNeedHome ? html`<div class="sunk" data-lit="1" style="border-radius:18px;padding:16px">
+<div style="font-weight:600;font-size:15px">See the ISS cross your sky</div>
+<div style="font-size:13px;color:var(--ink2);margin-top:4px;line-height:1.4">Apogee works out when it passes over and whether you can see it. Your location stays on this device.</div>
+<button class="raised key" data-lit="1" onClick=${v.askHome} style="margin-top:12px;font-weight:600;min-height:44px;padding:0 18px">Use my location</button>
+</div>
+` : v.passNone ? html`<div class="sunk" data-lit="1" style="border-radius:18px;padding:16px">
+<div style="font-weight:600;font-size:15px">No visible ISS pass in the next 4 days</div>
+<div style="font-size:13px;color:var(--ink2);margin-top:4px;line-height:1.4">It crosses in daylight or in Earth’s shadow for now. This updates by itself.</div>
+</div>
+` : html`<div class="sunk" data-lit="1" style="border-radius:18px;padding:14px 16px">
 <div style="display:flex;gap:14px;align-items:center">
 <div ref=${v.skyMiniRef} aria-hidden="true" style="width:112px;height:72px;flex:0 0 auto"></div>
-<div style="min-width:0"><div style="font-weight:600;font-size:15px">ISS · ${v.passTime}</div><div style="font-size:13px;color:var(--ink2);margin-top:2px">5 min · from WNW, up to 64° (6 fists) in the SSW, gone ESE</div><div class="mono" style="margin-top:6px;color:var(--ink)">Visible · sunlit, sky dark</div></div>
+<div style="min-width:0"><div style="font-weight:600;font-size:15px">ISS · ${v.passTime}</div><div style="font-size:13px;color:var(--ink2);margin-top:2px">${v.passLine}</div><div class="mono" style="margin-top:6px;color:var(--ink)">Visible · sunlit, sky dark</div></div>
 </div>
 <button class="swrow" role="switch" aria-checked=${v.passAlert} onClick=${v.togglePass} onPointerEnter=${v.swPass.enter} onPointerLeave=${v.swPass.leave} onPointerDown=${v.swPass.down} onPointerUp=${v.swPass.up} onFocus=${v.swPass.enter} onBlur=${v.swPass.leave} style="display:flex;align-items:center;gap:12px;width:100%;margin-top:12px;padding:12px 0 0;border:0;border-top:1px solid rgba(36,48,44,.1);background:none;font:inherit;color:var(--ink);text-align:left;cursor:pointer;min-height:56px"><span style="flex:1;font-size:14px">Alert me 5 min before<span style="display:block;font-size:12px;color:var(--ink2)">The screen dims to Sky mode as it rises</span></span><span class="swb"><canvas ref=${v.swPass.ref} width="216" height="160" aria-hidden="true"></canvas></span></button>
 <button onClick=${v.previewSky} style="margin-top:6px;min-height:36px;padding:0;border:0;background:none;font:inherit;font-size:13px;color:var(--ink2);cursor:pointer;text-decoration:underline;text-underline-offset:4px">Preview Sky mode</button>
 </div>
+`}
 <div class="mono" style="padding:16px 0 2px">In orbit now</div>
 <div class="sunk" data-lit="1" style="border-radius:18px;padding:14px 16px;display:flex;gap:16px;align-items:center">
 <span class="orb" aria-hidden="true">
@@ -131,8 +141,8 @@ ${(v.rows || []).map((r) => html`
 <svg viewBox="0 0 120 120" class="ob"><g transform="translate(60 60) rotate(-26)"><path d="M-53 0 A53 19 0 0 0 53 0" fill="none" stroke="url(#orbG)" stroke-width="1.3"></path><circle cx="21" cy="17.4" r="3.2" fill="#ece8df" stroke="#3fe08a" stroke-width="1.6" class="opulse"></circle></g><g transform="translate(60 60) rotate(-14)"><path d="M-52 0 A52 13 0 0 0 52 0" fill="none" stroke="url(#orbP)" stroke-width="1"></path><circle cx="-34" cy="9.8" r="2.6" fill="#fff" stroke="#b8a6e0" stroke-width="1.4"></circle></g><defs><linearGradient id="orbG" x1="0" x2="1"><stop offset="0" stop-color="#3fe08a" stop-opacity="0"></stop><stop offset=".5" stop-color="#3fe08a"></stop><stop offset="1" stop-color="#3fe08a" stop-opacity="0"></stop></linearGradient><linearGradient id="orbP" x1="0" x2="1"><stop offset="0" stop-color="#b8a6e0" stop-opacity="0"></stop><stop offset=".5" stop-color="#b8a6e0"></stop><stop offset="1" stop-color="#8fe0bd" stop-opacity="0"></stop></linearGradient></defs></svg>
 </span>
 <div style="min-width:0;flex:1;display:flex;flex-direction:column;gap:9px">
-<div><div style="font-weight:600;font-size:15px;display:flex;align-items:center;gap:8px"><i class="odot g"></i>ISS</div><div style="font-size:13px;color:var(--ink2);margin-top:1px">7 aboard · Crew Dragon and Soyuz docked</div></div>
-<div><div style="font-weight:600;font-size:15px;display:flex;align-items:center;gap:8px"><i class="odot p"></i>Tiangong</div><div style="font-size:13px;color:var(--ink2);margin-top:1px">3 aboard · Shenzhou docked</div></div>
+<div><div style="font-weight:600;font-size:15px;display:flex;align-items:center;gap:8px"><i class="odot g"></i>ISS</div><div style="font-size:13px;color:var(--ink2);margin-top:1px">${v.issLine}</div></div>
+<div><div style="font-weight:600;font-size:15px;display:flex;align-items:center;gap:8px"><i class="odot p"></i>Tiangong</div><div style="font-size:13px;color:var(--ink2);margin-top:1px">${v.cssLine}</div></div>
 <div class="mono">${v.slUp}</div>
 </div>
 </div>
@@ -145,7 +155,7 @@ ${(v.watchRows || []).map((wr) => html`
 <span style="text-align:right;flex:0 0 auto"><span class="mono" style="display:block;color:${wr.tagColor}">In calendar</span><span class="mono" style="display:block">${wr.alerts}</span></span>
 </button>
 `)}
-<div class="mono" style="padding:16px 0 0;letter-spacing:.08em">Prototype · sample data</div>
+<div class="mono" style="padding:16px 0 0;letter-spacing:.08em">Launches: Launch Library 2 · Orbits: CelesTrak</div>
 </div>
 </section>
 ` : null}
@@ -171,7 +181,7 @@ ${v.tabOrbit ? html`
 <div class="ofacts">${(v.od.facts || []).map((fa) => html`<div><div class="mono">${fa.k}</div><div class="ofv">${fa.v}<span>${fa.u}</span></div></div>`)}</div>
 <div class="mono" style="margin-top:12px;color:var(--ink)">${v.od.over}</div>
 ${v.od.hasChips ? html`<div class="mono" style="margin-top:12px">${v.od.chipTitle}</div><div class="ochips">${(v.od.chips || []).map((ch) => html`<span class="ochip">${ch}</span>`)}</div>` : null}
-<div class="opass"><span class="seam ${v.od.passCut}" style="width:4px;height:28px;flex:0 0 auto"></span><span style="flex:1;font-size:13px;color:var(--ink2);line-height:1.35"><b style="color:var(--ink);font-weight:600">${v.od.passT}</b> ${v.od.passD}</span>${v.od.passAct ? html`<button class="raised key" data-lit="1" onClick=${v.od.passAct} style="font-weight:500;min-height:40px;padding:0 14px">Tonight</button>` : null}</div>
+<div class="opass"><span class="seam ${v.od.passCut}" style="width:4px;height:28px;flex:0 0 auto"></span><span style="flex:1;font-size:13px;color:var(--ink2);line-height:1.35"><b style="color:var(--ink);font-weight:600">${v.od.passT}</b> ${v.od.passD}</span>${v.od.passAct ? html`<button class="raised key" data-lit="1" onClick=${v.od.passAct} style="font-weight:500;min-height:40px;padding:0 14px">${v.od.passBtn}</button>` : null}</div>
 </div>
 <label class="osearch sunk"><svg width="18" height="18" aria-hidden="true"><use href="#ic-search"></use></svg><input type="search" value=${v.oq} placeholder=${v.oqPh} disabled=${!v.oqOn} onInput=${v.oqIn} onKeyDown=${v.oqKey} aria-label="Search satellites by name or NORAD number" autocomplete="off" spellcheck="false" /></label>
 ${v.oqRows.length ? html`<div class="oqres">${v.oqRows.map((r) => html`<button class="raised row" data-lit="1" onClick=${r.pick}><span style="font-weight:600">${r.name}</span><span class="mono" style="letter-spacing:.06em">${r.sub}</span></button>`)}</div>` : null}
