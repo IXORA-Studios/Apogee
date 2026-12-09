@@ -23,7 +23,7 @@ self.addEventListener('fetch', e => {
     return;
   }
   // live data and the page itself: the network first, the last copy when offline
-  if (u.pathname.includes('/data/') || r.mode === 'navigate') {
+  if (u.pathname.includes('/data/') || u.pathname.includes('/cal/') || r.mode === 'navigate') {
     e.respondWith(fetch(r).then(res => { if (res.ok) { const c = res.clone(); caches.open(r.mode === 'navigate' ? APP : DATA).then(x => x.put(r.mode === 'navigate' ? './' : r, c)); } return res; })
       .catch(() => caches.match(r.mode === 'navigate' ? './' : r, { ignoreSearch: true, ignoreVary: true })));
     return;

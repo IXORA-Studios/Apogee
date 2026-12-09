@@ -1,0 +1,66 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//IXORA//Apogee//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+X-WR-CALNAME:Apogee · Starship
+NAME:Apogee · Starship
+X-WR-CALDESC:Starship launches\, from Apogee by IXORA. Times move\; this ca
+ lendar moves with them (refreshed hourly).
+DESCRIPTION:Starship launches\, from Apogee by IXORA. Times move\; this cal
+ endar moves with them (refreshed hourly).
+X-WR-TIMEZONE:UTC
+X-APPLE-CALENDAR-COLOR:#3FE08A
+COLOR:springgreen
+REFRESH-INTERVAL;VALUE=DURATION:PT1H
+X-PUBLISHED-TTL:PT1H
+SOURCE;VALUE=URI:https://ixora-studios.github.io/Apogee/
+BEGIN:VEVENT
+UID:f022-0000-4000-8000-00000000022@apogee.ixora
+DTSTAMP:20261209T230610Z
+SEQUENCE:0
+LAST-MODIFIED:20261209T200551Z
+DTSTART:20261204T230551Z
+DTEND:20261204T233551Z
+SUMMARY:Launched · Starship Flight 14
+DESCRIPTION:Liftoff (T-0): Fri 4 Dec 23:05 UTC\nStatus: Launch Successful\n
+ Booster B18 · flight 2 · tower catch\nOrbit: Suborbital\n\nTimes move. L
+ ive countdown and flight plan: https://ixora-studios.github.io/Apogee/#lau
+ nch/f022-0000-4000-8000-00000000022\nApogee by IXORA · data: Launch Libra
+ ry 2 (The Space Devs)
+LOCATION:Orbital Launch Pad B\, Starbase\, TX
+GEO:25.99690;-97.15610
+URL:https://ixora-studios.github.io/Apogee/#launch/f022-0000-4000-8000-0000
+ 0000022
+CATEGORIES:Launch,SpX
+TRANSP:TRANSPARENT
+STATUS:CONFIRMED
+CLASS:PUBLIC
+COLOR:springgreen
+END:VEVENT
+BEGIN:VEVENT
+UID:f006-0000-4000-8000-00000000006@apogee.ixora
+DTSTAMP:20261209T230610Z
+SEQUENCE:4
+LAST-MODIFIED:20261209T200551Z
+DTSTART:20261212T020551Z
+DTEND:20261212T033551Z
+SUMMARY:Starship Flight 15
+DESCRIPTION:Liftoff (T-0): Sat 12 Dec 02:05 UTC\, to the hour · window 02:
+ 05–03:35 UTC\nStatus: To Be Confirmed\nWebcast: https://example.com/webc
+ ast/f006-0000-4000-8000-00000000006 (starts 01:35 UTC)\nBooster B19 · fli
+ ght 2 · tower catch\nOrbit: Suborbital\n\nTimes move. Live countdown and 
+ flight plan: https://ixora-studios.github.io/Apogee/#launch/f006-0000-4000
+ -8000-00000000006\nApogee by IXORA · data: Launch Library 2 (The Space De
+ vs)
+LOCATION:Orbital Launch Pad B\, Starbase\, TX
+GEO:25.99690;-97.15610
+URL:https://ixora-studios.github.io/Apogee/#launch/f006-0000-4000-8000-0000
+ 0000006
+CATEGORIES:Launch,SpX
+TRANSP:TRANSPARENT
+STATUS:TENTATIVE
+CLASS:PUBLIC
+COLOR:springgreen
+END:VEVENT
+END:VCALENDAR

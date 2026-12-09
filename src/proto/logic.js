@@ -2,7 +2,7 @@
 import { Component } from 'preact';
 import { catalog, onCatalog, ecef, facts, swarmAt, gmst as realGmst, GROUP_LABEL, find } from '../sky/catalog';
 import { makeSwarm } from '../sky/swarm';
-import { liveEvents, nextOf, onLaunches } from '../sky/launches';
+import { liveEvents, nextOf, onLaunches, readWatch, onWatch, watch as watchLaunch, unwatch as unwatchLaunch, setWatch, launchById } from '../sky/launches';
 import { getHome, onHome, askHome, nextVisible, nextAny, compass as cmp16, fists as fistsOf } from '../sky/passes';
 import { station, dockedLine, onStations } from '../sky/stations';
 import { indexOfNorad } from '../sky/catalog';
@@ -59,7 +59,7 @@ export class Logic extends Component {
     this.state = { now: Date.now(), start: Date.now(), watched: {}, lead: 0, leadFrom: 0, leadN: 0, sel: null, note: '', sheet: false, passAlert: true, skyPreview: false, skyLeft: false, movedSeen: false, amb: false, helpOpen: !seen, sub: false, pad: null, texOn: false, skyStart: Date.now(), barNow: 0, idle: false };
     try { this.state.hide = JSON.parse(localStorage.getItem('apogee.hide') || '{}') || {}; } catch (e) { this.state.hide = {}; }
     this.state.shell = -1;
-    this.state.watched = { f9: { moved: true, hold: false } }; this.state.tab = String(this.props.tab || '').startsWith('In orbit') ? 'orbit' : 'now'; this.state.osel = 'iss'; this.state.gmenu = false; try { const gm0 = localStorage.getItem('apogee.globe'); this.state.gmode = ['ixora', 'earth', 'graphite'].includes(gm0) ? gm0 : null; } catch (e) { this.state.gmode = null; } this.state.follow = false; this.state.gTouched = false;
+    this.state.tab = String(this.props.tab || '').startsWith('In orbit') ? 'orbit' : String(this.props.tab || '').startsWith('Launches') ? 'launches' : 'now'; this.state.osel = 'iss'; this.state.gmenu = false; try { const gm0 = localStorage.getItem('apogee.globe'); this.state.gmode = ['ixora', 'earth', 'graphite'].includes(gm0) ? gm0 : null; } catch (e) { this.state.gmode = null; } this.state.follow = false; this.state.gTouched = false;
     this.prevDigits = '';
     // the one light: the system, then the pointer (a tap places it), then rest at the top left, breathing on a 10 s cycle
     this.L = { x: 60, y: 40 }; this.T = { x: 60, y: 40 }; this.lz = 330; this.inside = false; this.lastPointer = -1e9; this.placed = null; this.t = 0;
@@ -67,6 +67,7 @@ export class Logic extends Component {
   }
   componentDidMount() {
     this.offLL = onLaunches(() => this.forceUpdate());
+    this.offWW = onWatch(() => this.forceUpdate());
     this.offHome = onHome(() => { this.pg = null; this.pgK = null; this.forceUpdate(); });
     this.onDoorResize = () => { this.rootEl && this.rootEl.querySelectorAll('.xhead, .xbar').forEach(b => { b._dx = null; }); this.placeDoor(); }; window.addEventListener('resize', this.onDoorResize); requestAnimationFrame(() => this.placeDoor());
     this.offIn = onInstallable(() => this.forceUpdate());
@@ -103,7 +104,7 @@ export class Logic extends Component {
   }
   componentWillUnmount() { clearTimeout(this.lto); clearTimeout(this.gTo); window.removeEventListener('resize', this.onDoorResize); this.offIn && this.offIn(); this.offHome && this.offHome(); this.offSt && this.offSt(); this.offLL && this.offLL(); this.offCat && this.offCat(); clearInterval(this.iv); clearTimeout(this.nt); cancelAnimationFrame(this.raf); cancelAnimationFrame(this.lr); cancelAnimationFrame(this.lq); this.gStop(); clearTimeout(this.idT); this.limbTok = -1; window.removeEventListener('keydown', this.onKey); document.removeEventListener('fullscreenchange', this.onFs); if (this.bodyEl) this.bodyEl.removeEventListener('scroll', this.onScroll); try { this.ro && this.ro.disconnect(); this.io && this.io.disconnect(); } catch (e) {} this.releaseWake(); }
   componentDidUpdate(pp) {
-    if (pp.tab !== this.props.tab) this.setState({ tab: String(this.props.tab || '').startsWith('In orbit') ? 'orbit' : 'now' });
+    if (pp.tab !== this.props.tab && this.props.tab) this.setState({ tab: String(this.props.tab).startsWith('In orbit') ? 'orbit' : String(this.props.tab).startsWith('Launches') ? 'launches' : 'now' });
     if (pp.scenario !== this.props.scenario) { this.setState({ start: Date.now(), now: Date.now(), sel: null, skyPreview: false, skyLeft: false, movedSeen: false, skyStart: Date.now() }); return; }
     this.mDirty = true; this.kick(); this.queueLimb(); this.paintSky(); this.placeDoor();
     const el = this.cdEl; if (!el || !el.querySelectorAll) return;
@@ -165,7 +166,9 @@ export class Logic extends Component {
     return nap;
   }
   // ---- the inset prism switch (Controls board, scaled to a 60 x 32 track) ----
-  swOn(key) { return key === 'pass' ? this.state.passAlert : !!((this.state.watched[this.curId] || {})[key]); }
+  swOn(key) { return key === 'pass' ? this.state.passAlert : !!((this.wmap()[this.curId] || {})[key]); }
+  // the Now page shares the Launches tab's watch list (kept on this device); its alert switches live on each entry
+  wmap() { const w = readWatch(), out = {}; for (const id in w) out['ll:' + id] = { moved: w[id].nmoved !== false, hold: w[id].nhold !== false }; return out; }
   swH(key) {
     const a = () => (this.sw[key] = this.sw[key] || {});
     return { ref: c => { this.swEl[key] = c; this.mDirty = true; }, enter: () => { a().hovT = 1; }, leave: () => { a().hovT = 0; a().prsT = 0; }, down: () => { a().prsT = 1; }, up: () => { a().prsT = 0; } };
@@ -1207,7 +1210,7 @@ void main() {
   frac(s) { return s <= 0 ? 0 : Math.min(1, Math.log(1 + s / 60) / Math.log(1 + 7 * 86400 / 60)); }
   profile(t) { const e = x => x < 0 ? 0 : x > 1 ? 1 : x; if (t < 160) return [5800 * Math.pow(e(t / 160), 1.6), 65 * Math.pow(e(t / 160), 1.7)]; if (t < 520) { const k = (t - 160) / 360; return [5800 + 20700 * Math.pow(k, 1.3), 65 + 85 * (1 - Math.pow(1 - k, 2))]; } return [26600, 150 + 12 * Math.sin((t - 520) / 900)]; }
   renderVals() {
-    const H = 3600, D = 86400, motion = this.props.motion ?? true, st = this.state;
+    const H = 3600, D = 86400, motion = this.props.motion ?? true, st = { ...this.state, watched: this.wmap() };
     const sc = this.props.scenario || 'Hours out (confirmed)';
     // Live: the real next launches; the named scenarios stay as test states
     const LE = sc === 'Live' ? liveEvents(st.start) : null, live0 = LE && LE.length ? LE : null;
@@ -1279,7 +1282,10 @@ void main() {
     const f = live ? 0 : this.frac(rem), green = status === 'go' || live || status === 'sky';
     const sparkTop = 'calc(46px + ' + f.toFixed(4) + ' * (100% - 76px))';
     const fuseTag = live ? 'Lifted off' : status === 'hold' ? 'Holding' : status === 'sky' ? (up ? 'Look up' : this.inStr(rem) + ' to rise') : status === 'scrub' ? this.inStr(rem) + ' to next try' : this.inStr(rem) + ' to liftoff';
-    const marks = [['1 day', D], ['6 h', 6 * H], ['1 h', H], ['10 min', 600]].map(([label, s]) => ({ label, top: 'calc(46px + ' + this.frac(s).toFixed(4) + ' * (100% - 76px))' }));
+    // marks keep at least 18 px apart: on a short gauge the less useful ones step aside (1 h and 1 day stay longest)
+    const fzH = this.fzH || 400, kept = [];
+    for (const [label, s] of [['1 h', H], ['1 day', D], ['10 min', 600], ['6 h', 6 * H]]) { const y = 46 + this.frac(s) * (fzH - 76); if (kept.every(k => Math.abs(k.y - y) >= 18)) kept.push({ label, s, y }); }
+    const marks = kept.sort((a, b) => b.s - a.s).map(({ label, s }) => ({ label, top: 'calc(46px + ' + this.frac(s).toFixed(4) + ' * (100% - 76px))' }));
     const pearlLine = dark ? 'linear-gradient(90deg,rgba(255,255,255,0),rgba(236,232,223,.55) 35%,#fff)' : 'linear-gradient(90deg,rgba(184,166,224,0),#b8a6e0 30%,#7fd1ae 65%,#f2b48f)';
     const greenLine = 'linear-gradient(90deg,rgba(63,224,138,0),#3fe08a 40%,#8ff7bf)';
     const amberLine = 'linear-gradient(90deg,rgba(240,180,90,0),#f0b45a 50%,#ffd28c)';
@@ -1310,7 +1316,7 @@ void main() {
     const leadL = ['10 min', '1 h', '1 day'], leadChips = leadL.map((l, i) => ({ label: l, on: st.lead === i ? 'true' : 'false', ti: st.lead === i ? '0' : '-1', pick: () => { if (i !== st.lead) this.setState({ lead: i, leadFrom: st.lead, leadN: st.leadN + 1 }); } }));
     const bd = Math.abs(st.lead - st.leadFrom), bdur = this.reduce ? 0 : Math.min(.42, .18 + .1 * bd), SC = 'cubic-bezier(.45,.05,.35,1)';
     const beadStyle = 'left: calc(' + st.lead + ' * 100% / 3 + 13px); top: 14px; transition: left ' + bdur.toFixed(2) + 's ' + SC + '; animation: ' + (st.leadN ? (st.leadN % 2 ? 'beadA' : 'beadB') + ' ' + bdur.toFixed(2) + 's ' + SC : 'none');
-    const flip = k => () => this.setState({ watched: { ...st.watched, [ev.id]: { ...(w || {}), [k]: !(w || {})[k] } } });
+    const flip = k => () => { if (String(ev.id).startsWith('ll:')) setWatch(ev.id.slice(3), { ['n' + k]: !(w && w[k]) }); };
     const alertRows = [['moved', 'When the time moves', 'Earlier or later, with the new time'], ['hold', 'Hold or scrub', 'With the reason, when one is given']].map(([k, label, desc]) => ({ label, desc, on: w && w[k] ? 'true' : 'false', flip: flip(k), ...this.swH(k) }));
     const nOn = w ? (w.moved ? 1 : 0) + (w.hold ? 1 : 0) + 1 : 0;
     let banner = null;
@@ -1320,10 +1326,10 @@ void main() {
     const rows = E.filter(e => e.id !== ev.id).map(e => { const d = new Date(st.start + e.off * 1000), wd = st.watched[e.id]; return { ...e, when: this.dayStr(d) + ' · ' + this.p2(d.getHours()) + ':' + this.p2(d.getMinutes()), inTxt: wd ? 'Watching' : 'in ' + this.inStr(e.off - el), tagColor: wd ? (dark ? '#8ff7bf' : '#157a47') : 'var(--q)', pick: () => this.setState({ sel: e.id === 'ss' ? null : e.id, skyPreview: false }) }; });
     const pt = new Date(st.start + passOff * 1000);
     const leadTxt = ['10 min', '1 h', '1 day'][st.lead], okC = dark ? '#8ff7bf' : '#157a47';
-    const watchRows = E.filter(e => st.watched[e.id]).map(e => { const d = new Date(st.start + e.off * 1000), wd = st.watched[e.id], n = 1 + (wd.moved ? 1 : 0) + (wd.hold ? 1 : 0); return { name: e.vehicle + ' · ' + e.name, when: this.dayStr(d) + ' · ' + this.p2(d.getHours()) + ':' + this.p2(d.getMinutes()) + ' · ' + e.site, cut: e.id === ev.id ? cut : '', tagColor: okC, alerts: n + (n === 1 ? ' alert' : ' alerts') + ' · ' + leadTxt, pick: () => this.setState({ sel: e.id === 'ss' ? null : e.id, skyPreview: false }) }; });
-    if (st.passAlert && (sc !== 'Live' || LP)) watchRows.push({ name: 'ISS pass · tonight', when: this.p2(pt.getHours()) + ':' + this.p2(pt.getMinutes()) + ' · rises ' + Lb.r + ' · ' + Lb.he + '° high', cut: 'pearl', tagColor: okC, alerts: '1 alert · 5 min', pick: () => this.setState({ skyPreview: true, skyLeft: false, skyStart: Date.now(), sel: null }) });
+    const WS = readWatch(), watchRows = E.filter(e => st.watched[e.id]).map(e => { const d = new Date(st.start + e.off * 1000), wd = st.watched[e.id], n = 1 + (wd.moved ? 1 : 0) + (wd.hold ? 1 : 0), ws = WS[String(e.id).slice(3)] || {}; return { tag: ws.cal ? 'In calendar' : 'Watching', name: e.vehicle + ' · ' + e.name, when: this.dayStr(d) + ' · ' + this.p2(d.getHours()) + ':' + this.p2(d.getMinutes()) + ' · ' + e.site, cut: e.id === ev.id ? cut : '', tagColor: okC, alerts: n + (n === 1 ? ' alert' : ' alerts') + ' · ' + leadTxt, pick: () => this.setState({ sel: e.id === 'ss' ? null : e.id, skyPreview: false }) }; });
+    if (st.passAlert && (sc !== 'Live' || LP)) watchRows.push({ tag: 'Alert on', name: 'ISS pass · tonight', when: this.p2(pt.getHours()) + ':' + this.p2(pt.getMinutes()) + ' · rises ' + Lb.r + ' · ' + Lb.he + '° high', cut: 'pearl', tagColor: okC, alerts: '1 alert · 5 min', pick: () => this.setState({ skyPreview: true, skyLeft: false, skyStart: Date.now(), sel: null }) });
     // ---------- In orbit ----------
-    const tab = st.tab || 'now', tabOrbit = tab === 'orbit';
+    const tab = st.tab || 'now', tabOrbit = tab === 'orbit', tabLaunches = tab === 'launches';
     let od = null, orows = [];
     if (tabOrbit) {
       const OB = this.orbObjs(), tn = Date.now(), deg = Math.PI / 180, ll = o => { const p = this.satPos(o, tn), la = Math.asin(p[2] / Math.hypot(...p)) / deg, lo = Math.atan2(p[1], p[0]) / deg; return Math.abs(la).toFixed(0) + '°' + (la >= 0 ? 'N' : 'S') + ' ' + Math.abs(lo).toFixed(0) + '°' + (lo >= 0 ? 'E' : 'W'); };
@@ -1366,7 +1372,7 @@ void main() {
     }
     const oqHits = tabOrbit && st.oq ? find(st.oq, 12) : [];
     const oqRows = oqHits.map(k => { const c = catalog(); return { name: this.catObj(k).name, sub: (GROUP_LABEL[c.groups[c.group[k]]] || 'Satellite') + ' · NORAD ' + c.norad[k], pick: () => this.pickCat(k) }; });
-    const tabs = [['now', 'Now', 'ic-clock'], ['launches', 'Launches', 'ic-calendar'], ['orbit', 'In orbit', 'ic-globe'], ['fleet', 'Fleet', 'ic-rocket']].map(([id, label, ic]) => ({ label, ic, cur: id === (st.tab || 'now') ? 'page' : 'false', weight: id === (st.tab || 'now') ? 600 : 400, seam: id === (st.tab || 'now') ? 'seam lit' : '', seamLit: id === (st.tab || 'now') ? 'lit' : '', go: () => { if (id === 'now' || id === 'orbit') { this.setState({ tab: id }); if (this.bodyEl) this.bodyEl.scrollTop = 0; } else this.say(label + ' isn’t part of this prototype yet'); } }));
+    const tabs = [['now', 'Now', 'ic-clock'], ['launches', 'Launches', 'ic-calendar'], ['orbit', 'In orbit', 'ic-globe'], ['fleet', 'Fleet', 'ic-rocket']].map(([id, label, ic]) => ({ label, ic, cur: id === (st.tab || 'now') ? 'page' : 'false', weight: id === (st.tab || 'now') ? 600 : 400, seam: id === (st.tab || 'now') ? 'seam lit' : '', seamLit: id === (st.tab || 'now') ? 'lit' : '', go: () => { if (id === 'now' || id === 'orbit' || id === 'launches') { this.setState({ tab: id }); if (this.bodyEl) this.bodyEl.scrollTop = 0; try { if (id !== 'launches' && /^#launch/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search); } catch (e) {} } else this.say(label + ' isn’t part of this prototype yet'); } }));
     const perm = (() => { try { return Notification.permission; } catch (e) { return 'unsupported'; } })();
     const tp = themePref(), home2 = getHome();
     const themeRows = [['light', 'Light', 'ic-sun'], ['dark', 'Dark', 'ic-moon'], ['auto', 'Match system', 'ic-auto']].map(([id, label, ic]) => ({ label, ic, on: tp === id ? 'true' : 'false', cls: tp === id ? 'on' : '', pick: () => { setTheme(id); this.setState({ more: false }); } }));
@@ -1385,10 +1391,11 @@ void main() {
       cells, prefix: sky ? (up ? 'up' : 'in') : prefix, cdLabel, cdRef: n => { this.cdEl = n; }, cdColor: status === 'hold' ? (dark ? '#f0b45a' : '#7a5200') : 'var(--ink)',
       subLine, tile, showDetails: !sky,
       primaryLabel: sky ? 'Done' : isWebcast ? 'Webcast' : w ? 'Watching · ' + nOn + ' alerts' : 'Watch',
-      primaryAct: () => { if (sky) return this.setState({ skyLeft: true, skyPreview: false }); if (isWebcast) return this.say('The official webcast opens here (not wired in the prototype)'); if (!w) this.setState({ watched: { ...st.watched, [ev.id]: { moved: true, hold: true } }, sheet: true }); else this.setState({ sheet: true }); },
+      primaryAct: () => { if (sky) return this.setState({ skyLeft: true, skyPreview: false }); if (isWebcast) { const L = String(ev.id).startsWith('ll:') && launchById(ev.id.slice(3)), v = L && (L.vids || [])[0]; return v ? open(v.url, '_blank', 'noopener') : this.say('No webcast link yet'); } if (!w) { const L = String(ev.id).startsWith('ll:') && launchById(ev.id.slice(3)); if (L) watchLaunch(L); else return this.say('Live data hasn\u2019t loaded yet'); } this.setState({ sheet: true }); },
       watchNote: isWebcast || sky ? '' : w ? 'In your calendar · alerts ' + leadL[st.lead] + ' before' : '', noteColor: dark ? '#8ff7bf' : '#157a47',
       onDetails: () => this.say('The mission page comes next'), onSearch: () => this.say('Search grows into the command palette (not in this prototype)'),
       backToNext: () => this.setState({ sel: null }),
+      fzRef: this.fzRef || (this.fzRef = n => { if (n === this.fzEl) return; this.fzEl = n; try { this.fzRO && this.fzRO.disconnect(); if (n) { this.fzRO = new ResizeObserver(es => { const h = Math.round(es[0].contentRect.height); if (Math.abs(h - (this.fzH || 0)) > 4) { this.fzH = h; this.forceUpdate(); } }); this.fzRO.observe(n); } } catch (e) {} }),
       gauge, fuseHidden: 'false', fuseTop: sky ? 'Rises' : 'Liftoff', fuseTopLower: sky ? 'the moment it rises' : 'liftoff', sparkTop, fuseTag, marks,
       burnCls: green ? 'lit' : status === 'hold' ? 'amb' : 'pearl', lineRight: gauge ? 'var(--G)' : '20px', lineH: gauge ? '3px' : '4px', lineMt: gauge ? '-1.5px' : '-2px', lineBg, lineShadow,
       sparkBg: green ? 'radial-gradient(circle at 35% 30%,#d8ffe9,#3fe08a)' : status === 'hold' ? 'radial-gradient(circle at 35% 30%,#ffe7c2,#f0b45a)' : 'radial-gradient(circle at 35% 30%,#fff,#d9d3e6 55%,#b8a6e0)',
@@ -1397,7 +1404,7 @@ void main() {
       helpOpen: st.helpOpen && gauge && !ambient, toggleHelp: () => { const o = !st.helpOpen; this.setState({ helpOpen: o }); try { localStorage.setItem('apogee.fuseHelp', '1'); } catch (e) {} },
       sky, skyBead, skyBigRef: n => { if (!n || n === this.skyBigEl) return; this.skyBigEl = n; requestAnimationFrame(() => this.paintSky()); }, skyMiniRef: n => { if (!n || n === this.skyMiniEl) return; this.skyMiniEl = n; requestAnimationFrame(() => this.paintSky()); }, skyLabel: 'ISS pass: appears WNW about 10 degrees up, climbs to 64 degrees in the south-south-west, and is gone ESE five and a half minutes later', planetOp: sky ? 0 : 1, limbBg, fallbackOp: st.texOn ? 0 : 1, limbShadow: dark ? 'inset 0 1.5px 0 rgba(255,255,255,.16)' : 'inset 0 1.5px 0 #fff',
       limbRef: n => { if (!n || n === this.limbEl) return; this.limbSig = ''; this.limbSite = ''; this.limbEl = n; }, scanRef: n => { this.scanEl = n; }, pinX, pinY, padLabelTop, padLabel,
-      tabNow: !tabOrbit, tabOrbit, od: od || { facts: [], chips: [] }, orows, oUtc: this.p2(new Date().getUTCHours()) + ':' + this.p2(new Date().getUTCMinutes()),
+      tabNow: !tabOrbit && !tabLaunches, tabOrbit, tabLaunches, sayFn: this.sayFn || (this.sayFn = t => this.say(t)), darkOn: !!this.props.dark, od: od || { facts: [], chips: [] }, orows, oUtc: this.p2(new Date().getUTCHours()) + ':' + this.p2(new Date().getUTCMinutes()),
       gRef: n => { if (!n || n === this.gEl) return; this.gStop(); this.gEl = n; this.gStart(); }, ovRef: n => { if (n) this.ovEl = n; },
       gDown: e => { const v = this.gv; if (!v) return; const P = this.gPts || (this.gPts = new Map()); const [x, y] = this.gPt(e); P.set(e.pointerId, { x, y }); v.touch = performance.now(); v.fly = false; try { e.currentTarget.setPointerCapture(e.pointerId); } catch (x2) {} if (st.follow || !st.gTouched) this.setState({ follow: false, gTouched: true });
         if (P.size >= 2) { const [a, b] = [...P.values()], mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2; v.drag = null; v.pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, z0: v.zoom || 1, p: this.gUnproj(mx, my), moved: false }; }
@@ -1438,8 +1445,8 @@ void main() {
       bEnter: () => { this.barHover = true; }, bLeave: () => { this.barHover = false; }, bDown: e => { if (!this.thumb || !this.barEl) return; const b = this.barEl.parentElement.getBoundingClientRect(), y = e.clientY - b.top; this.barDrag = true; this.grab = y >= this.thumb[0] && y <= this.thumb[1] ? y - this.thumb[0] : (this.thumb[1] - this.thumb[0]) / 2; try { e.currentTarget.setPointerCapture(e.pointerId); } catch (x) {} this.barTo(e.clientY, this.grab); }, bMove: e => { if (this.barDrag) this.barTo(e.clientY, this.grab); }, bUp: () => { this.barDrag = false; },
       onMove: e => { this.poke(); this.kick(); if (e.pointerType === 'touch' || !this.rootEl) return; this.inside = true; this.placed = null; this.lastPointer = performance.now(); this.T = this.rel(e); }, onLeave: () => { this.inside = false; this.lastPointer = performance.now(); this.kick(); }, onDown: e => { this.poke(); this.kick(); if (this.state.gmenu && !(e.target && e.target.closest && e.target.closest('.omenu'))) this.setState({ gmenu: false }); if (e.pointerType === 'touch' && this.rootEl) { this.placed = this.rel(e); this.lastPointer = performance.now(); } },
       sheetOpen: st.sheet && !sky, closeSheet: () => this.setState({ sheet: false }), alertRows,
-      unwatch: () => { const n = { ...st.watched }; delete n[ev.id]; this.setState({ watched: n, sheet: false }); },
-      subLabel: st.sub ? 'Subscribed' : 'Subscribe', subscribe: () => { this.setState({ sub: true }); this.say('Adds the watch feed (.ics) to your calendar app'); },
+      unwatch: () => { if (String(ev.id).startsWith('ll:')) unwatchLaunch(ev.id.slice(3)); this.setState({ sheet: false }); },
+      subLabel: 'Calendar…', subscribe: () => { if (String(ev.id).startsWith('ll:')) { try { sessionStorage.setItem('apogee.openCal', ev.id.slice(3)); history.replaceState(null, '', '#launch/' + ev.id.slice(3)); } catch (e) {} } this.setState({ sheet: false, tab: 'launches' }); },
       notifDesc: perm === 'granted' ? 'Allowed. Alerts show while Apogee is open.' : perm === 'denied' ? 'Blocked in this browser’s settings.' : perm === 'unsupported' ? 'Not supported here; the calendar covers it.' : 'Alerts while Apogee is open in a tab.',
       notifLabel: perm === 'granted' ? 'Allowed' : 'Allow', allowNotif: async () => { try { await Notification.requestPermission(); } catch (e) {} this.forceUpdate(); }
     };

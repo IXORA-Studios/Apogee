@@ -1,0 +1,41 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//IXORA//Apogee//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+X-WR-CALNAME:Apogee · Europe
+NAME:Apogee · Europe
+X-WR-CALDESC:Europe launches\, from Apogee by IXORA. Times move\; this cale
+ ndar moves with them (refreshed hourly).
+DESCRIPTION:Europe launches\, from Apogee by IXORA. Times move\; this calen
+ dar moves with them (refreshed hourly).
+X-WR-TIMEZONE:UTC
+X-APPLE-CALENDAR-COLOR:#3FE08A
+COLOR:springgreen
+REFRESH-INTERVAL;VALUE=DURATION:PT1H
+X-PUBLISHED-TTL:PT1H
+SOURCE;VALUE=URI:https://ixora-studios.github.io/Apogee/
+BEGIN:VEVENT
+UID:f016-0000-4000-8000-00000000016@apogee.ixora
+DTSTAMP:20261209T230610Z
+SEQUENCE:0
+LAST-MODIFIED:20261209T200551Z
+DTSTART;VALUE=DATE:20261227
+DTEND;VALUE=DATE:20261228
+SUMMARY:NET · Kuiper (Amazon) KA-02 · Ariane 64
+DESCRIPTION:Liftoff: no earlier than Sun 27 Dec (time not set yet)\nStatus:
+  To Be Determined\nOrbit: Low Earth Orbit · for Amazon\n\nTimes move. Liv
+ e countdown and flight plan: https://ixora-studios.github.io/Apogee/#launc
+ h/f016-0000-4000-8000-00000000016\nApogee by IXORA · data: Launch Library
+  2 (The Space Devs)
+LOCATION:ELA-4\, Guiana Space Centre\, French Guiana
+GEO:5.26110;-52.78620
+URL:https://ixora-studios.github.io/Apogee/#launch/f016-0000-4000-8000-0000
+ 0000016
+CATEGORIES:Launch,ASA
+TRANSP:TRANSPARENT
+STATUS:TENTATIVE
+CLASS:PUBLIC
+COLOR:springgreen
+END:VEVENT
+END:VCALENDAR

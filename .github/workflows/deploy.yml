@@ -1,12 +1,13 @@
 name: Deploy
 
-# Fresh launches and station crews every hour, orbits every 2 hours (CelesTrak's update cycle), and on every change to main.
+# Launches three times an hour, station crews hourly, orbits every 2 hours (CelesTrak's update cycle), and on every change to main.
+# Launch Library allows 15 calls an hour without a key: this uses at most 11.
 on:
   push:
     branches: [main]
   pull_request:
   schedule:
-    - cron: '17 * * * *'
+    - cron: '7,27,47 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -35,10 +36,15 @@ jobs:
           key: data-${{ github.run_id }}
           restore-keys: data-
       - name: Data
+        env:
+          LL2_TOKEN: ${{ secrets.LL2_TOKEN }}
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then npm run data -- --fixture; else npm run data; fi
           test -s public/data/sats.json || npm run data -- --fixture
       - run: npm run build
+        env:
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request'
         with:

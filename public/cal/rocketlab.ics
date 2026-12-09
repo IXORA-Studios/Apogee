@@ -1,0 +1,76 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//IXORA//Apogee//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+X-WR-CALNAME:Apogee · Rocket Lab
+NAME:Apogee · Rocket Lab
+X-WR-CALDESC:Rocket Lab launches\, from Apogee by IXORA. Times move\; this 
+ calendar moves with them (refreshed hourly).
+DESCRIPTION:Rocket Lab launches\, from Apogee by IXORA. Times move\; this c
+ alendar moves with them (refreshed hourly).
+X-WR-TIMEZONE:UTC
+X-APPLE-CALENDAR-COLOR:#3FE08A
+COLOR:springgreen
+REFRESH-INTERVAL;VALUE=DURATION:PT1H
+X-PUBLISHED-TTL:PT1H
+SOURCE;VALUE=URI:https://ixora-studios.github.io/Apogee/
+BEGIN:VEVENT
+UID:f021-0000-4000-8000-00000000021@apogee.ixora
+DTSTAMP:20261209T230610Z
+SEQUENCE:0
+LAST-MODIFIED:20261209T200551Z
+DTSTART:20261206T200551Z
+DTEND:20261206T203551Z
+SUMMARY:Launched · Owl for One\, Fun for All · Electron
+DESCRIPTION:Liftoff (T-0): Sun 6 Dec 20:05 UTC\nStatus: Launch Successful\n
+ Orbit: Sun-Synchronous Orbit\n\nTimes move. Live countdown and flight plan
+ : https://ixora-studios.github.io/Apogee/#launch/f021-0000-4000-8000-00000
+ 000021\nApogee by IXORA · data: Launch Library 2 (The Space Devs)
+LOCATION:Rocket Lab Launch Complex 1B\, Rocket Lab Launch Complex 1\, Mahia
+  Peninsula
+GEO:-39.26150;177.86490
+URL:https://ixora-studios.github.io/Apogee/#launch/f021-0000-4000-8000-0000
+ 0000021
+CATEGORIES:Launch,RL
+TRANSP:TRANSPARENT
+STATUS:CONFIRMED
+CLASS:PUBLIC
+COLOR:springgreen
+END:VEVENT
+BEGIN:VEVENT
+UID:f009-0000-4000-8000-00000000009@apogee.ixora
+DTSTAMP:20261209T230610Z
+SEQUENCE:0
+LAST-MODIFIED:20261209T200551Z
+DTSTART:20261215T040551Z
+DTEND:20261215T043551Z
+SUMMARY:The Wisdom God Guides · Electron
+DESCRIPTION:Liftoff (T-0): Tue 15 Dec 04:05 UTC\nStatus: Go for Launch\nWeb
+ cast: https://example.com/webcast/f009-0000-4000-8000-00000000009 (starts 
+ 03:45 UTC)\nOrbit: Sun-Synchronous Orbit\n\nTimes move. Live countdown and
+  flight plan: https://ixora-studios.github.io/Apogee/#launch/f009-0000-400
+ 0-8000-00000000009\nApogee by IXORA · data: Launch Library 2 (The Space D
+ evs)
+LOCATION:Rocket Lab Launch Complex 1B\, Rocket Lab Launch Complex 1\, Mahia
+  Peninsula
+GEO:-39.26150;177.86490
+URL:https://ixora-studios.github.io/Apogee/#launch/f009-0000-4000-8000-0000
+ 0000009
+CATEGORIES:Launch,RL
+TRANSP:TRANSPARENT
+STATUS:CONFIRMED
+CLASS:PUBLIC
+COLOR:springgreen
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Webcast starting: The Wisdom God Guides · Electron
+TRIGGER:-PT20M
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Liftoff in 10 minutes: The Wisdom God Guides · Electron
+TRIGGER:-PT10M
+END:VALARM
+END:VEVENT
+END:VCALENDAR

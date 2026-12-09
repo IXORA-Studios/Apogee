@@ -1,0 +1,528 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//IXORA//Apogee//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+X-WR-CALNAME:Apogee · Every launch
+NAME:Apogee · Every launch
+X-WR-CALDESC:Every orbital launch worldwide\, from Apogee by IXORA. Times m
+ ove\; this calendar moves with them (refreshed hourly).
+DESCRIPTION:Every orbital launch worldwide\, from Apogee by IXORA. Times mo
+ ve\; this calendar moves with them (refreshed hourly).
+X-WR-TIMEZONE:UTC
+X-APPLE-CALENDAR-COLOR:#3FE08A
+COLOR:springgreen
+REFRESH-INTERVAL;VALUE=DURATION:PT1H
+X-PUBLISHED-TTL:PT1H
+SOURCE;VALUE=URI:https://ixora-studios.github.io/Apogee/
+BEGIN:VEVENT
+UID:f019-0000-4000-8000-00000000019@apogee.ixora
+DTSTAMP:20261209T230610Z
+SEQUENCE:0
+LAST-MODIFIED:20261209T200551Z
+DTSTART:20261208T210551Z
+DTEND:20261208T213551Z
+SUMMARY:Launched · Starlink Group 10-28 · Falcon 9
+DESCRIPTION:Liftoff (T-0): Tue 8 Dec 21:05 UTC\nStatus: Launch Successful\n
+ Booster B1077 · flight 25 · lands on JRTI\nOrbit: Low Earth Orbit\n\nTim
+ es move. Live countdown and flight plan: https://ixora-studios.github.io/A
+ pogee/#launch/f019-0000-4000-8000-00000000019\nApogee by IXORA · data: La
+ unch Library 2 (The Space Devs)
+LOCATION:Space Launch Complex 40\, Cape Canaveral SFS\, FL
+GEO:28.56180;-80.57720
+URL:https://ixora-studios.github.io/Apogee/#launch/f019-0000-4000-8000-0000
+ 0000019
+CATEGORIES:Launch,SpX
+TRANSP:TRANSPARENT
+STATUS:CONFIRMED
+CLASS:PUBLIC
+COLOR:springgreen
+END:VEVENT
+BEGIN:VEVENT
+UID:f020-0000-4000-8000-00000000020@apogee.ixora
+DTSTAMP:20261209T230610Z
+SEQUENCE:0
+LAST-MODIFIED:20261209T200551Z
+DTSTART:20261207T210551Z
+DTEND:20261207T213551Z
+SUMMARY:Launched · Beidou-3 G9 · Long March 3B/E
+DESCRIPTION:Liftoff (T-0): Mon 7 Dec 21:05 UTC\nStatus: Launch Successful\n
+ Orbit: Geostationary Transfer Orbit\n\nTimes move. Live countdown and flig
+ ht plan: https://ixora-studios.github.io/Apogee/#launch/f020-0000-4000-800
+ 0-00000000020\nApogee by IXORA · data: Launch Library 2 (The Space Devs)
+LOCATION:Commercial LC-1\, Wenchang Space Launch Site\, People's Republic o
+ f China
+GEO:19.59750;110.93750
+URL:https://ixora-studios.github.io/Apogee/#launch/f020-0000-4000-8000-0000
+ 0000020
+CATEGORIES:Launch,CASC
+TRANSP:TRANSPARENT
+STATUS:CONFIRMED
+CLASS:PUBLIC
+COLOR:springgreen
+END:VEVENT
+BEGIN:VEVENT
+UID:f021-0000-4000-8000-00000000021@apogee.ixora
+DTSTAMP:20261209T230610Z
+SEQUENCE:0
+LAST-MODIFIED:20261209T200551Z
+DTSTART:20261206T200551Z
+DTEND:20261206T203551Z
+SUMMARY:Launched · Owl for One\, Fun for All · Electron
+DESCRIPTION:Liftoff (T-0): Sun 6 Dec 20:05 UTC\nStatus: Launch Successful\n
+ Orbit: Sun-Synchronous Orbit\n\nTimes move. Live countdown and flight plan
+ : https://ixora-studios.github.io/Apogee/#launch/f021-0000-4000-8000-00000
+ 000021\nApogee by IXORA · data: Launch Library 2 (The Space Devs)
+LOCATION:Rocket Lab Launch Complex 1B\, Rocket Lab Launch Complex 1\, Mahia
+  Peninsula
+GEO:-39.26150;177.86490
+URL:https://ixora-studios.github.io/Apogee/#launch/f021-0000-4000-8000-0000
+ 0000021
+CATEGORIES:Launch,RL
+TRANSP:TRANSPARENT
+STATUS:CONFIRMED
+CLASS:PUBLIC
+COLOR:springgreen
+END:VEVENT
+BEGIN:VEVENT
+UID:f022-0000-4000-8000-00000000022@apogee.ixora
+DTSTAMP:20261209T230610Z
+SEQUENCE:0
+LAST-MODIFIED:20261209T200551Z
+DTSTART:20261204T230551Z
+DTEND:20261204T233551Z
+SUMMARY:Launched · Starship Flight 14
+DESCRIPTION:Liftoff (T-0): Fri 4 Dec 23:05 UTC\nStatus: Launch Successful\n
+ Booster B18 · flight 2 · tower catch\nOrbit: Suborbital\n\nTimes move. L
+ ive countdown and flight plan: https://ixora-studios.github.io/Apogee/#lau
+ nch/f022-0000-4000-8000-00000000022\nApogee by IXORA · data: Launch Libra
+ ry 2 (The Space Devs)
+LOCATION:Orbital Launch Pad B\, Starbase\, TX
+GEO:25.99690;-97.15610
+URL:https://ixora-studios.github.io/Apogee/#launch/f022-0000-4000-8000-0000
+ 0000022
+CATEGORIES:Launch,SpX
+TRANSP:TRANSPARENT
+STATUS:CONFIRMED
+CLASS:PUBLIC
+COLOR:springgreen
+END:VEVENT
+BEGIN:VEVENT
+UID:f001-0000-4000-8000-00000000001@apogee.ixora
+DTSTAMP:20261209T230610Z
+SEQUENCE:0
+LAST-MODIFIED:20261209T200551Z
+DTSTART:20261209T230139Z
+DTEND:20261209T233139Z
+SUMMARY:In flight · Long March 2D launch · CASC
+DESCRIPTION:Liftoff (T-0): Wed 9 Dec 23:01 UTC\nStatus: Launch in Flight\nO
+ rbit: Sun-Synchronous Orbit\n\nTimes move. Live countdown and flight plan:
+  https://ixora-studios.github.io/Apogee/#launch/f001-0000-4000-8000-000000
+ 00001\nApogee by IXORA · data: Launch Library 2 (The Space Devs)
+LOCATION:Launch Area 94 (SLS-2 / 603)\, Jiuquan Satellite Launch Center\, P
+ eople's Republic of China
+GEO:40.96050;100.29800
+URL:https://ixora-studios.github.io/Apogee/#launch/f001-0000-4000-8000-0000
+ 0000001
+CATEGORIES:Launch,CASC
+TRANSP:TRANSPARENT
+STATUS:CONFIRMED
+CLASS:PUBLIC
+COLOR:springgreen
+END:VEVENT
+BEGIN:VEVENT
+UID:f002-0000-4000-8000-00000000002@apogee.ixora
+DTSTAMP:20261209T230610Z
+SEQUENCE:0
+LAST-MODIFIED:20261209T200551Z
+DTSTART:20261210T004151Z
+DTEND:20261210T011151Z
+SUMMARY:Hold · Transporter-16 · Falcon 9
+DESCRIPTION:Liftoff (T-0): Thu 10 Dec 00:41 UTC\nStatus: On Hold\nWebcast: 
+ https://example.com/webcast/f002-0000-4000-8000-00000000002 (starts 00:26 
+ UTC)\nBooster B1088 · flight 9 · lands on LZ-4\nOrbit: Sun-Synchronous O
+ rbit\n\nTimes move. Live countdown and flight plan: https://ixora-studios.
+ github.io/Apogee/#launch/f002-0000-4000-8000-00000000002\nApogee by IXORA 
+ · data: Launch Library 2 (The Space Devs)
+LOCATION:Space Launch Complex 4E\, Vandenberg SFB\, CA
+GEO:34.63200;-120.61100
+URL:https://ixora-studios.github.io/Apogee/#launch/f002-0000-4000-8000-0000
+ 0000002
+CATEGORIES:Launch,SpX
+TRANSP:TRANSPARENT
+STATUS:CONFIRMED
+CLASS:PUBLIC
+COLOR:springgreen
+END:VEVENT
+BEGIN:VEVENT
+UID:f003-0000-4000-8000-00000000003@apogee.ixora
+DTSTAMP:20261209T230610Z
+SEQUENCE:1
+LAST-MODIFIED:20261209T200551Z
+DTSTART:20261210T130551Z
+DTEND:20261210T133551Z
+SUMMARY:NROL-53 · Falcon 9
+DESCRIPTION:Liftoff (T-0): Thu 10 Dec 13:05 UTC\nStatus: Go for Launch · 9
+ 0% weather go\nWebcast: https://example.com/webcast/f003-0000-4000-8000-00
+ 000000003 (starts 12:54 UTC)\nBooster B1097 · flight 15 · lands on LZ-4\
+ nOrbit: Polar Orbit · for National Reconnaissance Office\n\nTimes move. L
+ ive countdown and flight plan: https://ixora-studios.github.io/Apogee/#lau
+ nch/f003-0000-4000-8000-00000000003\nApogee by IXORA · data: Launch Libra
+ ry 2 (The Space Devs)
+LOCATION:Space Launch Complex 4E\, Vandenberg SFB\, CA
+GEO:34.63200;-120.61100
+URL:https://ixora-studios.github.io/Apogee/#launch/f003-0000-4000-8000-0000
+ 0000003
+CATEGORIES:Launch,SpX
+TRANSP:TRANSPARENT
+STATUS:CONFIRMED
+CLASS:PUBLIC
+COLOR:springgreen
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Webcast starting: NROL-53 · Falcon 9
+TRIGGER:-PT11M
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Liftoff in 10 minutes: NROL-53 · Falcon 9
+TRIGGER:-PT10M
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:f004-0000-4000-8000-00000000004@apogee.ixora
+DTSTAMP:20261209T230610Z
+SEQUENCE:0
+LAST-MODIFIED:20261209T200551Z
+DTSTART:20261210T185951Z
+DTEND:20261210T192951Z
+SUMMARY:Long March 4B launch · CASC
+DESCRIPTION:Liftoff (T-0): Thu 10 Dec 19:05 UTC\, to the hour · window 18:
+ 59–19:22 UTC\nStatus: Go for Launch\nOrbit: Low Earth Orbit\n\nTimes mov
+ e. Live countdown and flight plan: https://ixora-studios.github.io/Apogee/
+ #launch/f004-0000-4000-8000-00000000004\nApogee by IXORA · data: Launch L
+ ibrary 2 (The Space Devs)
+LOCATION:Launch Area 94 (SLS-2 / 603)\, Jiuquan Satellite Launch Center\, P
+ eople's Republic of China
+GEO:40.96050;100.29800
+URL:https://ixora-studios.github.io/Apogee/#launch/f004-0000-4000-8000-0000
+ 0000004
+CATEGORIES:Launch,CASC
+TRANSP:TRANSPARENT
+STATUS:TENTATIVE
+CLASS:PUBLIC
+COLOR:springgreen
+END:VEVENT
+BEGIN:VEVENT
+UID:f005-0000-4000-8000-00000000005@apogee.ixora
+DTSTAMP:20261209T230610Z
+SEQUENCE:0
+LAST-MODIFIED:20261209T200551Z
+DTSTART:20261211T050551Z
+DTEND:20261211T083551Z
+SUMMARY:Starlink Group 6-90 · Falcon 9
+DESCRIPTION:Liftoff (T-0): Fri 11 Dec 05:05 UTC · window 05:05–08:35 UTC
+ \nStatus: Go for Launch · 75% weather go\nWebcast: https://example.com/we
+ bcast/f005-0000-4000-8000-00000000005 (starts 05:00 UTC)\nBooster B1080 ·
+  flight 24 · lands on ASOG\nOrbit: Low Earth Orbit\n\nTimes move. Live co
+ untdown and flight plan: https://ixora-studios.github.io/Apogee/#launch/f0
+ 05-0000-4000-8000-00000000005\nApogee by IXORA · data: Launch Library 2 (
+ The Space Devs)
+LOCATION:Space Launch Complex 40\, Cape Canaveral SFS\, FL
+GEO:28.56180;-80.57720
+URL:https://ixora-studios.github.io/Apogee/#launch/f005-0000-4000-8000-0000
+ 0000005
+CATEGORIES:Launch,SpX
+TRANSP:TRANSPARENT
+STATUS:CONFIRMED
+CLASS:PUBLIC
+COLOR:springgreen
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Webcast starting: Starlink Group 6-90 · Falcon 9
+TRIGGER:-PT5M
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Liftoff in 10 minutes: Starlink Group 6-90 · Falcon 9
+TRIGGER:-PT10M
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:f006-0000-4000-8000-00000000006@apogee.ixora
+DTSTAMP:20261209T230610Z
+SEQUENCE:4
+LAST-MODIFIED:20261209T200551Z
+DTSTART:20261212T020551Z
+DTEND:20261212T033551Z
+SUMMARY:Starship Flight 15
+DESCRIPTION:Liftoff (T-0): Sat 12 Dec 02:05 UTC\, to the hour · window 02:
+ 05–03:35 UTC\nStatus: To Be Confirmed\nWebcast: https://example.com/webc
+ ast/f006-0000-4000-8000-00000000006 (starts 01:35 UTC)\nBooster B19 · fli
+ ght 2 · tower catch\nOrbit: Suborbital\n\nTimes move. Live countdown and 
+ flight plan: https://ixora-studios.github.io/Apogee/#launch/f006-0000-4000
+ -8000-00000000006\nApogee by IXORA · data: Launch Library 2 (The Space De
+ vs)
+LOCATION:Orbital Launch Pad B\, Starbase\, TX
+GEO:25.99690;-97.15610
+URL:https://ixora-studios.github.io/Apogee/#launch/f006-0000-4000-8000-0000
+ 0000006
+CATEGORIES:Launch,SpX
+TRANSP:TRANSPARENT
+STATUS:TENTATIVE
+CLASS:PUBLIC
+COLOR:springgreen
+END:VEVENT
+BEGIN:VEVENT
+UID:f007-0000-4000-8000-00000000007@apogee.ixora
+DTSTAMP:20261209T230610Z
+SEQUENCE:0
+LAST-MODIFIED:20261209T200551Z
+DTSTART:20261212T210551Z
+DTEND:20261212T213551Z
+SUMMARY:Demo Flight 2 · Zhuque-3
+DESCRIPTION:Liftoff (T-0): Sat 12 Dec 21:05 UTC\, to the hour\nStatus: To B
+ e Confirmed\nBooster Y2 · flight 1 · expended\nOrbit: Low Earth Orbit\n\
+ nTimes move. Live countdown and flight plan: https://ixora-studios.github.
+ io/Apogee/#launch/f007-0000-4000-8000-00000000007\nApogee by IXORA · data
+ : Launch Library 2 (The Space Devs)
+LOCATION:Launch Area 94 (SLS-2 / 603)\, Jiuquan Satellite Launch Center\, P
+ eople's Republic of China
+GEO:40.96050;100.29800
+URL:https://ixora-studios.github.io/Apogee/#launch/f007-0000-4000-8000-0000
+ 0000007
+CATEGORIES:Launch,LS
+TRANSP:TRANSPARENT
+STATUS:TENTATIVE
+CLASS:PUBLIC
+COLOR:springgreen
+END:VEVENT
+BEGIN:VEVENT
+UID:f008-0000-4000-8000-00000000008@apogee.ixora
+DTSTAMP:20261209T230610Z
+SEQUENCE:0
+LAST-MODIFIED:20261209T200551Z
+DTSTART:20261213T230551Z
+DTEND:20261213T233551Z
+SUMMARY:Progress MS-33 · Soyuz 2.1a
+DESCRIPTION:Liftoff (T-0): Sun 13 Dec 23:05 UTC\nStatus: Go for Launch\nOrb
+ it: Low Earth Orbit\n\nTimes move. Live countdown and flight plan: https:/
+ /ixora-studios.github.io/Apogee/#launch/f008-0000-4000-8000-00000000008\nA
+ pogee by IXORA · data: Launch Library 2 (The Space Devs)
+LOCATION:31/6\, Baikonur Cosmodrome\, Republic of Kazakhstan
+GEO:45.99600;63.56400
+URL:https://ixora-studios.github.io/Apogee/#launch/f008-0000-4000-8000-0000
+ 0000008
+CATEGORIES:Launch,RFSA
+TRANSP:TRANSPARENT
+STATUS:CONFIRMED
+CLASS:PUBLIC
+COLOR:springgreen
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Liftoff in 10 minutes: Progress MS-33 · Soyuz 2.1a
+TRIGGER:-PT10M
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:f009-0000-4000-8000-00000000009@apogee.ixora
+DTSTAMP:20261209T230610Z
+SEQUENCE:0
+LAST-MODIFIED:20261209T200551Z
+DTSTART:20261215T040551Z
+DTEND:20261215T043551Z
+SUMMARY:The Wisdom God Guides · Electron
+DESCRIPTION:Liftoff (T-0): Tue 15 Dec 04:05 UTC\nStatus: Go for Launch\nWeb
+ cast: https://example.com/webcast/f009-0000-4000-8000-00000000009 (starts 
+ 03:45 UTC)\nOrbit: Sun-Synchronous Orbit\n\nTimes move. Live countdown and
+  flight plan: https://ixora-studios.github.io/Apogee/#launch/f009-0000-400
+ 0-8000-00000000009\nApogee by IXORA · data: Launch Library 2 (The Space D
+ evs)
+LOCATION:Rocket Lab Launch Complex 1B\, Rocket Lab Launch Complex 1\, Mahia
+  Peninsula
+GEO:-39.26150;177.86490
+URL:https://ixora-studios.github.io/Apogee/#launch/f009-0000-4000-8000-0000
+ 0000009
+CATEGORIES:Launch,RL
+TRANSP:TRANSPARENT
+STATUS:CONFIRMED
+CLASS:PUBLIC
+COLOR:springgreen
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Webcast starting: The Wisdom God Guides · Electron
+TRIGGER:-PT20M
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Liftoff in 10 minutes: The Wisdom God Guides · Electron
+TRIGGER:-PT10M
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:f010-0000-4000-8000-00000000010@apogee.ixora
+DTSTAMP:20261209T230610Z
+SEQUENCE:0
+LAST-MODIFIED:20261209T200551Z
+DTSTART;VALUE=DATE:20261215
+DTEND;VALUE=DATE:20261216
+SUMMARY:NET · Kinetica-1 launch · CASS
+DESCRIPTION:Liftoff: no earlier than Tue 15 Dec (time not set yet)\nStatus:
+  To Be Confirmed\nOrbit: Low Earth Orbit\n\nTimes move. Live countdown and
+  flight plan: https://ixora-studios.github.io/Apogee/#launch/f010-0000-400
+ 0-8000-00000000010\nApogee by IXORA · data: Launch Library 2 (The Space D
+ evs)
+LOCATION:Launch Area 94 (SLS-2 / 603)\, Jiuquan Satellite Launch Center\, P
+ eople's Republic of China
+GEO:40.96050;100.29800
+URL:https://ixora-studios.github.io/Apogee/#launch/f010-0000-4000-8000-0000
+ 0000010
+CATEGORIES:Launch,CASS
+TRANSP:TRANSPARENT
+STATUS:TENTATIVE
+CLASS:PUBLIC
+COLOR:springgreen
+END:VEVENT
+BEGIN:VEVENT
+UID:f011-0000-4000-8000-00000000011@apogee.ixora
+DTSTAMP:20261209T230610Z
+SEQUENCE:0
+LAST-MODIFIED:20261209T200551Z
+DTSTART;VALUE=DATE:20261216
+DTEND;VALUE=DATE:20261217
+SUMMARY:NET · USSF-87 · Vulcan VC4S
+DESCRIPTION:Liftoff: no earlier than Wed 16 Dec (time not set yet)\nStatus:
+  To Be Determined\nOrbit: Geostationary Transfer Orbit · for United State
+ s Space Force\n\nTimes move. Live countdown and flight plan: https://ixora
+ -studios.github.io/Apogee/#launch/f011-0000-4000-8000-00000000011\nApogee 
+ by IXORA · data: Launch Library 2 (The Space Devs)
+LOCATION:Space Launch Complex 41\, Cape Canaveral SFS\, FL
+GEO:28.58330;-80.58300
+URL:https://ixora-studios.github.io/Apogee/#launch/f011-0000-4000-8000-0000
+ 0000011
+CATEGORIES:Launch,ULA
+TRANSP:TRANSPARENT
+STATUS:TENTATIVE
+CLASS:PUBLIC
+COLOR:springgreen
+END:VEVENT
+BEGIN:VEVENT
+UID:f012-0000-4000-8000-00000000012@apogee.ixora
+DTSTAMP:20261209T230610Z
+SEQUENCE:0
+LAST-MODIFIED:20261209T200551Z
+DTSTART;VALUE=DATE:20261218
+DTEND;VALUE=DATE:20261219
+SUMMARY:NET · PSLV-C62 / EOS-N1 · PSLV-XL
+DESCRIPTION:Liftoff: no earlier than Fri 18 Dec (time not set yet)\nStatus:
+  To Be Confirmed\nOrbit: Sun-Synchronous Orbit\n\nTimes move. Live countdo
+ wn and flight plan: https://ixora-studios.github.io/Apogee/#launch/f012-00
+ 00-4000-8000-00000000012\nApogee by IXORA · data: Launch Library 2 (The S
+ pace Devs)
+LOCATION:First Launch Pad\, Satish Dhawan Space Centre\, India
+GEO:13.73370;80.23500
+URL:https://ixora-studios.github.io/Apogee/#launch/f012-0000-4000-8000-0000
+ 0000012
+CATEGORIES:Launch,ISRO
+TRANSP:TRANSPARENT
+STATUS:TENTATIVE
+CLASS:PUBLIC
+COLOR:springgreen
+END:VEVENT
+BEGIN:VEVENT
+UID:f013-0000-4000-8000-00000000013@apogee.ixora
+DTSTAMP:20261209T230610Z
+SEQUENCE:0
+LAST-MODIFIED:20261209T200551Z
+DTSTART:20261219T030551Z
+DTEND:20261219T033551Z
+SUMMARY:Blue Moon MK1 Pathfinder · New Glenn
+DESCRIPTION:Liftoff (T-0): Sat 19 Dec 03:05 UTC\, to the hour\nStatus: To B
+ e Confirmed\nWebcast: https://example.com/webcast/f013-0000-4000-8000-0000
+ 0000013 (starts 02:45 UTC)\nBooster GS1-SN003 · flight 2 · lands on LPV1
+ \nOrbit: Trans-Lunar Injection · for National Aeronautics and Space Admin
+ istration\n\nTimes move. Live countdown and flight plan: https://ixora-stu
+ dios.github.io/Apogee/#launch/f013-0000-4000-8000-00000000013\nApogee by I
+ XORA · data: Launch Library 2 (The Space Devs)
+LOCATION:Space Launch Complex 36\, Cape Canaveral SFS\, FL
+GEO:28.47040;-80.53980
+URL:https://ixora-studios.github.io/Apogee/#launch/f013-0000-4000-8000-0000
+ 0000013
+CATEGORIES:Launch,BO
+TRANSP:TRANSPARENT
+STATUS:TENTATIVE
+CLASS:PUBLIC
+COLOR:springgreen
+END:VEVENT
+BEGIN:VEVENT
+UID:f014-0000-4000-8000-00000000014@apogee.ixora
+DTSTAMP:20261209T230610Z
+SEQUENCE:0
+LAST-MODIFIED:20261209T200551Z
+DTSTART:20261222T010551Z
+DTEND:20261222T013551Z
+SUMMARY:Crew-12 · Falcon 9
+DESCRIPTION:Liftoff (T-0): Tue 22 Dec 01:05 UTC\, to the hour\nStatus: To B
+ e Confirmed\nBooster B1101 · flight 3 · lands on LZ-1\nCrew: Commander (
+ NASA)\, Pilot (NASA)\, Mission Specialist (ESA)\, Mission Specialist (Rosc
+ osmos)\nOrbit: Low Earth Orbit · for National Aeronautics and Space Admin
+ istration\n\nTimes move. Live countdown and flight plan: https://ixora-stu
+ dios.github.io/Apogee/#launch/f014-0000-4000-8000-00000000014\nApogee by I
+ XORA · data: Launch Library 2 (The Space Devs)
+LOCATION:Launch Complex 39A\, Kennedy Space Center\, FL
+GEO:28.60820;-80.60410
+URL:https://ixora-studios.github.io/Apogee/#launch/f014-0000-4000-8000-0000
+ 0000014
+CATEGORIES:Launch,SpX
+TRANSP:TRANSPARENT
+STATUS:TENTATIVE
+CLASS:PUBLIC
+COLOR:springgreen
+END:VEVENT
+BEGIN:VEVENT
+UID:f016-0000-4000-8000-00000000016@apogee.ixora
+DTSTAMP:20261209T230610Z
+SEQUENCE:0
+LAST-MODIFIED:20261209T200551Z
+DTSTART;VALUE=DATE:20261227
+DTEND;VALUE=DATE:20261228
+SUMMARY:NET · Kuiper (Amazon) KA-02 · Ariane 64
+DESCRIPTION:Liftoff: no earlier than Sun 27 Dec (time not set yet)\nStatus:
+  To Be Determined\nOrbit: Low Earth Orbit · for Amazon\n\nTimes move. Liv
+ e countdown and flight plan: https://ixora-studios.github.io/Apogee/#launc
+ h/f016-0000-4000-8000-00000000016\nApogee by IXORA · data: Launch Library
+  2 (The Space Devs)
+LOCATION:ELA-4\, Guiana Space Centre\, French Guiana
+GEO:5.26110;-52.78620
+URL:https://ixora-studios.github.io/Apogee/#launch/f016-0000-4000-8000-0000
+ 0000016
+CATEGORIES:Launch,ASA
+TRANSP:TRANSPARENT
+STATUS:TENTATIVE
+CLASS:PUBLIC
+COLOR:springgreen
+END:VEVENT
+BEGIN:VEVENT
+UID:f017-0000-4000-8000-00000000017@apogee.ixora
+DTSTAMP:20261209T230610Z
+SEQUENCE:0
+LAST-MODIFIED:20261209T200551Z
+DTSTART;VALUE=DATE:20270101
+DTEND;VALUE=DATE:20270102
+SUMMARY:NET · FLTA007 · Alpha
+DESCRIPTION:Liftoff: no earlier than Fri 1 Jan (time not set yet)\nStatus: 
+ To Be Confirmed\nOrbit: Sun-Synchronous Orbit\n\nTimes move. Live countdow
+ n and flight plan: https://ixora-studios.github.io/Apogee/#launch/f017-000
+ 0-4000-8000-00000000017\nApogee by IXORA · data: Launch Library 2 (The Sp
+ ace Devs)
+LOCATION:Space Launch Complex 2W\, Vandenberg SFB\, CA
+GEO:34.75560;-120.62240
+URL:https://ixora-studios.github.io/Apogee/#launch/f017-0000-4000-8000-0000
+ 0000017
+CATEGORIES:Launch,FA
+TRANSP:TRANSPARENT
+STATUS:TENTATIVE
+CLASS:PUBLIC
+COLOR:springgreen
+END:VEVENT
+END:VCALENDAR

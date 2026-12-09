@@ -1,0 +1,45 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//IXORA//Apogee//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+X-WR-CALNAME:Apogee · Russia
+NAME:Apogee · Russia
+X-WR-CALDESC:Russia launches\, from Apogee by IXORA. Times move\; this cale
+ ndar moves with them (refreshed hourly).
+DESCRIPTION:Russia launches\, from Apogee by IXORA. Times move\; this calen
+ dar moves with them (refreshed hourly).
+X-WR-TIMEZONE:UTC
+X-APPLE-CALENDAR-COLOR:#3FE08A
+COLOR:springgreen
+REFRESH-INTERVAL;VALUE=DURATION:PT1H
+X-PUBLISHED-TTL:PT1H
+SOURCE;VALUE=URI:https://ixora-studios.github.io/Apogee/
+BEGIN:VEVENT
+UID:f008-0000-4000-8000-00000000008@apogee.ixora
+DTSTAMP:20261209T230610Z
+SEQUENCE:0
+LAST-MODIFIED:20261209T200551Z
+DTSTART:20261213T230551Z
+DTEND:20261213T233551Z
+SUMMARY:Progress MS-33 · Soyuz 2.1a
+DESCRIPTION:Liftoff (T-0): Sun 13 Dec 23:05 UTC\nStatus: Go for Launch\nOrb
+ it: Low Earth Orbit\n\nTimes move. Live countdown and flight plan: https:/
+ /ixora-studios.github.io/Apogee/#launch/f008-0000-4000-8000-00000000008\nA
+ pogee by IXORA · data: Launch Library 2 (The Space Devs)
+LOCATION:31/6\, Baikonur Cosmodrome\, Republic of Kazakhstan
+GEO:45.99600;63.56400
+URL:https://ixora-studios.github.io/Apogee/#launch/f008-0000-4000-8000-0000
+ 0000008
+CATEGORIES:Launch,RFSA
+TRANSP:TRANSPARENT
+STATUS:CONFIRMED
+CLASS:PUBLIC
+COLOR:springgreen
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Liftoff in 10 minutes: Progress MS-33 · Soyuz 2.1a
+TRIGGER:-PT10M
+END:VALARM
+END:VEVENT
+END:VCALENDAR

@@ -1,0 +1,41 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//IXORA//Apogee//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+X-WR-CALNAME:Apogee · India
+NAME:Apogee · India
+X-WR-CALDESC:India launches\, from Apogee by IXORA. Times move\; this calen
+ dar moves with them (refreshed hourly).
+DESCRIPTION:India launches\, from Apogee by IXORA. Times move\; this calend
+ ar moves with them (refreshed hourly).
+X-WR-TIMEZONE:UTC
+X-APPLE-CALENDAR-COLOR:#3FE08A
+COLOR:springgreen
+REFRESH-INTERVAL;VALUE=DURATION:PT1H
+X-PUBLISHED-TTL:PT1H
+SOURCE;VALUE=URI:https://ixora-studios.github.io/Apogee/
+BEGIN:VEVENT
+UID:f012-0000-4000-8000-00000000012@apogee.ixora
+DTSTAMP:20261209T230610Z
+SEQUENCE:0
+LAST-MODIFIED:20261209T200551Z
+DTSTART;VALUE=DATE:20261218
+DTEND;VALUE=DATE:20261219
+SUMMARY:NET · PSLV-C62 / EOS-N1 · PSLV-XL
+DESCRIPTION:Liftoff: no earlier than Fri 18 Dec (time not set yet)\nStatus:
+  To Be Confirmed\nOrbit: Sun-Synchronous Orbit\n\nTimes move. Live countdo
+ wn and flight plan: https://ixora-studios.github.io/Apogee/#launch/f012-00
+ 00-4000-8000-00000000012\nApogee by IXORA · data: Launch Library 2 (The S
+ pace Devs)
+LOCATION:First Launch Pad\, Satish Dhawan Space Centre\, India
+GEO:13.73370;80.23500
+URL:https://ixora-studios.github.io/Apogee/#launch/f012-0000-4000-8000-0000
+ 0000012
+CATEGORIES:Launch,ISRO
+TRANSP:TRANSPARENT
+STATUS:TENTATIVE
+CLASS:PUBLIC
+COLOR:springgreen
+END:VEVENT
+END:VCALENDAR

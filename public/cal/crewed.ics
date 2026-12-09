@@ -1,0 +1,43 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//IXORA//Apogee//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+X-WR-CALNAME:Apogee · Crewed
+NAME:Apogee · Crewed
+X-WR-CALDESC:Crewed launches\, from Apogee by IXORA. Times move\; this cale
+ ndar moves with them (refreshed hourly).
+DESCRIPTION:Crewed launches\, from Apogee by IXORA. Times move\; this calen
+ dar moves with them (refreshed hourly).
+X-WR-TIMEZONE:UTC
+X-APPLE-CALENDAR-COLOR:#3FE08A
+COLOR:springgreen
+REFRESH-INTERVAL;VALUE=DURATION:PT1H
+X-PUBLISHED-TTL:PT1H
+SOURCE;VALUE=URI:https://ixora-studios.github.io/Apogee/
+BEGIN:VEVENT
+UID:f014-0000-4000-8000-00000000014@apogee.ixora
+DTSTAMP:20261209T230610Z
+SEQUENCE:0
+LAST-MODIFIED:20261209T200551Z
+DTSTART:20261222T010551Z
+DTEND:20261222T013551Z
+SUMMARY:Crew-12 · Falcon 9
+DESCRIPTION:Liftoff (T-0): Tue 22 Dec 01:05 UTC\, to the hour\nStatus: To B
+ e Confirmed\nBooster B1101 · flight 3 · lands on LZ-1\nCrew: Commander (
+ NASA)\, Pilot (NASA)\, Mission Specialist (ESA)\, Mission Specialist (Rosc
+ osmos)\nOrbit: Low Earth Orbit · for National Aeronautics and Space Admin
+ istration\n\nTimes move. Live countdown and flight plan: https://ixora-stu
+ dios.github.io/Apogee/#launch/f014-0000-4000-8000-00000000014\nApogee by I
+ XORA · data: Launch Library 2 (The Space Devs)
+LOCATION:Launch Complex 39A\, Kennedy Space Center\, FL
+GEO:28.60820;-80.60410
+URL:https://ixora-studios.github.io/Apogee/#launch/f014-0000-4000-8000-0000
+ 0000014
+CATEGORIES:Launch,SpX
+TRANSP:TRANSPARENT
+STATUS:TENTATIVE
+CLASS:PUBLIC
+COLOR:springgreen
+END:VEVENT
+END:VCALENDAR
