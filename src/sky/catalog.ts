@@ -15,6 +15,8 @@ export const GROUP_LABEL: Record<GroupKey, string> = {
   galileo: 'Galileo', glonass: 'GLONASS', beidou: 'BeiDou', science: 'Science', other: 'Satellite',
 };
 
+export interface Shell { id: number; key: string; label: string; sub: string; n: number; alt: number; inc: number }
+
 export interface Catalog {
   n: number;
   at: string;                         // when the data was fetched
@@ -27,6 +29,8 @@ export interface Catalog {
   /** per satellite, 12 floats: n (rad/s), e, i, a (earth radii), raan0, argp0, M0, epoch (s rel t0), raanDot, argpDot, group, pad */
   gpu: Float32Array;
   counts: Record<string, number>;
+  /** Starlink's shells, as flown now (tilt and height), largest first */
+  shells: Shell[];
   rec(i: number): SatRec;
 }
 
@@ -82,7 +86,22 @@ function build(d: { at: string; groups: GroupKey[]; sats: (number | string)[][] 
     }
     return r;
   };
-  return { n, at: d.at, t0, groups: d.groups, norad, name, cospar, group, gpu, counts, rec };
+  // Starlink shells by the tilt of their orbits; craft below 450 km are still climbing to, or leaving, a shell
+  const slG = d.groups.indexOf('starlink'), bins: Record<string, { n: number; alts: number[]; inc: number }> = {};
+  const keyOf = (inc: number, alt: number) => inc < 36 ? 'v3' : alt < 450 ? 'move' : Math.abs(inc - 43) < 2.5 ? '43' : Math.abs(inc - 53.1) < 1.6 ? '53' : Math.abs(inc - 70) < 2.5 ? '70' : Math.abs(inc - 97.6) < 2.5 ? '97' : 'other';
+  const keys: string[] = new Array(n);
+  for (let k = 0; k < n; k++) {
+    if (group[k] !== slG) continue;
+    const o = k * 12, inc = gpu[o + 2] / D2R, alt = (gpu[o + 3] - 1) * RE, key = keyOf(inc, alt);
+    keys[k] = key; const b = bins[key] || (bins[key] = { n: 0, alts: [], inc: 0 }); b.n++; b.alts.push(alt); b.inc += inc;
+  }
+  const NAME: Record<string, string> = { '53': '53° shell', '43': '43° shell', '70': '70° shell', '97': 'Polar shell', 'v3': 'V3 (Starship-launched)', 'move': 'Climbing or leaving', 'other': 'Other tilts' };
+  const shells: Shell[] = Object.entries(bins).map(([key, b]) => { b.alts.sort((x, y) => x - y); const alt = Math.round(b.alts[b.alts.length >> 1] / 5) * 5, inc = b.inc / b.n; return { id: 0, key, label: NAME[key], sub: (key === 'move' ? 'under 450 km' : '~' + alt + ' km · ' + inc.toFixed(1) + '°'), n: b.n, alt, inc }; })
+    .sort((a, b) => (a.key === 'move' || a.key === 'other' ? 1 : 0) - (b.key === 'move' || b.key === 'other' ? 1 : 0) || b.n - a.n);
+  shells.forEach((sh, i) => sh.id = i);
+  const idOf: Record<string, number> = {}; shells.forEach(sh => idOf[sh.key] = sh.id);
+  for (let k = 0; k < n; k++) gpu[k * 12 + 11] = keys[k] ? idOf[keys[k]] : -1;
+  return { n, at: d.at, t0, groups: d.groups, norad, name, cospar, group, gpu, counts, shells, rec };
 }
 
 export const gmst = (tMs: number) => gstime(new Date(tMs));
