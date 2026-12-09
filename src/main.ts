@@ -4,6 +4,7 @@ import { DEFAULTS, OPTIONS } from './proto/logic.js';
 import { loadCatalog } from './sky/catalog';
 import { loadLaunches } from './sky/launches';
 import { loadStations } from './sky/stations';
+import { startUpdates } from './app-update';
 
 type Props = Record<string, unknown>;
 
@@ -31,6 +32,7 @@ function readProps(): Props {
 loadCatalog();
 loadLaunches();
 loadStations();
+startUpdates();
 const root = document.getElementById('app')!;
 const draw = () => render(h(Main as any, readProps()), root);
 draw();

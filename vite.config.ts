@@ -1,7 +1,30 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import { fileURLToPath } from 'node:url';
+import { readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { createHash } from 'node:crypto';
 
 const satDist = fileURLToPath(new URL('./node_modules/satellite.js/dist/', import.meta.url));
+
+// After each build, write dist/sw.js with this build's id and the files the app needs to open offline.
+function serviceWorker(): Plugin {
+  return {
+    name: 'apogee-sw',
+    apply: 'build',
+    closeBundle() {
+      const dist = fileURLToPath(new URL('./dist/', import.meta.url)), files: string[] = [];
+      const walk = (d: string) => readdirSync(d).forEach(f => { const p = join(d, f); statSync(p).isDirectory() ? walk(p) : files.push(relative(dist, p).split('\\').join('/')); });
+      walk(dist);
+      const shell = files.filter(f => !f.startsWith('data/') && f !== 'sw.js').sort();
+      const h = createHash('sha256'); shell.forEach(f => h.update(f).update(readFileSync(join(dist, f))));
+      const build = h.digest('hex').slice(0, 12);
+      const src = readFileSync(fileURLToPath(new URL('./src/sw-template.js', import.meta.url)), 'utf8')
+        .replace('__BUILD__', build).replace('__SHELL__', JSON.stringify(['./', ...shell.filter(f => f !== 'index.html')]));
+      writeFileSync(join(dist, 'sw.js'), src);
+      writeFileSync(join(dist, 'version.json'), JSON.stringify({ build, at: new Date().toISOString() }));
+    },
+  };
+}
 
 // Relative base so the build works at any path (GitHub Pages serves it under /Apogee/).
 // satellite.js's index also pulls in its WebAssembly build, which Apogee does not use: take the plain JS parts.
@@ -9,4 +32,5 @@ export default defineConfig({
   base: './',
   resolve: { alias: [{ find: /^sat-js\/(.*)$/, replacement: satDist + '$1' }] },
   build: { target: 'es2022', chunkSizeWarningLimit: 900 },
+  plugins: [serviceWorker()],
 });
