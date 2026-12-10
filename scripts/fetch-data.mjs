@@ -1,16 +1,22 @@
 #!/usr/bin/env node
 // Builds Apogee's data files into public/data/ before each deploy.
 //   sats.json      every active satellite's orbit (CelesTrak GP, OMM), packed small
-//   launches.json  the next launches (Launch Library 2)
+//   launches.json  every launch coming up (soonest 40 in full: flight plan, boosters, webcasts) plus the last few weeks' results
+//   launch-history.json  how each launch's T-0 has moved, observed hour by hour (kept between runs by the Actions cache)
+//   ../cal/*.ics   subscription calendars (every launch, SpaceX, Starship, China, crewed …) that move when launches move
 //   stations.json  who is aboard each crewed station and what is docked (Launch Library 2)
 // CelesTrak asks for at most one download per update cycle (about 2 hours), and Launch Library
 // allows 15 calls an hour without a key, so this runs only in the scheduled deploy, never in a browser.
 // `node scripts/fetch-data.mjs --fixture` writes made-up but realistic data for working offline.
 import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
+import { packLaunch, updateHistory, FAMILIES } from '../src/launch/pack.mjs';
+import { feedFor, eventTimes } from '../src/launch/ics.mjs';
 
 const OUT = new URL('../public/data/', import.meta.url);
 mkdirSync(OUT, { recursive: true });
 const UA = { 'User-Agent': 'Apogee by IXORA (github.com/IXORA-Studios/Apogee)' };
+// An optional Launch Library key (repository secret LL2_TOKEN) lifts the 15-calls-an-hour cap; without one this stays well inside it.
+const LLH = process.env.LL2_TOKEN ? { ...UA, Authorization: `Token ${process.env.LL2_TOKEN}` } : UA;
 
 // Groups, in the order the app colours and lists them. First match on the name wins.
 const GROUPS = [
@@ -61,19 +67,44 @@ function packStations([st, ex]) {
   })) };
 }
 
-function packLaunches(ll) {
-  const pick = l => ({
-    id: l.id, name: l.name, net: l.net, prec: l.net_precision?.abbrev ?? null,
-    winStart: l.window_start, winEnd: l.window_end,
-    status: l.status?.abbrev ?? null, statusName: l.status?.name ?? null,
-    provider: l.launch_service_provider?.name ?? null, providerAbbr: l.launch_service_provider?.abbrev ?? null,
-    rocket: l.rocket?.configuration?.name ?? null,
-    mission: l.mission?.name ?? null, missionType: l.mission?.type ?? null, orbit: l.mission?.orbit?.abbrev ?? null,
-    pad: l.pad?.name ?? null, site: l.pad?.location?.name ?? null, tz: l.pad?.location?.timezone_name ?? null,
-    lat: Number(l.pad?.latitude) || null, lon: Number(l.pad?.longitude) || null,
-    live: !!l.webcast_live, image: l.image?.thumbnail_url ?? (typeof l.image === 'string' ? l.image : null),
-  });
-  return { v: 1, at: new Date().toISOString(), src: 'Launch Library 2 (The Space Devs)', launches: (ll.results || []).map(pick) };
+const LL = 'https://ll.thespacedevs.com/2.3.0';
+const readJSON = (file, dflt) => { try { return JSON.parse(readFileSync(new URL(file, OUT))); } catch { return dflt; } };
+
+// Four calls an hour (soonest 40 in full, the next 100 in brief, the last 30 in full), well inside the 15 Launch Library allows.
+async function launches() {
+  const at = new Date().toISOString();
+  let up, more = { results: [] }, prev = { results: [] };
+  try { up = await getJSON(`${LL}/launches/upcoming/?limit=40&mode=detailed`); } catch (e) { console.warn(`launches.json: ${e.message} (kept the last file)`); return false; }
+  try { more = await getJSON(`${LL}/launches/upcoming/?limit=100&offset=40&mode=normal`); } catch (e) { console.warn(`launches (later): ${e.message}`); }
+  try { prev = await getJSON(`${LL}/launches/previous/?limit=30&mode=detailed`); } catch (e) { console.warn(`launches (recent): ${e.message}`); }
+  writeLaunches(at, [...(up.results || []), ...(more.results || [])].map(packLaunch), (prev.results || []).map(packLaunch), 'Launch Library 2 (The Space Devs)');
+  return true;
+}
+
+function writeLaunches(at, upcoming, recent, src) {
+  const seen = new Set(), list = upcoming.filter(l => !seen.has(l.id) && seen.add(l.id)).sort((a, b) => Date.parse(a.net) - Date.parse(b.net));
+  const hist = updateHistory(readJSON('launch-history.json', {}), [...list, ...recent], at);
+  const year = new Date(at).getUTCFullYear(), stats = {};
+  for (const l of recent) if (new Date(l.net).getUTCFullYear() === year && l.counts) { stats.orbitalYear = Math.max(stats.orbitalYear || 0, l.counts.orbitalYear || 0); }
+  writeFileSync(new URL('launch-history.json', OUT), JSON.stringify(hist));
+  writeFileSync(new URL('launches.json', OUT), JSON.stringify({ v: 2, at, src, launches: list, recent, stats }));
+  console.log(`launches.json: ${list.length} coming, ${recent.length} recent`);
+}
+
+// Subscription calendars, rebuilt from whatever launches.json holds (so they exist even when Launch Library refused this run)
+export const FEEDS = [['all', 'Every launch', 'Every orbital launch worldwide']].concat(FAMILIES.filter(f => f[0] !== 'other').map(([k, n]) => [k, n, `${n} launches`]));
+function feeds() {
+  const d = readJSON('launches.json', null); if (!d) return;
+  const hist = readJSON('launch-history.json', {}), stamp = Date.now(), dir = new URL('../cal/', OUT); mkdirSync(dir, { recursive: true });
+  const pool = [...(d.recent || []).filter(l => Date.now() - Date.parse(l.net) < 7 * 86400e3), ...(d.launches || [])].filter(l => eventTimes(l) && Date.parse(l.net) < Date.now() + 120 * 86400e3);
+  const index = [];
+  for (const [k, name, desc] of FEEDS) {
+    const ls = k === 'all' ? pool : pool.filter(l => (l.families || []).includes(k));
+    writeFileSync(new URL(`${k}.ics`, dir), feedFor(`Apogee · ${name}`, `${desc}, from Apogee by IXORA. Times move; this calendar moves with them (refreshed hourly).`, ls, hist, stamp));
+    index.push({ id: k, name, n: ls.filter(l => Date.parse(l.net) > Date.now()).length });
+  }
+  writeFileSync(new URL('index.json', dir), JSON.stringify({ at: new Date().toISOString(), feeds: index }));
+  console.log(`cal: ${index.length} feeds`);
 }
 
 const fresh = (file, minutes) => {
@@ -81,7 +112,7 @@ const fresh = (file, minutes) => {
 };
 
 async function getJSON(url) {
-  const res = await fetch(url, { headers: UA });
+  const res = await fetch(url, { headers: url.includes('thespacedevs.com') ? LLH : UA });
   if (!res.ok) throw new Error(`${res.status} ${res.statusText} for ${url}`);
   return res.json();
 }
@@ -110,12 +141,7 @@ function fixture() {
   shell('NAVSTAR', 31, 6, 20200, 55); shell('GSAT0', 28, 3, 23222, 56); shell('BEIDOU', 30, 3, 21500, 55);
   shell('OBJECT', 2400, 60, 700, 98);
   writeFileSync(new URL('sats.json', OUT), JSON.stringify(packSats(omm)));
-  const t = d => new Date(Date.now() + d * 3600e3).toISOString();
-  writeFileSync(new URL('launches.json', OUT), JSON.stringify({ v: 1, at: new Date().toISOString(), src: 'fixture', launches: [
-    { id: 'f1', name: 'Starship | Flight 15', net: t(51), prec: 'HR', status: 'TBC', statusName: 'To Be Confirmed', provider: 'SpaceX', rocket: 'Starship', mission: 'Flight 15', missionType: 'Test Flight', orbit: 'Sub', pad: 'Orbital Launch Pad B', site: 'Starbase, TX, USA', tz: 'America/Chicago', lat: 25.996, lon: -97.154, live: false },
-    { id: 'f2', name: 'Falcon 9 Block 5 | Starlink Group 10-30', net: t(70), prec: 'SEC', status: 'Go', statusName: 'Go for Launch', provider: 'SpaceX', rocket: 'Falcon 9', mission: 'Starlink Group 10-30', missionType: 'Communications', orbit: 'LEO', pad: 'SLC-40', site: 'Cape Canaveral, FL, USA', tz: 'America/New_York', lat: 28.562, lon: -80.577, live: false },
-    { id: 'f3', name: 'Electron | Rideshare', net: t(125), prec: 'MIN', status: 'Go', statusName: 'Go for Launch', provider: 'Rocket Lab', rocket: 'Electron', mission: 'Rideshare', missionType: 'Communications', orbit: 'SSO', pad: 'LC-1B', site: 'Māhia Peninsula, New Zealand', tz: 'Pacific/Auckland', lat: -39.26, lon: 177.86, live: false },
-  ] }));
+  launchFixture();
   writeFileSync(new URL('stations.json', OUT), JSON.stringify({ v: 1, at: new Date().toISOString(), src: 'fixture', stations: [
     { id: 4, name: 'International Space Station', crew: 7, expeditions: ['Expedition 75'], docked: [{ port: 'Rassvet nadir', craft: { name: 'Progress MS-36', kind: 'Progress-MS' } }, { port: 'Unity nadir', craft: { name: 'Cygnus CRS NG-25', kind: 'Cygnus XL' } }, { port: 'Harmony forward', craft: { name: 'Crew Dragon Endeavour', kind: 'Crew Dragon' } }, { port: 'Rassvet', craft: { name: 'Soyuz MS-29', kind: 'Soyuz MS' } }], people: [] },
     { id: 18, name: 'Tiangong space station', crew: 6, expeditions: ['Shenzhou 23', 'Shenzhou 24'], docked: [{ port: 'Tianhe aft', craft: { name: 'Tianzhou-10', kind: 'Tianzhou' } }, { port: 'Tianhe forward', craft: { name: 'Shenzhou 24', kind: 'Shenzhou' } }], people: [] },
@@ -123,11 +149,88 @@ function fixture() {
   console.log(`fixture: ${omm.length} satellites`);
 }
 
+// Launch Library-shaped launches for working offline: every provider family, every status and precision, flight plans, boosters, a slip history
+function launchFixture() {
+  const now = Date.now(), iso = h => new Date(now + h * 3600e3).toISOString().replace(/\.\d+Z$/, 'Z');
+  const P = { MIN: 'Minute', SEC: 'Second', HR: 'Hour', DAY: 'Day', MON: 'Month', QTR: 'Quarter' };
+  const S = { Go: 'Go for Launch', TBC: 'To Be Confirmed', TBD: 'To Be Determined', Hold: 'On Hold', 'In Flight': 'Launch in Flight', Success: 'Launch Successful', Failure: 'Launch Failure', 'Partial Failure': 'Launch was a Partial Failure' };
+  const PROV = { SpX: ['SpaceX', 'Commercial', 'US'], CASC: ['China Aerospace Science and Technology Corporation', 'Government', 'CN'], RL: ['Rocket Lab', 'Commercial', 'US'], BO: ['Blue Origin', 'Commercial', 'US'], ULA: ['United Launch Alliance', 'Commercial', 'US'], RFSA: ['Russian Federal Space Agency (ROSCOSMOS)', 'Government', 'RU'], ISRO: ['Indian Space Research Organization', 'Government', 'IN'], ASA: ['Arianespace', 'Commercial', 'FR'], JAXA: ['Japan Aerospace Exploration Agency', 'Government', 'JP'], RS: ['Relativity Space', 'Commercial', 'US'], FA: ['Firefly Aerospace', 'Commercial', 'US'], LS: ['LandSpace', 'Commercial', 'CN'], CASS: ['CAS Space', 'Commercial', 'CN'] };
+  const PAD = {
+    '4E': ['Space Launch Complex 4E', 34.632, -120.611, 'Vandenberg SFB, CA, USA', 'America/Los_Angeles', 'US'], '40': ['Space Launch Complex 40', 28.5618, -80.5772, 'Cape Canaveral SFS, FL, USA', 'America/New_York', 'US'],
+    '39A': ['Launch Complex 39A', 28.6082, -80.6041, 'Kennedy Space Center, FL, USA', 'America/New_York', 'US'], 'OLPB': ['Orbital Launch Pad B', 25.9969, -97.1561, 'Starbase, TX, USA', 'America/Chicago', 'US'],
+    'JQ': ['Launch Area 94 (SLS-2 / 603)', 40.9605, 100.298, "Jiuquan Satellite Launch Center, People's Republic of China", 'Asia/Shanghai', 'CN'], 'WC': ['Commercial LC-1', 19.5975, 110.9375, "Wenchang Space Launch Site, People's Republic of China", 'Asia/Shanghai', 'CN'],
+    '1B': ['Rocket Lab Launch Complex 1B', -39.2615, 177.8649, 'Rocket Lab Launch Complex 1, Mahia Peninsula, New Zealand', 'Pacific/Auckland', 'NZ'], '36': ['Space Launch Complex 36', 28.4704, -80.5398, 'Cape Canaveral SFS, FL, USA', 'America/New_York', 'US'],
+    '41': ['Space Launch Complex 41', 28.5833, -80.5830, 'Cape Canaveral SFS, FL, USA', 'America/New_York', 'US'], 'BK': ['31/6', 45.996, 63.564, 'Baikonur Cosmodrome, Republic of Kazakhstan', 'Asia/Qyzylorda', 'KZ'],
+    'SH': ['First Launch Pad', 13.7337, 80.2350, 'Satish Dhawan Space Centre, India', 'Asia/Kolkata', 'IN'], 'ELA4': ['ELA-4', 5.2611, -52.7862, 'Guiana Space Centre, French Guiana', 'America/Cayenne', 'GF'],
+    'TN': ['Yoshinobu Launch Complex LP-2', 30.4009, 130.975, 'Tanegashima Space Center, Japan', 'Asia/Tokyo', 'JP'], '2W': ['Space Launch Complex 2W', 34.7556, -120.6224, 'Vandenberg SFB, CA, USA', 'America/Los_Angeles', 'US'],
+  };
+  const F9TL = [['-PT38M', 'GO for Prop Load', 'The launch director confirms the vehicle is go to load propellant.'], ['-PT35M', 'Prop Load', 'RP-1 and stage 1 liquid oxygen loading begin.'], ['-PT16M', 'Stage 2 LOX Load', 'Second-stage liquid oxygen loading begins.'], ['-PT7M', 'Engine Chill', 'Engines chill ahead of ignition.'], ['-PT1M', 'Startup', 'The flight computer takes over the countdown; tanks pressurise.'], ['-PT45S', 'GO for Launch', 'The launch director confirms go for launch.'], ['-PT3S', 'Ignition', 'Engine ignition sequence starts.'], ['P0D', 'Liftoff', 'First upward movement.'], ['PT1M12S', 'Max-Q', 'Maximum aerodynamic pressure.'], ['PT2M27S', 'MECO', 'Main engine cutoff.'], ['PT2M30S', 'Stage Separation', 'The first and second stages separate.'], ['PT2M37S', 'SES-1', 'Second engine starts.'], ['PT3M5S', 'Fairing Separation', 'The payload fairing separates.'], ['PT6M20S', 'Entry Burn', 'The booster burns to slow for entry.'], ['PT8M3S', 'Landing Burn', 'The booster lights for landing.'], ['PT8M30S', 'Landing', 'The first stage lands.'], ['PT8M45S', 'SECO-1', 'Second engine cutoff; parking orbit.'], ['PT58M', 'Deploy', 'Payload deployment.']];
+  const SSTL = [['-PT1H15M', 'Prop Load', 'Methane and oxygen loading begins on Super Heavy and Starship.'], ['-PT19M40S', 'Engine Chill', 'Raptors chill for ignition.'], ['-PT10S', 'Flight Director GO', 'The flight director verifies go for launch.'], ['-PT3S', 'Ignition', 'Super Heavy ignites its 33 Raptors.'], ['P0D', 'Liftoff', 'Excess power.'], ['PT1M2S', 'Max-Q', 'Maximum aerodynamic pressure.'], ['PT2M41S', 'Hot Staging', 'Super Heavy shuts down most engines; Starship lights and separates.'], ['PT2M55S', 'Boostback', 'The booster turns and burns back toward the launch site.'], ['PT6M30S', 'Booster Catch', 'The tower arms try to catch Super Heavy.'], ['PT8M35S', 'SECO', 'Starship engine cutoff.'], ['PT40M', 'Raptor Relight', 'An in-space Raptor relight.'], ['PT47M', 'Entry', 'Starship enters the atmosphere.'], ['PT1H5M', 'Splashdown', 'Starship flips, burns and lands in the Indian Ocean.']];
+  const tl = t => t.map(([r, a, d]) => ({ relative_time: r, type: { abbrev: a, description: d } }));
+  let n = 0;
+  const L = (h, prov, rocket, mission, padKey, prec, status, extra = {}) => {
+    const [pname, ptype, pc] = PROV[prov], pd = PAD[padKey], net = iso(h), id = `f${String(++n).padStart(3, '0')}-0000-4000-8000-` + String(1e11 + n).slice(1);
+    return {
+      id, slug: null, name: `${rocket} | ${mission}`, net, net_precision: { abbrev: prec, name: P[prec] }, window_start: extra.ws != null ? iso(h + extra.ws) : net, window_end: extra.we != null ? iso(h + extra.we) : net,
+      status: { abbrev: status, name: S[status] }, last_updated: iso(-3), probability: extra.prob ?? null, weather_concerns: extra.weather ?? null, failreason: extra.fail ?? '',
+      launch_service_provider: { name: pname, abbrev: prov, type: { name: ptype }, country: [{ alpha_2_code: pc }] },
+      rocket: { configuration: { name: rocket, full_name: rocket, reusable: !!extra.reusable, total_launch_count: extra.rl ?? 40, successful_launches: (extra.rl ?? 40) - 1, failed_launches: 1, consecutive_successful_launches: 20, successful_landings: extra.reusable ? 300 : 0, maiden_flight: '2010-06-04', leo_capacity: 22800, length: 70 },
+        launcher_stage: extra.booster ? [{ type: 'Core', reused: extra.booster[1] > 1, launcher_flight_number: extra.booster[1], turn_around_time: 'P21DT3H', previous_flight_date: iso(-500), launcher: { serial_number: extra.booster[0], flights: extra.booster[1] - 1, successful_landings: extra.booster[1] - 1 },
+          landing: { attempt: extra.booster[2] !== 'X', success: extra.booster[4] ?? null, landing_location: { name: extra.booster[3] || '', abbrev: extra.booster[2] }, type: { name: extra.booster[2] === 'RTLS' ? 'Return to Launch Site' : 'Autonomous Spaceport Drone Ship', abbrev: extra.booster[2] === 'LZ-4' || extra.booster[2] === 'LZ-1' ? 'RTLS' : extra.booster[2] === 'Tower' ? 'Catch' : 'ASDS' }, downrange_distance: 600 } }] : [],
+        spacecraft_stage: extra.craft ? [{ destination: extra.craft[2], spacecraft: { name: extra.craft[0], flights_count: 4, spacecraft_config: { name: extra.craft[1] } }, launch_crew: (extra.crew || []).map(([nm, role]) => ({ astronaut: { name: nm, agency: { abbrev: 'NASA' } }, role: { role } })) }] : [] },
+      mission: { name: mission, description: extra.desc || 'Details TBD.', type: extra.type || 'Communications', orbit: { abbrev: extra.orbit || 'LEO', name: { LEO: 'Low Earth Orbit', SSO: 'Sun-Synchronous Orbit', GTO: 'Geostationary Transfer Orbit', PO: 'Polar Orbit', Sub: 'Suborbital', MEO: 'Medium Earth Orbit', TLI: 'Trans-Lunar Injection' }[extra.orbit || 'LEO'] }, agencies: (extra.cust || []).map(name => ({ name })) },
+      pad: { name: pd[0], latitude: pd[1], longitude: pd[2], country: { alpha_2_code: pd[5] }, location: { name: pd[3], timezone_name: pd[4] } },
+      webcast_live: !!extra.live, vid_urls: extra.vid ? [{ priority: 10, url: 'https://example.com/webcast/' + id, title: `${mission} webcast`, publisher: pname, type: { name: 'Official Webcast' }, start_time: iso(h - extra.vid / 60), live: !!extra.live }] : [],
+      info_urls: [], timeline: extra.tl ? tl(extra.tl) : [], program: (extra.prog || []).map(name => ({ name })),
+      updates: extra.upd ? [{ created_on: iso(-5), comment: extra.upd, created_by: 'fixture' }] : [], orbital_launch_attempt_count: 7461, orbital_launch_attempt_count_year: 288, agency_launch_attempt_count_year: 140, pad_launch_attempt_count_year: 9, pad_launch_attempt_count: 141, location_launch_attempt_count: 306, pad_turnaround: 'P2DT11H44M',
+    };
+  };
+  const up = [
+    L(-0.07, 'CASC', 'Long March 2D', 'Unknown Payload', 'JQ', 'MIN', 'In Flight', { orbit: 'SSO', upd: 'Liftoff confirmed by amateur footage.' }),
+    L(1.6, 'SpX', 'Falcon 9 Block 5', 'Transporter-16', '4E', 'MIN', 'Hold', { orbit: 'SSO', booster: ['B1088', 9, 'LZ-4', 'Landing Zone 4'], reusable: true, tl: F9TL, vid: 15, desc: 'A dedicated rideshare to sun-synchronous orbit with about 90 small satellites.', upd: 'Holding for a range asset; new T-0 to follow.' }),
+    L(14, 'SpX', 'Falcon 9 Block 5', 'NROL-53', '4E', 'MIN', 'Go', { orbit: 'PO', booster: ['B1097', 15, 'LZ-4', 'Landing Zone 4'], reusable: true, tl: F9TL, vid: 11, cust: ['National Reconnaissance Office'], prob: 90, desc: 'A national-security launch for the NRO, part of its proliferated architecture.' }),
+    L(20, 'CASC', 'Long March 4B', 'Unknown Payload', 'JQ', 'HR', 'Go', { ws: -0.1, we: 0.27, upd: 'Added launch per NOTAMs; payload and launch vehicle identities highly uncertain.' }),
+    L(30, 'SpX', 'Falcon 9 Block 5', 'Starlink Group 6-90', '40', 'MIN', 'Go', { booster: ['B1080', 24, 'ASOG', 'A Shortfall of Gravitas'], reusable: true, tl: F9TL, vid: 5, ws: 0, we: 3.5, prob: 75, weather: 'Cumulus clouds, flight through precipitation', prog: ['Starlink'] }),
+    L(51, 'SpX', 'Starship', 'Flight 15', 'OLPB', 'HR', 'TBC', { orbit: 'Sub', booster: ['B19', 2, 'Tower', 'Mechazilla'], reusable: true, tl: SSTL, vid: 30, ws: 0, we: 1.5, desc: 'The fifteenth Starship flight test: a booster catch, an in-space Raptor relight and a controlled splashdown in the Indian Ocean.', type: 'Test Flight', upd: 'FAA licence modification received; SpaceX targets the opening of the window.' }),
+    L(70, 'LS', 'Zhuque-3', 'Demo Flight 2', 'JQ', 'HR', 'TBC', { reusable: true, booster: ['Y2', 1, 'X', ''], desc: "LandSpace's second stainless-steel Zhuque-3, again with a landing attempt." }),
+    L(96, 'RFSA', 'Soyuz 2.1a', 'Progress MS-33', 'BK', 'SEC', 'Go', { craft: ['Progress MS-33', 'Progress MS', 'International Space Station'], cust: ['Russian Federal Space Agency (ROSCOSMOS)'], type: 'Resupply', desc: 'Cargo, fuel and water for the International Space Station.' }),
+    L(125, 'RL', 'Electron', 'The Wisdom God Guides', '1B', 'MIN', 'Go', { orbit: 'SSO', vid: 20, desc: 'A dedicated Electron launch for a Japanese Earth-observation customer.' }),
+    L(130, 'CASS', 'Kinetica-1', 'Unknown Payload', 'JQ', 'DAY', 'TBC', {}),
+    L(146, 'ULA', 'Vulcan VC4S', 'USSF-87', '41', 'DAY', 'TBD', { orbit: 'GTO', cust: ['United States Space Force'] }),
+    L(196, 'ISRO', 'PSLV-XL', 'PSLV-C62 / EOS-N1', 'SH', 'DAY', 'TBC', { orbit: 'SSO', desc: 'An Earth-observation satellite for ISRO.' }),
+    L(220, 'BO', 'New Glenn', 'Blue Moon MK1 Pathfinder', '36', 'HR', 'TBC', { orbit: 'TLI', booster: ['GS1-SN003', 2, 'LPV1', 'Landing Platform Vessel 1 (Jacklyn)'], reusable: true, vid: 20, prog: ['Artemis'], cust: ['National Aeronautics and Space Administration'], desc: "Blue Origin's first Blue Moon lander, a pathfinder for the Artemis lander.", type: 'Planetary Science' }),
+    L(290, 'SpX', 'Falcon 9 Block 5', 'Crew-12', '39A', 'HR', 'TBC', { booster: ['B1101', 3, 'LZ-1', 'Landing Zone 1'], reusable: true, tl: F9TL, craft: ['Crew Dragon Endeavour', 'Crew Dragon', 'International Space Station'], crew: [['Commander (NASA)', 'Commander'], ['Pilot (NASA)', 'Pilot'], ['Mission Specialist (ESA)', 'Mission Specialist'], ['Mission Specialist (Roscosmos)', 'Mission Specialist']], type: 'Human Exploration', cust: ['National Aeronautics and Space Administration'], prog: ['Commercial Crew Program'], desc: 'The twelfth crew rotation to the International Space Station.' }),
+    L(360, 'JAXA', 'H3-22', 'HTV-X2', 'TN', 'MON', 'TBD', { type: 'Resupply', desc: 'Cargo to the International Space Station.' }),
+    L(430, 'ASA', 'Ariane 64', 'Kuiper (Amazon) KA-02', 'ELA4', 'DAY', 'TBD', { cust: ['Amazon'] }),
+    L(530, 'FA', 'Alpha', 'FLTA007', '2W', 'DAY', 'TBC', { orbit: 'SSO' }),
+    L(1500, 'RS', 'Terran R', 'Maiden Flight', '36', 'QTR', 'TBD', { type: 'Test Flight', reusable: true }),
+  ];
+  const prev = [
+    L(-26, 'SpX', 'Falcon 9 Block 5', 'Starlink Group 10-28', '40', 'SEC', 'Success', { booster: ['B1077', 25, 'JRTI', 'Just Read the Instructions', true], reusable: true, prog: ['Starlink'] }),
+    L(-50, 'CASC', 'Long March 3B/E', 'Beidou-3 G9', 'WC', 'MIN', 'Success', { orbit: 'GTO' }),
+    L(-75, 'RL', 'Electron', 'Owl for One, Fun for All', '1B', 'MIN', 'Success', { orbit: 'SSO' }),
+    L(-120, 'SpX', 'Starship', 'Flight 14', 'OLPB', 'MIN', 'Success', { orbit: 'Sub', booster: ['B18', 2, 'Tower', 'Mechazilla', true], reusable: true, type: 'Test Flight' }),
+    L(-170, 'LS', 'Zhuque-2E', 'Unknown Payload', 'JQ', 'MIN', 'Failure', { fail: 'The second stage vernier engines shut down early; the payload did not reach orbit.' }),
+    L(-200, 'SpX', 'Falcon 9 Block 5', 'SDA Tranche 2 Transport Layer C', '4E', 'SEC', 'Success', { booster: ['B1093', 6, 'OCISLY', 'Of Course I Still Love You', false], reusable: true }),
+    L(-260, 'ISRO', 'GSLV Mk II', 'NVS-03', 'SH', 'MIN', 'Partial Failure', { orbit: 'GTO', fail: 'The satellite reached a lower orbit than planned.' }),
+  ];
+  const at = new Date().toISOString(), starship = up[5];
+  // a slip history for Starship and NROL-53, as if watched over two weeks
+  const hist = {}; const past = (d, h, prec, st) => [new Date(now - d * 86400e3).toISOString(), iso(h), prec, st];
+  hist[starship.id] = { first: iso(-120), seen: [past(14, -120, 'DAY', 'TBD'), past(10, -48, 'DAY', 'TBD'), past(6, 3, 'HR', 'TBC'), past(2, 27, 'HR', 'TBC')], lastSeen: at };
+  hist[up[2].id] = { first: iso(-10), seen: [past(5, -10, 'MIN', 'Go')], lastSeen: at };
+  writeFileSync(new URL('launch-history.json', OUT), JSON.stringify(hist));
+  writeLaunches(at, up.map(packLaunch), prev.map(packLaunch), 'fixture');
+}
+
 if (process.argv.includes('--fixture')) fixture();
 else {
   // CelesTrak updates about every 2 hours and refuses a second download inside that window
   if (fresh('sats.json', 115)) console.log('sats.json: still fresh, skipped');
   else await build('sats.json', 'https://celestrak.org/NORAD/elements/gp.php?GROUP=active&FORMAT=json', packSats);
-  await build('stations.json', ['https://ll.thespacedevs.com/2.3.0/space_stations/?status=1&mode=detailed', 'https://ll.thespacedevs.com/2.3.0/expeditions/?is_active=true&mode=detailed&limit=20'], packStations);
-  await build('launches.json', 'https://ll.thespacedevs.com/2.3.0/launches/upcoming/?limit=30&mode=normal', packLaunches);
+  // launches every run (three an hour: 3 calls each); crews change rarely, so stations once an hour (2 calls)
+  if (fresh('stations.json', 55)) console.log('stations.json: still fresh, skipped');
+  else await build('stations.json', ['https://ll.thespacedevs.com/2.3.0/space_stations/?status=1&mode=detailed', 'https://ll.thespacedevs.com/2.3.0/expeditions/?is_active=true&mode=detailed&limit=20'], packStations);
+  await launches();
 }
+feeds();

@@ -1,56 +1,101 @@
 // The next launches, from the packed Launch Library 2 file the deploy job writes (public/data/launches.json),
 // turned into the events the Now page draws.
+// @ts-ignore: shared with the data job, plain JS
+import { packLaunch, slips } from '../launch/pack.mjs';
+// @ts-ignore
+import { shortRocket } from '../launch/ics.mjs';
+
+/** One packed launch (see src/launch/pack.mjs for every field) */
 export interface Launch {
   id: string; name: string; net: string; prec: string | null; status: string | null; statusName: string | null;
   provider: string | null; providerAbbr?: string | null; rocket: string | null; mission: string | null; missionType: string | null; orbit: string | null;
   pad: string | null; site: string | null; tz: string | null; lat: number | null; lon: number | null; live: boolean;
+  [k: string]: any;
 }
+export type History = Record<string, { first: string; seen: [string, string, string | null, string | null][]; lastSeen?: string }>;
 
-let list: Launch[] | null = null;
-let at = '';
+let list: Launch[] | null = null, recent: Launch[] = [], hist: History = {}, feeds: { id: string; name: string; n: number }[] = [];
+let at = '', live: Record<string, number> = {};
 const listeners = new Set<() => void>();
+const emit = () => listeners.forEach(f => f());
 export const launchesAt = () => at;
+export const allLaunches = () => list || [];
+export const recentLaunches = () => recent;
+export const launchHistory = (id: string) => hist[id] || null;
+export const slipCount = (id: string): number => slips(hist[id]);
+export const calFeeds = () => feeds;
+export const liveCheckedAt = (id: string) => live[id] || 0;
+export function launchById(id: string) { return (list || []).find(l => l.id === id) || recent.find(l => l.id === id) || null; }
 export function onLaunches(fn: () => void) { listeners.add(fn); if (list) fn(); return () => listeners.delete(fn); }
 
+function take(d: any) {
+  if (!d || (d.at || '') <= at && list) return false;
+  list = d.launches || []; recent = d.recent || []; at = d.at || '';
+  return true;
+}
 export async function loadLaunches(url = 'data/launches.json') {
   try {
-    const r = await fetch(url, { cache: 'no-cache' });
-    if (!r.ok) throw new Error(String(r.status));
-    const d = await r.json();
-    list = d.launches || []; at = d.at || '';
-    listeners.forEach(f => f());
+    const [d, h, c] = await Promise.all([
+      fetch(url, { cache: 'no-cache' }).then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status))))),
+      fetch('data/launch-history.json', { cache: 'no-cache' }).then(r => (r.ok ? r.json() : {})).catch(() => ({})),
+      fetch('cal/index.json', { cache: 'no-cache' }).then(r => (r.ok ? r.json() : { feeds: [] })).catch(() => ({ feeds: [] })),
+    ]);
+    take(d); hist = h || {}; feeds = c.feeds || []; emit();
   } catch (e) { console.warn('Apogee: no launch data', e); }
-  setInterval(() => loadLaunches2(url), 10 * 60e3);
-  setInterval(nearT0, 60e3); nearT0();
+  setInterval(() => reload(url), 10 * 60e3);
+  setInterval(nearT0, 30e3); nearT0();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { reload(url); nearT0(); } });
 }
-async function loadLaunches2(url: string) {
-  try { const r = await fetch(url, { cache: 'no-cache' }); if (!r.ok) return; const d = await r.json(); if ((d.at || '') > at) { list = d.launches || []; at = d.at; listeners.forEach(f => f()); } } catch { /* offline */ }
+async function reload(url: string) {
+  try {
+    const r = await fetch(url, { cache: 'no-cache' }); if (!r.ok) return; const d = await r.json();
+    if (take(d)) { const h = await fetch('data/launch-history.json', { cache: 'no-cache' }).then(x => (x.ok ? x.json() : null)).catch(() => null); if (h) hist = h; emit(); }
+  } catch { /* offline: keep what we have */ }
 }
 
-// In the last two hours before a launch, ask Launch Library directly every 5 minutes, so holds,
-// slips and liftoff show within minutes. Shared across tabs, and well inside its 15 calls an hour.
+// Near T-0 the hourly file is too slow, so the page asks Launch Library itself for the one launch that matters:
+// every 5 minutes in the last two hours, every 2 minutes from T-15 to T+20 (and while it is in flight), for the
+// soonest launch and any you watch. Shared across open tabs, and inside Launch Library's 15 calls an hour.
 let direct = true;
+const WATCH_KEY = 'apogee.watch';
 async function nearT0() {
   if (!direct || !list || !list.length || document.hidden) return;
-  const now = Date.now(), soon = list.find(l => { const t = Date.parse(l.net); return t > now - 3600e3 && t < now + 2 * 3600e3; });
-  if (!soon) return;
-  try { const last = Number(localStorage.getItem('apogee.ll2') || 0); if (now - last < 5 * 60e3) return; localStorage.setItem('apogee.ll2', String(now)); } catch { /* fine */ }
+  const now = Date.now(), watched = Object.keys(readWatch());
+  const cands = list.filter(l => { const t = Date.parse(l.net); return (t > now - 3600e3 && t < now + 2 * 3600e3) || l.status === 'In Flight' || l.status === 'Hold' && t < now + 6 * 3600e3; })
+    .sort((a, b) => (watched.includes(b.id) ? 1 : 0) - (watched.includes(a.id) ? 1 : 0) || Date.parse(a.net) - Date.parse(b.net));
+  const l = cands[0]; if (!l) return;
+  const t = Date.parse(l.net), hot = (t - now < 15 * 60e3 && now - t < 20 * 60e3) || l.status === 'In Flight', gap = hot ? 2 * 60e3 : 5 * 60e3;
+  try { const last = Number(localStorage.getItem('apogee.ll2') || 0); if (now - last < gap) return; localStorage.setItem('apogee.ll2', String(now)); } catch { /* fine */ }
   try {
-    const r = await fetch('https://ll.thespacedevs.com/2.3.0/launches/upcoming/?limit=8&mode=normal');
-    if (!r.ok) return;
-    const d = await r.json();
-    const fresh = (d.results || []).map((l: any) => ({
-      id: l.id, name: l.name, net: l.net, prec: l.net_precision?.abbrev ?? null, status: l.status?.abbrev ?? null, statusName: l.status?.name ?? null,
-      provider: l.launch_service_provider?.name ?? null, providerAbbr: l.launch_service_provider?.abbrev ?? null, rocket: l.rocket?.configuration?.name ?? null,
-      mission: l.mission?.name ?? null, missionType: l.mission?.type ?? null, orbit: l.mission?.orbit?.abbrev ?? null,
-      pad: l.pad?.name ?? null, site: l.pad?.location?.name ?? null, tz: l.pad?.location?.timezone_name ?? null,
-      lat: Number(l.pad?.latitude) || null, lon: Number(l.pad?.longitude) || null, live: !!l.webcast_live,
-    })) as Launch[];
-    const ids = new Set(fresh.map(l => l.id));
-    list = [...fresh, ...list.filter(l => !ids.has(l.id))].sort((a, b) => Date.parse(a.net) - Date.parse(b.net));
-    listeners.forEach(f => f());
+    const r = await fetch(`https://ll.thespacedevs.com/2.3.0/launches/${l.id}/?mode=detailed`);
+    if (r.status === 429) return; if (!r.ok) return;
+    const fresh = packLaunch(await r.json()) as Launch;
+    live[l.id] = Date.now();
+    const old = list.find(x => x.id === l.id);
+    if (old && (old.net !== fresh.net || old.status !== fresh.status)) {
+      const e = hist[l.id] || { first: old.net, seen: [[at || new Date().toISOString(), old.net, old.prec, old.status]] };
+      e.seen = [...e.seen, [new Date().toISOString(), fresh.net, fresh.prec, fresh.status]]; hist[l.id] = e;
+    }
+    list = [...list.filter(x => x.id !== l.id), fresh].sort((a, b) => Date.parse(a.net) - Date.parse(b.net));
+    emit();
   } catch { direct = false; /* blocked (CORS or offline): the hourly file still covers it */ }
 }
+
+// ---- watching: which launches you follow, kept on this device ----
+export interface Watch { at: number; net: string; status: string | null; cal?: 'google' | 'ics' | 'gtemplate' | null; calNet?: string; gseq?: number }
+const wl = new Set<() => void>();
+export function readWatch(): Record<string, Watch> { try { return JSON.parse(localStorage.getItem(WATCH_KEY) || '{}') || {}; } catch { return {}; } }
+function writeWatch(w: Record<string, Watch>) { try { localStorage.setItem(WATCH_KEY, JSON.stringify(w)); } catch { /* private mode */ } wl.forEach(f => f()); }
+export function onWatch(fn: () => void) { wl.add(fn); return () => wl.delete(fn); }
+export function isWatched(id: string) { return !!readWatch()[id]; }
+export function watch(l: Launch) { const w = readWatch(); w[l.id] = { at: Date.now(), net: l.net, status: l.status, cal: null }; writeWatch(w); }
+export function unwatch(id: string) { const w = readWatch(); delete w[id]; writeWatch(w); }
+export function setWatch(id: string, patch: Partial<Watch>) { const w = readWatch(); if (!w[id]) return; w[id] = { ...w[id], ...patch }; writeWatch(w); }
+/** watched launches whose time has moved since they were put in a calendar */
+export function movedInCalendar() {
+  const w = readWatch(); return Object.entries(w).map(([id, x]) => ({ id, w: x, l: launchById(id) })).filter(o => o.l && o.w.cal && o.w.calNet && o.w.calNet !== o.l.net);
+}
+window.addEventListener('storage', e => { if (e.key === WATCH_KEY) wl.forEach(f => f()); });
 
 // hours from UTC, and the short zone name, at a moment in a named time zone
 function zone(tz: string | null, ms: number): [number, string] {
@@ -86,7 +131,7 @@ export function liveEvents(start: number, now = Date.now(), n = 4) {
     const unknown = !l.mission || /unknown|undisclosed|tbd|classified payload/i.test(l.mission);
     out.push({
       id: 'll:' + l.id, name: unknown ? (l.rocket || l.name.split('|')[0].trim()) : l.mission,
-      vehicle: unknown ? (l.providerAbbr || l.provider || 'Launch') : (l.rocket || l.provider || 'Rocket'), site: shortSite(l),
+      vehicle: unknown ? (l.providerAbbr || l.provider || 'Launch') : (shortRocket(l.rocket) || l.provider || 'Rocket'), site: shortSite(l),
       pad: (l.site || '').split(',')[0].toUpperCase(), lat: l.lat ?? 0, lon: l.lon ?? 0, tz, tzn,
       glyph: crewed ? 'ic-station' : 'ic-rocket', off: (t - start) / 1000, base, provider: l.provider, statusName: l.statusName,
     });

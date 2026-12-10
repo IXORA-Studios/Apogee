@@ -27,6 +27,7 @@ function readProps(): Props {
     }
   }
   if (location.hash === '#orbit') p.tab = 'In orbit';
+  if (location.hash === '#launches' || location.hash.startsWith('#launch/')) p.tab = 'Launches';
   return p;
 }
 
