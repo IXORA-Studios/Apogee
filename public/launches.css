@@ -143,19 +143,6 @@
 @media (forced-colors:active){.lrow,.lchip,.lopt{border:1px solid CanvasText}}
 
 /* launch day: the drum and the takeover card */
-.ldrum{margin:6px 0 4px}
-.ldcv{display:block;width:100%;height:96px;border-radius:18px;cursor:grab;touch-action:pan-y;outline:none}
-.ldcv:active{cursor:grabbing}
-.ldcv:focus-visible{box-shadow:0 0 0 2px #1d2021,0 0 0 4px #fff}
-.ldstrip{position:relative;height:14px;margin:10px 14px 0;cursor:pointer}
-.ldstrip::before{content:"";position:absolute;left:0;right:0;top:6px;height:2px;border-radius:1px;background:#141617;box-shadow:0 1px 0 rgba(255,255,255,.85)}
-.ldfl{position:absolute;left:0;top:6px;height:2px;border-radius:1px;background:linear-gradient(90deg,rgba(63,224,138,.4),#8ff7bf);box-shadow:0 0 5px rgba(63,224,138,.5)}
-.ldev{position:absolute;top:3px;width:2px;height:8px;margin-left:-1px;background:rgba(29,32,33,.55)}
-.ldev.on{background:#3fe08a}
-.ldwin{position:absolute;top:-1px;height:16px;border-radius:5px;background:rgba(255,255,255,.35);box-shadow:inset 0 0 0 1px rgba(255,255,255,.7),0 1px 3px rgba(36,48,44,.2);backdrop-filter:blur(2px)}
-.dk .ldstrip::before{background:#0f1112;box-shadow:0 1px 0 rgba(255,255,255,.08)}
-.dk .ldev{background:rgba(236,232,223,.4)}
-.dk .ldwin{background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}
 .lday1{padding:4px 0 10px}
 .ldtitle{font-family:'Red Hat Display',sans-serif;font-weight:600;font-size:26px;line-height:1.15;margin-top:8px}
 .ldclock{font-family:'Red Hat Display',sans-serif;font-weight:500;font-size:64px;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.02em;margin:14px 0 6px}
@@ -165,5 +152,53 @@
 .ldnext b{color:var(--ink)}
 .ldlive{border:0;background:none;font:inherit;font-weight:600;color:#157a47;cursor:pointer;padding:0}
 .dk .ldlive{color:#8ff7bf}
-@container (min-width:900px){.ldclock{font-size:92px}.ldtitle{font-size:34px}.ldcv{height:110px}}
+@container (min-width:900px){.ldclock{font-size:92px}.ldtitle{font-size:34px}}
 .pfloor a.key{display:inline-flex;align-items:center;text-decoration:none;color:var(--ink);box-sizing:border-box}
+
+/* the drum (guide: Timeline · the drum): a fine cut holds a matte drum; one green index; the strip below */
+.ldrum{margin:8px 0 4px;user-select:none;-webkit-user-select:none}
+.ldro{display:flex;align-items:center;gap:10px;min-height:40px;margin-bottom:8px}
+.ldrt{font-size:13px;letter-spacing:.04em;color:var(--ink)}
+.ldrp{flex:1;min-width:0;font-size:11px;letter-spacing:.18em;color:#4a5053;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ldrp.on{color:#157a47}
+.ldctl{display:flex;align-items:center;gap:6px;flex:none}
+.ldctl .zk{width:36px;height:36px;border-radius:18px;display:flex;align-items:center;justify-content:center;color:var(--ink)}
+.ldctl .zk svg{width:18px;height:18px}
+.ldctl .zk:disabled{opacity:.35;cursor:default}
+.ldctl .zl{font-size:11px;letter-spacing:.12em;color:#4a5053;min-width:74px;text-align:center}
+.ldslot{position:relative;height:150px;border-radius:24px;background:#e6e3dc;outline:none;touch-action:pan-y;cursor:grab;
+  box-shadow:inset 0 3px 7px rgba(36,48,44,.22),inset 0 0 0 1px rgba(36,48,44,.09),0 1px 0 rgba(255,255,255,.95)}
+.ldslot.dr{cursor:grabbing}
+.ldslot:focus-visible{outline:2px solid #1d2021;outline-offset:4px}
+.lddrum{position:absolute;left:6px;top:6px;right:6px;bottom:6px;border-radius:19px;overflow:hidden;
+  background:linear-gradient(90deg,#d7d3cb 0%,#e8e5de 9%,#f6f4f0 28%,#fdfcfa 44%,#f8f6f2 60%,#e9e6df 86%,#d5d1c9 100%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.9),inset 0 -1px 0 rgba(36,48,44,.06)}
+.lddrum canvas{position:absolute;left:0;top:0;width:100%;height:138px}
+.ldidx{position:absolute;left:50%;top:0;width:0;height:150px;pointer-events:none}
+.ldidx .ln{position:absolute;left:-1px;top:14px;width:2px;height:122px;background:linear-gradient(180deg,rgba(21,122,71,0),rgba(21,122,71,.75) 18%,rgba(21,122,71,.75) 82%,rgba(21,122,71,0));box-shadow:0 0 8px rgba(63,224,138,.45)}
+.ldidx .nt{position:absolute;left:-2.5px;width:5px;height:14px;border-radius:2.5px;background:#0f1112;
+  box-shadow:inset 1.2px 0 1.2px -.2px rgba(170,255,205,1),inset -1.2px 0 1.2px -.2px rgba(170,255,205,1),0 0 9px rgba(63,224,138,.8)}
+.ldidx .nt.a{top:-8px}.ldidx .nt.b{top:144px}
+.ldidx .pz{position:absolute;left:-26px;top:10px;width:52px;height:130px;opacity:0;filter:blur(7px);border-radius:26px;
+  background:linear-gradient(90deg,rgba(184,150,240,0),#b896f0 18%,#82b4fa 36%,#5adcaa 52%,#fad76e 70%,#faa078 86%,rgba(250,160,120,0))}
+.ldskim{position:absolute;top:6px;width:1px;height:138px;background:rgba(29,32,33,.32);pointer-events:none;opacity:0;transition:opacity .15s}
+.ldov{position:relative;height:34px;margin-top:16px;border-radius:11px;background:#e9e6df;cursor:pointer;touch-action:pan-y;
+  box-shadow:inset 0 2px 4px rgba(36,48,44,.14),inset 0 -1px 0 rgba(255,255,255,.9)}
+.ldov>svg{position:absolute;left:0;top:0}
+.ldovpast{position:absolute;left:0;top:0;height:34px;overflow:hidden;pointer-events:none}
+.ldovwin{position:absolute;top:-4px;height:42px;border-radius:9px;cursor:grab;touch-action:none;
+  background:rgba(255,255,255,.42);box-shadow:inset 0 0 0 1px rgba(255,255,255,.9),0 0 0 1px rgba(184,166,224,.55),1px 2px 6px rgba(36,48,44,.18)}
+.ldovnow{position:absolute;left:50%;top:4px;bottom:4px;width:2px;margin-left:-1px;border-radius:1px;background:#157a47;box-shadow:0 0 6px rgba(63,224,138,.7);pointer-events:none}
+.ldovl{position:relative;height:16px;margin-top:6px}
+.ldovl span{position:absolute;top:0;font-size:10px;letter-spacing:.12em;color:#8a8f92;white-space:nowrap}
+.dk .ldrp,.dk .ldctl .zl{color:#b9b5ad}.dk .ldrp.on{color:#8ff7bf}
+.dk .ldslot{background:#0f1112;box-shadow:inset 0 3px 7px rgba(0,0,0,.6),inset 0 0 0 1px rgba(255,255,255,.04),0 1px 0 rgba(255,255,255,.07)}
+.dk .ldslot:focus-visible{outline-color:#ece8df}
+.dk .lddrum{background:linear-gradient(90deg,#151819 0%,#1f2324 9%,#272b2d 28%,#2e3335 44%,#2a2e30 60%,#1f2324 86%,#141617 100%);box-shadow:inset 1px 1px 0 rgba(255,255,255,.08)}
+.dk .ldidx .ln{background:linear-gradient(180deg,rgba(63,224,138,0),rgba(63,224,138,.8) 18%,rgba(63,224,138,.8) 82%,rgba(63,224,138,0))}
+.dk .ldskim{background:rgba(236,232,223,.35)}
+.dk .ldov{background:#141617;box-shadow:inset 0 2px 4px rgba(0,0,0,.5),inset 1px 1px 0 rgba(255,255,255,.05)}
+.dk .ldovwin{background:rgba(255,255,255,.1);box-shadow:inset 0 0 0 1px rgba(255,255,255,.22),0 0 0 1px rgba(184,166,224,.35)}
+.dk .ldovnow{background:#3fe08a}
+.dk .ldovl span{color:#8f9497}
+@media (prefers-reduced-motion:reduce){.ldidx .pz{display:none}}
