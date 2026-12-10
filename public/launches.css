@@ -202,3 +202,6 @@
 .dk .ldovnow{background:#3fe08a}
 .dk .ldovl span{color:#8f9497}
 @media (prefers-reduced-motion:reduce){.ldidx .pz{display:none}}
+/* the drum inside the globe's side panel */
+.odrum{margin-top:12px}
+.odrum .ldrum{margin:0}

@@ -3,6 +3,7 @@ import { Component } from 'preact';
 import { catalog, onCatalog, ecef, facts, swarmAt, gmst as realGmst, GROUP_LABEL, find } from '../sky/catalog';
 import { makeSwarm } from '../sky/swarm';
 import { launchDayOn } from '../launch/LaunchDay.js';
+import { launchPath } from '../launch/path.js';
 import { liveEvents, nextOf, onLaunches, allLaunches, readWatch, onWatch, watch as watchLaunch, unwatch as unwatchLaunch, setWatch, launchById } from '../sky/launches';
 import { getHome, onHome, askHome, nextVisible, nextAny, compass as cmp16, fists as fistsOf } from '../sky/passes';
 import { station, dockedLine, onStations } from '../sky/stations';
@@ -119,6 +120,11 @@ export class Logic extends Component {
   // wake the sleeping loops at once (a touch, a key, a new state)
   kick() { if (this.lto && this.lloop) { clearTimeout(this.lto); this.lto = 0; this.raf = requestAnimationFrame(this.lloop); } this.gKick(); }
   gKick() { if (this.gTo && this.gLoop) { clearTimeout(this.gTo); this.gTo = 0; this.graf = requestAnimationFrame(this.gLoop); } }
+  // a launch chosen on the globe: its planned path (estimated) and the time the drum is showing
+  lpSel() { const id = String(this.state.osel || ''); if (!id.startsWith('L:')) return null; const l = launchById(id.slice(2)); if (!l) return null;
+    if (!this.lpC || this.lpC.id !== l.id || this.lpC.net !== l.net) this.lpC = { id: l.id, net: l.net, l, P: launchPath(l) }; return this.lpC.P ? this.lpC : null; }
+  lpTime(L) { const met = (Date.now() - Date.parse(L.l.net)) / 1000; return this.lpS != null ? this.lpS : met; }
+  openPath(id) { this.lpS = null; this.setState({ tab: 'orbit', osel: 'L:' + id, follow: false, ddOpen: false }); try { if (/^#launch/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search); } catch (e) {} this.lpFly = true; if (this.bodyEl) this.bodyEl.scrollTop = 0; try { scrollTo(0, 0); } catch (e) {} this.gKick(); }
   say(t) { clearTimeout(this.nt); this.setState({ note: t }); this.nt = setTimeout(() => this.setState({ note: '' }), 2800); }
   async enterAmb() { this.setState({ amb: true, idle: false }); setTimeout(() => this.poke(), 0); try { if (this.rootEl && this.rootEl.requestFullscreen) await this.rootEl.requestFullscreen(); } catch (e) {} try { if (navigator.wakeLock) this.wake = await navigator.wakeLock.request('screen'); } catch (e) {} }
   exitAmb() { clearTimeout(this.idT); this.setState({ amb: false, idle: false }); try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {} this.releaseWake(); }
@@ -967,7 +973,10 @@ void main() {
     // follow the chosen craft, fly to a newly chosen one, or turn slowly eastward when left alone
     const sel = this.orbObjs().find(o => o.id === this.state.osel), t = Date.now();
     let busy = v.rev < 1 || v.drag || v.pinch || zooming; const hand = !!(v.drag || v.pinch || zooming || v.fly);
-    if (sel && (this.state.follow || v.fly)) { const p = this.satPos(sel, t), la = Math.asin(p[2] / Math.hypot(...p)) * 180 / Math.PI, lo = Math.atan2(p[1], p[0]) * 180 / Math.PI; let dl = ((lo - v.lon + 540) % 360) - 180; const k = 1 - Math.exp(-dt * (v.fly ? 3.2 : 6)); v.lon += dl * k; v.lat += (Math.max(-70, Math.min(70, la)) - v.lat) * k; if (Math.abs(dl) < .05 && v.fly) v.fly = false; busy = true; }
+    const LP = this.lpSel();
+    if (LP && this.lpFly) { this.lpFly = false; v.fly = true; v.zt = Math.max(v.zt || 1, 1.9); v.za = null; v.touch = performance.now(); }
+    if (LP && (this.state.follow || v.fly)) { const tv = Math.max(0, Math.min(LP.P.tEnd, this.lpTime(LP))), p = LP.P.at(tv).p, la = Math.asin(p[2] / Math.hypot(...p)) * 180 / Math.PI, lo = Math.atan2(p[1], p[0]) * 180 / Math.PI; let dl = ((lo - v.lon + 540) % 360) - 180; const k = 1 - Math.exp(-dt * (v.fly ? 3.2 : 6)); v.lon += dl * k; v.lat += (Math.max(-70, Math.min(70, la)) - v.lat) * k; if (Math.abs(dl) < .05 && Math.abs(la - v.lat) < .05 && v.fly) v.fly = false; busy = true; }
+    else if (sel && (this.state.follow || v.fly)) { const p = this.satPos(sel, t), la = Math.asin(p[2] / Math.hypot(...p)) * 180 / Math.PI, lo = Math.atan2(p[1], p[0]) * 180 / Math.PI; let dl = ((lo - v.lon + 540) % 360) - 180; const k = 1 - Math.exp(-dt * (v.fly ? 3.2 : 6)); v.lon += dl * k; v.lat += (Math.max(-70, Math.min(70, la)) - v.lat) * k; if (Math.abs(dl) < .05 && v.fly) v.fly = false; busy = true; }
     else if (idle) { v.lon -= 1.6 * dt / v.zoom; busy = true; }
     const sweepT = motion && idle ? (now / 1000 % 24) / 24 : -1;
     // a new material paints in behind a green meridian, left limb to right (1.1 s); Earth waits for its imagery
@@ -984,7 +993,7 @@ void main() {
     gm.mx = 1;
     // draw at most 30 a second while anything moves, else once a second (the craft move about 4 degrees a minute)
     const passive = this.lowPower() ? 83 : 41, toSec = 1010 - t % 1000;
-    const key = [W0, H0, this.rootEl.className, Math.round(v.lon * 50 * v.zoom), Math.round(v.lat * 50 * v.zoom), v.zoom.toFixed(4), v.rev.toFixed(3), this.state.osel, this.state.shell, Math.floor(t / 1000), sweepT < 0 ? -1 : Math.round(sweepT * 600), gm.cur, ga ? tt.toFixed(3) : -1].join('|');
+    const key = [W0, H0, this.rootEl.className, Math.round(v.lon * 50 * v.zoom), Math.round(v.lat * 50 * v.zoom), v.zoom.toFixed(4), v.rev.toFixed(3), this.state.osel, this.state.shell, Math.floor(t / 1000), this.lpS == null ? '' : this.lpS.toFixed(1), sweepT < 0 ? -1 : Math.round(sweepT * 600), gm.cur, ga ? tt.toFixed(3) : -1].join('|');
     if (key === this.gK) return busy || ga ? (hand || ga ? 0 : passive) : toSec;
     if (busy && !ga && !hand && now - (this.gLast || 0) < passive - 4) return passive - (now - (this.gLast || 0)); this.gK = key; this.gLast = now;
     const br = ga && ga.kind === 4 ? .02 * Math.sin(Math.PI * Math.min(1, Math.max(0, (tt - (ga.spread + .22 + ga.dur - .15)) / .6))) : 0;
@@ -1060,6 +1069,7 @@ void main() {
       const w = this.satPos(sel, t), hw = Math.hypot(...w), gp = P(w.map(x => x / hw)), cp = P(w);
       if (cp[2] && gp[2]) { g.strokeStyle = 'rgba(' + sel.col + ',.6)'; g.lineWidth = 1; g.setLineDash([2, 3]); g.beginPath(); g.moveTo(cp[0], cp[1]); g.lineTo(gp[0], gp[1]); g.stroke(); g.setLineDash([]); g.fillStyle = 'rgba(' + sel.col + ',.9)'; g.beginPath(); g.arc(gp[0], gp[1], 1.6, 0, 6.283); g.fill(); }
     }
+    { const LP = this.lpSel(); if (LP) this.gDrawLaunch(g, P, LP, ink, dark, t); }
     // the craft: pearl beads with a charge of their own colour; the chosen one larger, with its name
     for (const o of OB) {
       const p = P(this.satPos(o, t)); if (!p[2]) continue; const on = sel && o.id === sel.id, r0 = on ? 5.5 : 3.6;
@@ -1069,6 +1079,54 @@ void main() {
       g.font = (on ? '600 ' : '500 ') + '11px "Red Hat Mono",monospace'; g.fillStyle = 'rgba(' + ink + ',' + (on ? .95 : .7) + ')'; g.fillText(o.name.toUpperCase(), p[0] + r0 + 6, p[1] + 4);
     }
     g.globalAlpha = 1;
+  }
+  // a launch on the globe: the ground track dotted, the climb as a seam (flown part lit, cooling with age), beads ahead,
+  // the booster's arc home, the flight-plan events, and the rocket where the drum points; all estimated, labelled so
+  gDrawLaunch(g, P, LP, ink, dark, t) {
+    const PP = LP.P, l = LP.l, met = (t - Date.parse(l.net)) / 1000, tv = this.lpTime(LP), end = PP.tEnd;
+    const samp = [], step = x => x < PP.tS ? 10 : 30; for (let x = 0; x <= end; x += step(x)) samp.push(x); if (samp[samp.length - 1] !== end) samp.push(end);
+    const pts = samp.map(x => { const a = PP.at(x), h = Math.hypot(...a.p); return { t: x, s: P(a.p), gr: P(a.p.map(c => c / h)) }; });
+    // the ground track, dotted, very faint
+    g.fillStyle = 'rgba(' + ink + ',' + (dark ? .26 : .22) + ')';
+    for (let i = 0; i < pts.length; i += pts[i].t < PP.tS ? 3 : 2) { const q = pts[i].gr; if (q[2]) { g.beginPath(); g.arc(q[0], q[1], .8, 0, 6.283); g.fill(); } }
+    // the flight: flown part as a seam that cools with age (mint at the live end, pearl, lilac); ahead, beads fading with time
+    const live = Math.max(0, Math.min(end, met)); g.lineCap = 'round';
+    for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i]; if (!a.s[2] || !b.s[2]) continue;
+      if (b.t <= live + 1e-6 && met > 0) { const age = (live - b.t) / Math.max(60, live), k = 1 - Math.min(1, age), c = k > .6 ? '127,232,170' : k > .3 ? '236,232,223' : '196,182,236';
+        g.strokeStyle = 'rgba(' + c + ',' + (.3 + .65 * k).toFixed(2) + ')'; g.lineWidth = .9 + 2.1 * k; g.beginPath(); g.moveTo(a.s[0], a.s[1]); g.lineTo(b.s[0], b.s[1]); g.stroke(); }
+      else { g.strokeStyle = 'rgba(' + ink + ',' + (dark ? .22 : .18) + ')'; g.lineWidth = .8; g.beginPath(); g.moveTo(a.s[0], a.s[1]); g.lineTo(b.s[0], b.s[1]); g.stroke(); } }
+    for (const q of pts) { if (q.t <= live || !q.s[2] || (q.t < PP.tS ? q.t % 30 : q.t % 60)) continue; const a = .75 - .6 * Math.min(1, (q.t - live) / Math.max(600, end)); g.fillStyle = 'rgba(' + ink + ',' + a.toFixed(2) + ')'; g.beginPath(); g.arc(q.s[0], q.s[1], 1.1, 0, 6.283); g.fill(); }
+    // the booster's way home: a fainter hairline to its landing mark
+    const B = PP.booster, boxes = [];
+    const label = (x, y, txt, a, strong) => { g.font = (strong ? '600 ' : '500 ') + '10px "Red Hat Mono",monospace'; const w = g.measureText(txt).width + 10; if (boxes.some(b => x < b[0] + b[2] && b[0] < x + w && Math.abs(y - b[1]) < 13)) return false; boxes.push([x, y, w]); g.fillStyle = 'rgba(' + ink + ',' + a + ')'; g.fillText(txt, x + 6, y + 3.5); return true; };
+    if (B) { let prev = null; for (let x = B.tSep; x <= B.tLand + 1e-6; x += (B.tLand - B.tSep) / 40) { const a = B.at(x), q = P(a.p); if (prev && prev[2] && q[2]) { const fl = met > 0 && x <= met; g.strokeStyle = fl ? 'rgba(127,232,170,.55)' : 'rgba(' + ink + ',' + (dark ? .3 : .26) + ')'; g.lineWidth = fl ? 1.4 : .8; g.setLineDash(fl ? [] : [3, 3]); g.beginPath(); g.moveTo(prev[0], prev[1]); g.lineTo(q[0], q[1]); g.stroke(); } prev = q; }
+      g.setLineDash([]); const lm = P(B.ground); if (lm[2]) { g.strokeStyle = 'rgba(' + ink + ',.6)'; g.lineWidth = 1; g.beginPath(); g.arc(lm[0], lm[1], 3.2, 0, 6.283); g.stroke(); } }
+    // the pad: an engraved ring with the site
+    const pd = P(PP.pad); if (pd[2]) { g.strokeStyle = 'rgba(' + ink + ',.75)'; g.lineWidth = 1.2; g.beginPath(); g.arc(pd[0], pd[1], 4.5, 0, 6.283); g.stroke(); g.lineWidth = .8; g.beginPath(); g.arc(pd[0], pd[1], 7.5, 0, 6.283); g.stroke(); label(pd[0] + 6, pd[1] + 12, (l.pad && l.pad.length < 18 ? l.pad : (l.site || '').split(',')[0]).toUpperCase(), .7, false); }
+    // keep the rocket's own label clear: reserve its place before the events take theirs
+    { const tb0 = Math.max(0, Math.min(end, tv)), q = P(PP.at(tb0).p); if (q[2]) { g.font = '600 11px "Red Hat Mono",monospace'; boxes.push([q[0] + 5, q[1], g.measureText((l.mission || l.rocket || '').toUpperCase()).width + 14]); } }
+    // the flight plan's events along the path (and on the booster's arc), the one at the drum's time lit
+    for (const m of PP.marks) { const on = Math.abs(m.t - tv) < 4, a = m.booster && B ? B.at(m.t) : PP.at(m.t), q = P(a.p); if (!q[2]) continue;
+      g.fillStyle = on ? '#3fe08a' : 'rgba(' + ink + ',' + (m.t <= live && met > 0 ? .7 : .5) + ')'; g.beginPath(); g.arc(q[0], q[1], on ? 3 : 2, 0, 6.283); g.fill();
+      label(q[0] + 2, q[1] - 6, m.name.toUpperCase(), on ? .95 : .55, on); }
+    // the rocket at the drum's time (on the pad before liftoff), with a drop line to the ground
+    const tb = Math.max(0, Math.min(end, tv)), ra = PP.at(tb), rp = P(ra.p), hr = Math.hypot(...ra.p), gp = P(ra.p.map(c => c / hr));
+    if (rp[2]) { const col = met > 0 && met < end + 60 ? '63,224,138' : '184,166,224', r0 = 5.5;
+      if (gp[2] && tb > 0) { g.strokeStyle = 'rgba(' + col + ',.6)'; g.lineWidth = 1; g.setLineDash([2, 3]); g.beginPath(); g.moveTo(rp[0], rp[1]); g.lineTo(gp[0], gp[1]); g.stroke(); g.setLineDash([]); }
+      const glow = g.createRadialGradient(rp[0], rp[1], 0, rp[0], rp[1], r0 * 3.6); glow.addColorStop(0, 'rgba(' + col + ',.6)'); glow.addColorStop(1, 'rgba(' + col + ',0)'); g.fillStyle = glow; g.beginPath(); g.arc(rp[0], rp[1], r0 * 3.6, 0, 6.283); g.fill();
+      const bd = g.createRadialGradient(rp[0] - r0 * .35, rp[1] - r0 * .4, .3, rp[0], rp[1], r0); bd.addColorStop(0, '#ffffff'); bd.addColorStop(.6, '#ece8df'); bd.addColorStop(1, '#cfc7dc'); g.fillStyle = bd; g.beginPath(); g.arc(rp[0], rp[1], r0, 0, 6.283); g.fill(); g.strokeStyle = 'rgba(' + col + ',1)'; g.lineWidth = 2; g.stroke();
+      g.font = '600 11px "Red Hat Mono",monospace'; g.fillStyle = 'rgba(' + ink + ',.95)'; g.fillText((l.mission || l.rocket || '').toUpperCase(), rp[0] + r0 + 6, rp[1] + 4); }
+  }
+  // the panel for a launch chosen on the globe
+  lpOd(L) {
+    const l = L.l, P = L.P, t0 = Date.parse(l.net), dtS = (t0 - Date.now()) / 1000, d = new Date(t0), b = (l.boosters || [])[0];
+    const when = (new Date().toDateString() === d.toDateString() ? 'today' : d.toLocaleDateString('en', { weekday: 'short', day: 'numeric', month: 'short' }));
+    return { name: l.mission || l.rocket, kind: 'Launch · ' + (l.rocket || ''), launch: l,
+      facts: [{ k: 'Liftoff', v: this.p2(d.getHours()) + ':' + this.p2(d.getMinutes()), u: when }, { k: 'Orbit', v: l.orbit || '—', u: '' }, { k: 'Tilt', v: P.inc.toFixed(1), u: '° est.' }, { k: 'Booster', v: b ? b.serial || '—' : '—', u: b && b.landing && b.landing.attempt ? (b.landing.whereAbbr || '') : '' }],
+      over: 'Path estimated from the flight plan · ' + P.why, hasChips: false, chips: [], chipTitle: '',
+      passCut: l.status === 'Hold' ? 'amb' : dtS < 0 && dtS > -P.tEnd - 60 ? 'lit' : 'pearl', passT: dtS > 0 ? 'Liftoff in ' + this.inStr(dtS) + '.' : dtS > -P.tEnd ? 'In flight.' : 'Flight plan complete.', passD: 'Drag the drum to move the rocket along its path.',
+      passAct: () => { try { history.replaceState(null, '', '#launch/' + l.id); } catch (e) {} this.setState({ tab: 'launches' }); }, passBtn: 'Details',
+      onTime: s => { const v = Math.abs(s - ((Date.now() - t0) / 1000)) < 1 ? null : s; if ((v == null) !== (this.lpS == null) || v == null || Math.abs(v - this.lpS) > .2) { this.lpS = v; this.gKick(); } } };
   }
   poke() { if (!this.state.amb) return; if (this.state.idle) this.setState({ idle: false }); clearTimeout(this.idT); this.idT = setTimeout(() => { if (this.state.amb) this.setState({ idle: true }); }, 2600); }
   drawLimb() {
@@ -1353,7 +1411,9 @@ void main() {
         }
       }
       if (o && !PASS[o.id]) PASS[o.id] = ['', o.kind + (o.norad ? ' · NORAD ' + o.norad : ''), o.cospar ? '· launch ID ' + o.cospar : '', null];
-      if (o) od = { name: o.name, kind: o.kind + (o.crew ? ' · ' + o.crew + ' aboard' : ' · uncrewed'), facts: [{ k: 'Height', v: o.alt, u: 'km' }, { k: 'Speed', v: spd(o).toLocaleString('en'), u: 'km/h' }, { k: 'Once round', v: o.P.toFixed(1), u: 'min' }, { k: 'Orbit tilt', v: o.inc.toFixed(1), u: '°' }], over: 'Now over ' + ll(o), hasChips: o.chips.length > 0, chips: o.chips, chipTitle: o.chipTitle || '', passCut: PASS[o.id][0], passT: PASS[o.id][1], passD: PASS[o.id][2], passBtn: PASS[o.id][4] || 'Tonight', passAct: PASS[o.id][3] };
+      const LPs = this.lpSel();
+      if (LPs) od = this.lpOd(LPs);
+      else if (o) od = { name: o.name, kind: o.kind + (o.crew ? ' · ' + o.crew + ' aboard' : ' · uncrewed'), facts: [{ k: 'Height', v: o.alt, u: 'km' }, { k: 'Speed', v: spd(o).toLocaleString('en'), u: 'km/h' }, { k: 'Once round', v: o.P.toFixed(1), u: 'min' }, { k: 'Orbit tilt', v: o.inc.toFixed(1), u: '°' }], over: 'Now over ' + ll(o), hasChips: o.chips.length > 0, chips: o.chips, chipTitle: o.chipTitle || '', passCut: PASS[o.id][0], passT: PASS[o.id][1], passD: PASS[o.id][2], passBtn: PASS[o.id][4] || 'Tonight', passAct: PASS[o.id][3] };
       else if (st.osel === 'none') {
         const crew = OB.filter(x => x.crew).length, nG = this.groupDefs().filter(d => { const g2 = this.groupStats(d[2]); return g2 && g2.n; }).length;
         od = { name: 'Everything in orbit', kind: 'Live · every craft drawn', facts: [{ k: 'In orbit', v: cat ? cat.n.toLocaleString('en') : '–', u: '' }, { k: 'Starlink', v: cat ? (cat.counts.starlink || 0).toLocaleString('en') : '–', u: '' }, { k: 'Crewed stations', v: crew, u: '' }, { k: 'Groups', v: nG, u: '' }],
@@ -1373,9 +1433,11 @@ void main() {
       const pick = id => () => { this.setState({ osel: id, ddOpen: false }); if (this.gv) { this.gv.fly = id !== 'stl' && !id.startsWith('g:'); this.gv.touch = performance.now(); } };
       const eye = (id, name) => { const hid = this.isHidden(id); return { hideId: id, hidden: hid, eyeIc: hid ? 'ic-eye-off' : 'ic-eye', eyeLabel: (hid ? 'Show ' : 'Hide ') + name, eyeOn: hid ? 'false' : 'true', toggleEye: e => { e.stopPropagation(); this.toggleHide(id); } }; };
       const gRows = cat ? this.groupDefs().filter(d => d[0] !== 'g:starlink').map(d => { const g2 = this.groupStats(d[2]); return g2 && g2.n ? { name: d[1], sub: g2.n.toLocaleString('en') + ' in orbit' + (d[4] ? ' · ' + d[4] : ''), alt: g2.lo === g2.hi ? g2.lo + ' km' : g2.lo.toLocaleString('en') + '–' + g2.hi.toLocaleString('en') + ' km', pos: 'live', dot: d[3], on: st.osel === d[0] ? 'true' : 'false', cls: (st.osel === d[0] ? 'sunk' : 'raised') + (this.isHidden(d[0]) ? ' ohid' : ''), pick: pick(d[0]), ...eye(d[0], d[1]) } : null; }).filter(Boolean) : [];
-      orows = OB.map(x => ({ name: x.name, sub: x.crew ? x.crew + ' aboard · ' + x.chips.length + ' docked' : x.kind, alt: x.alt + ' km', pos: ll(x), dot: x.dot, on: st.osel === x.id ? 'true' : 'false', cls: (st.osel === x.id ? 'sunk' : 'raised') + (this.isHidden(x.id) ? ' ohid' : ''), pick: pick(x.id), ...eye(x.id, x.name) }))
+      const wl = readWatch(), soonL = allLaunches().filter(x => Date.parse(x.net) > Date.now() - 2 * 3600e3 && x.lat != null).sort((a, b) => (wl[b.id] ? 1 : 0) - (wl[a.id] ? 1 : 0) || Date.parse(a.net) - Date.parse(b.net)).filter((x, i) => wl[x.id] || i === 0).slice(0, 3);
+      const lRows = soonL.map(x => { const dtS = (Date.parse(x.net) - Date.now()) / 1000, id = 'L:' + x.id; return { name: x.mission || x.rocket, sub: 'Launch · ' + (x.rocket || '').replace(/ Block \d+$/, '') + (wl[x.id] ? ' · watching' : ''), alt: dtS > 0 ? 'T−' + this.inStr(dtS) : 'T+' + this.inStr(-dtS), pos: 'path', dot: 'x', on: st.osel === id ? 'true' : 'false', cls: st.osel === id ? 'sunk' : 'raised', pick: () => this.openPath(x.id) }; });
+      orows = lRows.concat(OB.map(x => ({ name: x.name, sub: x.crew ? x.crew + ' aboard · ' + x.chips.length + ' docked' : x.kind, alt: x.alt + ' km', pos: ll(x), dot: x.dot, on: st.osel === x.id ? 'true' : 'false', cls: (st.osel === x.id ? 'sunk' : 'raised') + (this.isHidden(x.id) ? ' ohid' : ''), pick: pick(x.id), ...eye(x.id, x.name) }))
         .concat([{ name: 'Starlink', sub: nSL + ' in orbit · all drawn', alt: (() => { const g2 = this.groupStats(['starlink']); return g2 ? g2.lo + '–' + g2.hi + ' km' : '340–570 km'; })(), pos: cat ? 'live' : 'sample shown', dot: 's', on: st.osel === 'stl' ? 'true' : 'false', cls: (st.osel === 'stl' ? 'sunk' : 'raised') + (this.isHidden('g:starlink') ? ' ohid' : ''), pick: pick('stl'), ...eye('g:starlink', 'Starlink') }, ...gRows,
-          ...(() => { const ssE = live0 ? nextOf(/starship/i, st.start) : E[0]; return ssE ? [{ name: 'Starship', sub: 'Not in orbit · next flight', alt: '—', pos: 'in ' + this.inStr(ssE.off - el), dot: 'x', on: 'false', cls: 'raised', pick: () => this.setState({ tab: 'now', sel: live0 ? (ssE.id === E[0].id ? null : ssE.id) : null }) }] : []; })()]);
+          ...(() => { const ssE = live0 ? nextOf(/starship/i, st.start) : E[0]; return ssE ? [{ name: 'Starship', sub: 'Not in orbit · next flight', alt: '—', pos: 'in ' + this.inStr(ssE.off - el), dot: 'x', on: 'false', cls: 'raised', pick: () => this.setState({ tab: 'now', sel: live0 ? (ssE.id === E[0].id ? null : ssE.id) : null }) }] : []; })()]));
     }
     const oqHits = tabOrbit && st.oq ? find(st.oq, 12) : [];
     const oqRows = oqHits.map(k => { const c = catalog(); return { name: this.catObj(k).name, sub: (GROUP_LABEL[c.groups[c.group[k]]] || 'Satellite') + ' · NORAD ' + c.norad[k], pick: () => this.pickCat(k) }; });
@@ -1414,6 +1476,8 @@ void main() {
       // launch day: a launch you watch takes over Now from 2 h before liftoff until an hour after (Hide for now puts Now back)
       ld: (() => { const w = readWatch(); return allLaunches().filter(L => w[L.id] && launchDayOn(L) && st.ldOff !== L.id).sort((a, b) => Date.parse(a.net) - Date.parse(b.net))[0] || null; })(),
       ldOpen: () => { const w = readWatch(), L = allLaunches().find(x => w[x.id] && launchDayOn(x)); if (L) { try { history.replaceState(null, '', '#launch/' + L.id); } catch (e) {} } this.setState({ tab: 'launches' }); },
+      openPath: id => this.openPath(id),
+      ldPath: () => { const w = readWatch(), L = allLaunches().find(x => w[x.id] && launchDayOn(x)); if (L) this.openPath(L.id); },
       ldHide: () => { const w = readWatch(), L = allLaunches().find(x => w[x.id] && launchDayOn(x)); if (L) this.setState({ ldOff: L.id }); },
       tabNow: !tabOrbit && !tabLaunches, tabOrbit, tabLaunches, sayFn: this.sayFn || (this.sayFn = t => this.say(t)), darkOn: !!this.props.dark, od: od || { facts: [], chips: [] }, orows, oUtc: this.p2(new Date().getUTCHours()) + ':' + this.p2(new Date().getUTCMinutes()),
       gRef: n => { if (!n || n === this.gEl) return; this.gStop(); this.gEl = n; this.gStart(); }, ovRef: n => { if (n) this.ovEl = n; },
@@ -1443,7 +1507,7 @@ void main() {
       gmKeyLabel: 'Globe material: ' + ({ ixora: 'IXORA', earth: 'Earth', graphite: 'Graphite' }[st.gmode || (dark ? 'graphite' : 'ixora')]) + (st.gmenu ? ' · close' : ' · change'),
       toggleGmenu: () => { this.setState({ gmenu: !st.gmenu }); if (!st.gmenu && this.gGL) this.gAux(this.gGL, 'day'); },
       gHint: st.zHint ? (/Mac|iPhone|iPad/.test(navigator.platform || '') ? 'Hold ⌘ and scroll to zoom' : 'Hold Ctrl and scroll to zoom') : st.gTouched ? '' : 'Drag to turn · Ctrl + scroll or pinch to zoom · tap space to clear',
-      followOn: st.follow ? 'true' : 'false', followCls: st.follow ? 'on' : '', followLabel: st.osel === 'stl' || st.osel === 'none' || String(st.osel).startsWith('g:') ? 'Pick a craft to follow it' : st.follow ? 'Stop following' : 'Follow ' + ({ iss: 'the ISS', css: 'Tiangong', hst: 'Hubble' }[st.osel] || ''),
+      followOn: st.follow ? 'true' : 'false', followCls: st.follow ? 'on' : '', followLabel: String(st.osel).startsWith('L:') ? (st.follow ? 'Stop following' : 'Follow the rocket') : st.osel === 'stl' || st.osel === 'none' || String(st.osel).startsWith('g:') ? 'Pick a craft to follow it' : st.follow ? 'Stop following' : 'Follow ' + ({ iss: 'the ISS', css: 'Tiangong', hst: 'Hubble' }[st.osel] || ''),
       toggleFollow: () => { if (st.osel === 'stl' || st.osel === 'none' || String(st.osel).startsWith('g:')) return; this.setState({ follow: !st.follow }); if (this.gv) { this.gv.fly = false; this.gv.touch = performance.now(); } },
       rows, watchRows, watchEmpty: !watchRows.length, orbRef: n => { if (!n || n === this.orbEl) return; this.orbSig = ''; this.orbEl = n; }, passTime: (LP && new Date(LP.rise).toDateString() !== new Date().toDateString() && new Date(LP.rise).getHours() >= 6 ? new Date(LP.rise).toLocaleDateString('en', { weekday: 'short' }) + ' ' : '') + this.p2(pt.getHours()) + ':' + this.p2(pt.getMinutes()),
       passNeedHome: sc === 'Live' && !home, passNone: sc === 'Live' && !!home && !LP, askHome: () => askHome().then(ok => { if (!ok) this.say('Location is off for this site. Allow it in the browser to see passes.'); }),

@@ -73,7 +73,7 @@ export function packLaunch(l) {
     boosters: (rk.launcher_stage || []).map(s => ({
       serial: s.launcher?.serial_number ?? null, type: s.type ?? null, flight: s.launcher_flight_number ?? null, reused: s.reused ?? null,
       flights: s.launcher?.flights ?? null, landings: s.launcher?.successful_landings ?? null, turnaround: dur(s.turn_around_time), prev: s.previous_flight_date ?? null,
-      landing: s.landing ? { attempt: !!s.landing.attempt, success: s.landing.success ?? null, where: s.landing.landing_location?.name ?? s.landing.location?.name ?? null, whereAbbr: s.landing.landing_location?.abbrev ?? s.landing.location?.abbrev ?? null, kind: s.landing.type?.name ?? null, kindAbbr: s.landing.type?.abbrev ?? null, km: num(s.landing.downrange_distance) } : null,
+      landing: s.landing ? { attempt: !!s.landing.attempt, success: s.landing.success ?? null, where: s.landing.landing_location?.name ?? s.landing.location?.name ?? null, whereAbbr: s.landing.landing_location?.abbrev ?? s.landing.location?.abbrev ?? null, kind: s.landing.type?.name ?? null, kindAbbr: s.landing.type?.abbrev ?? null, km: num(s.landing.downrange_distance), lat: num((s.landing.landing_location || s.landing.location)?.latitude), lon: num((s.landing.landing_location || s.landing.location)?.longitude) } : null,
     })),
     spacecraft: sc.map(s => ({ name: s.spacecraft?.name ?? null, kind: s.spacecraft?.spacecraft_config?.name ?? null, dest: s.destination ?? null, flights: s.spacecraft?.flights_count ?? null })).filter(s => s.name || s.kind),
     crew,

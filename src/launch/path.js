@@ -1,0 +1,67 @@
+// The planned path of a launch, for the globe. Launch Library gives the pad, the target orbit's name and the
+// flight plan's event times, never live telemetry: so this is an estimate, drawn and labelled as one.
+// Model: the whole flight rides one inertial great circle through the pad at T0 (the orbit plane), climbing
+// along it until cutoff, then circling; the Earth turns underneath. The booster gets its own short arc home.
+const R_E = 6371, W_E = 2 * Math.PI / 86164.1, D = Math.PI / 180;
+const find = (ev, re, after = -1e9) => { const e = ev.find(x => x[0] > after && re.test(x[1])); return e ? e[0] : null; };
+const ecef = (lat, lon) => [Math.cos(lat * D) * Math.cos(lon * D), Math.cos(lat * D) * Math.sin(lon * D), Math.sin(lat * D)];
+const nrm = v => { const h = Math.hypot(...v); return v.map(x => x / h); };
+const spin = (p, t) => { const a = W_E * t, c = Math.cos(a), s = Math.sin(a); return [p[0] * c + p[1] * s, -p[0] * s + p[1] * c, p[2]]; };
+const slerp = (a, b, u) => { const d = Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])), w = Math.acos(d); if (w < 1e-6) return a.slice(); const s = Math.sin(w), ka = Math.sin((1 - u) * w) / s, kb = Math.sin(u * w) / s; return [0, 1, 2].map(i => a[i] * ka + b[i] * kb); };
+
+/** the target orbit's tilt and which way to leave the pad, guessed from the orbit's name, the mission and the site */
+export function orbitGuess(l) {
+  const lat = l.lat || 0, txt = [l.mission, l.desc, l.program && l.program.join ? l.program.join(' ') : ''].join(' '), o = (l.orbit || '').toUpperCase(), site = l.site || '';
+  if (/starship/i.test(l.rocket || '') && /starbase|boca chica/i.test(site)) return { inc: 26.4, south: false, why: 'Starship test corridor, east over the Gulf' };
+  if (/SSO|SUN.?SYNC/.test(o)) return { inc: 97.5, south: true, why: 'sun-synchronous' };
+  if (/^PO|POLAR/.test(o)) return { inc: 90, south: true, why: 'polar' };
+  if (/\bISS\b|crew dragon|crew-\d|crs-\d|cygnus|soyuz|progress|axiom|\bax-\d|starliner|htv|dream chaser/i.test(txt)) return { inc: 51.64, south: false, why: 'to the ISS' };
+  if (/shenzhou|tianzhou|tiangong/i.test(txt)) return { inc: 41.5, south: true, why: 'to Tiangong' };
+  if (/starlink/i.test(txt)) return /vandenberg/i.test(site) ? { inc: 53, south: true, why: 'Starlink shell' } : { inc: 43, south: true, why: 'Starlink shell' };
+  if (/GTO|GEO|GSO|MEO|HEO|TLI|LUNAR|HELIO|MARS|L1|L2/.test(o)) return { inc: Math.abs(lat), south: false, why: 'due east' };
+  if (/vandenberg/i.test(site)) return { inc: 70, south: true, why: 'westward-coast default' };
+  return { inc: Math.max(Math.abs(lat), 0), south: false, why: 'due east' };
+}
+
+/** build the path: returns at(t) → { p: [x,y,z] in Earth radii (Earth-fixed, at time net+t), h km, v km/s, dr km }, plus booster and marks */
+export function launchPath(l) {
+  if (l == null || l.lat == null || l.lon == null) return null;
+  const ev = (l.timeline || []).slice().sort((a, b) => a[0] - b[0]), starship = /starship/i.test(l.rocket || '');
+  const g = orbitGuess(l), lat = l.lat, lon = l.lon;
+  let sa = Math.cos(g.inc * D) / Math.cos(lat * D); sa = Math.max(-1, Math.min(1, sa));
+  const az = g.south ? Math.PI - Math.asin(sa) : Math.asin(sa);
+  const p0 = ecef(lat, lon), E = [-Math.sin(lon * D), Math.cos(lon * D), 0], N = [-Math.sin(lat * D) * Math.cos(lon * D), -Math.sin(lat * D) * Math.sin(lon * D), Math.cos(lat * D)];
+  const d0 = [0, 1, 2].map(i => Math.sin(az) * E[i] + Math.cos(az) * N[i]);
+  const tS = find(ev, /seco|sec[o0]-1|engine cutoff/i, 60) ?? (starship ? 520 : 540), hI = starship ? 180 : 200, vI = 7.6;
+  const tEnt = starship ? find(ev, /^entry|reentry|atmospheric entry/i, tS) : null;
+  const tEnd = Math.max(ev.length ? ev[ev.length - 1][0] : tS + 600, tS + 60);
+  const nO = Math.sqrt(398600.4 / Math.pow(R_E + hI, 3)); // rad/s once in orbit
+  // ascent: height rises fast then flattens; speed grows toward orbital at cutoff; distance is its integral
+  const asc = t => { const x = Math.max(0, Math.min(1, t / tS)); return { h: hI * (1 - Math.pow(1 - x, 1.6)), v: vI * Math.pow(x, 1.5), s: vI * tS * Math.pow(x, 2.5) / 2.5 }; };
+  const sI = asc(tS).s / R_E;
+  const at = t => {
+    let th, h, v;
+    if (t <= tS) { const a = asc(Math.max(0, t)); th = a.s / R_E; h = a.h; v = a.v; }
+    else { th = sI + nO * (t - tS); h = hI; v = vI; if (tEnt != null && t > tEnt) { const u = Math.min(1, (t - tEnt) / Math.max(60, tEnd - tEnt)); h = hI * (1 - u * u * (3 - 2 * u)) * (1 - .6 * u) + 0; v = vI * (1 - .9 * u); } }
+    const k = 1 + h / R_E, c = Math.cos(th), s = Math.sin(th), q = [0, 1, 2].map(i => (p0[i] * c + d0[i] * s) * k);
+    return { p: spin(q, Math.max(0, t)), h, v, dr: th * R_E };
+  };
+  // the booster: from separation back along a short arc to where it lands (a ship downrange, a pad, the tower)
+  let booster = null;
+  const b = (l.boosters || [])[0], tSep = find(ev, /stage sep|hot.?stag|meco/i, 0);
+  if (b && b.landing && b.landing.attempt && tSep != null) {
+    const L = b.landing, tLand = find(ev, /landing|catch|touchdown|splash/i, tSep + 30) ?? tSep + 420;
+    let gL = null;
+    if (L.lat != null && L.lon != null) gL = ecef(L.lat, L.lon);
+    else if (/^(RTLS|catch)$/i.test(L.kindAbbr || '') || /^LZ|landing zone|tower|mechazilla|chopstick|\bpad\b/i.test((L.whereAbbr || '') + ' ' + (L.where || ''))) gL = p0;
+    else if (L.km) { const k = L.km / R_E; gL = [0, 1, 2].map(i => p0[i] * Math.cos(k) + d0[i] * Math.sin(k)); }
+    if (gL) {
+      const s0 = at(tSep), g0 = spin(nrm(spin(s0.p, -tSep)), 0); // where it separated, over the ground at that moment (Earth-fixed)
+      const gs = nrm(s0.p), h0 = s0.h, top = Math.max(h0 + 25, 100);
+      booster = { tSep, tLand, at: t => { const u = Math.max(0, Math.min(1, (t - tSep) / (tLand - tSep))), gp = slerp(gs, gL, u), h = (1 - u) * h0 + 4 * u * (1 - u) * (top - h0 * .5) * (1 - u * .2); return { p: gp.map(x => x * (1 + Math.max(0, h) / R_E)), h: Math.max(0, h) }; }, ground: gL, label: L.whereAbbr || L.where || '' };
+      void g0;
+    }
+  }
+  const marks = ev.filter(e => e[0] > 0 && e[0] <= tEnd).map(e => ({ t: e[0], name: e[1], booster: booster && e[0] > booster.tSep && /boostback|entry burn|landing|catch|booster/i.test(e[1]) && !/ship|seco|deploy/i.test(e[1]) }));
+  return { at, booster, marks, tS, tEnd, pad: p0, inc: g.inc, why: g.why, hI, starship };
+}

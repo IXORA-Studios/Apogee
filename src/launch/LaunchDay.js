@@ -63,7 +63,7 @@ export class Drum extends Component {
   componentDidUpdate() { this.draw(); }
   componentWillUnmount() { this.ro && this.ro.disconnect(); cancelAnimationFrame(this.raf); removeEventListener('pointermove', this._m); removeEventListener('pointerup', this._u); removeEventListener('pointercancel', this._u); }
   // ---- time ----
-  met() { return (Date.now() - Date.parse(this.props.l.net)) / 1000; }
+  met() { const m = (Date.now() - Date.parse(this.props.l.net)) / 1000; if (!this.props.preview) return m; const [a, b] = this.span(); return Math.max(a, Math.min(b, m)); } // preview: a launch far off (or long done) rests at the flight plan's ends
   ev() { return this.props.l.timeline || []; }
   span() { const ev = this.ev(); return [Math.min(ev.length ? ev[0][0] : -900, -600), Math.max(ev.length ? ev[ev.length - 1][0] : 600, 600)]; }
   get s() { return this.met() + this.off; }
@@ -147,6 +147,7 @@ export class Drum extends Component {
     });
     ls('0px');
     this.readout(now);
+    if (this.props.onTime && (this.lastT == null || Math.abs(this.lastT - s) > .05)) { this.lastT = s; this.props.onTime(s); }
   }
   // the read-out above and the strip below are written straight to the page
   readout(now) {
@@ -256,7 +257,7 @@ export class Drum extends Component {
 export class LaunchDay extends Component {
   state = { off: 0 };
   render() {
-    const { l, dark, onOpen, onHide } = this.props, t = Date.parse(l.net), met = (Date.now() - t) / 1000, ev = l.timeline || [];
+    const { l, dark, onOpen, onPath, onHide } = this.props, t = Date.parse(l.net), met = (Date.now() - t) / 1000, ev = l.timeline || [];
     const nx = ev.find(e => e[0] > met), last = [...ev].reverse().find(e => e[0] <= met), vid = (l.vids || [])[0], hold = l.status === 'Hold', done = DONE.has(l.status);
     const big = hold ? 'HOLD' : done ? (l.status === 'Success' ? 'Success' : l.status === 'Failure' ? 'Failure' : 'Partial failure') : tStr(met).replace(/^T[−+]/, '');
     return html`<div class="lday1" aria-live="polite">
@@ -268,6 +269,7 @@ export class LaunchDay extends Component {
       <div class="lacts" style="margin-top:12px">
         ${vid ? html`<span class="pfloor"><a class="raised key" data-lit="1" href=${vid.url} target="_blank" rel="noopener"><svg width="18" height="18" aria-hidden="true" style="margin:-3px 6px -3px -4px;vertical-align:middle"><use href="#ic-play"></use></svg>${vid.live || l.live ? 'Watch live' : 'Webcast'}</a></span>` : null}
         ${onOpen ? html`<button class="raised key lsec" data-lit="1" onClick=${onOpen}>Flight details</button>` : null}
+        ${onPath ? html`<button class="raised key lsec" data-lit="1" onClick=${onPath}><svg width="18" height="18" aria-hidden="true"><use href="#ic-globe"></use></svg>Path</button>` : null}
         ${onHide ? html`<button class="lquiet" style="margin:0;color:var(--ink2)" onClick=${onHide}>Hide for now</button>` : null}
       </div>
       <div class="mono lsrc" style="padding-top:8px">The plan as published; the flight itself may differ</div>
