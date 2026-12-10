@@ -7,6 +7,17 @@ Launches and everything in orbit, live. A space tracker by IXORA.
 - **Now**: the next launch as a countdown (the fuse), the week ahead and what's overhead tonight.
 - **In orbit**: every active satellite on the globe, moved on the GPU. Tap one, or search by name or NORAD number, to fly to it and see its orbit.
 
+## Sound
+
+Apogee has its own sounds, all made for IXORA. They're listed in `public/sound/README.md`.
+
+- **Interface:** set "Thrown bolt". It's quiet and on by default. It starts after your first tap and follows the phone's silent switch.
+- **Events:** launch day begins, Go for launch, ten minutes out, holds and scrubs, liftoff, the outcome, the ISS pass and a craft acquired on the globe.
+- **Listen to Launch:** on the launch-day card. It plays the Stage 0 sequence and its score on the real clock, so liftoff in the audio is the real T−0. It moves with the launch, stops on a hold, a scrub or when you open the webcast, and can play through silent mode for that launch only.
+- **Settings:** More → Sound. Master on/off and level, one switch per kind of sound, a sample of each, silent mode, mono audio and haptics.
+
+The engine is `src/sound/engine.ts` and the cues are in `src/sound/cues.js`. Nothing loads until you tap. Launch audio (about 1 MB) and the stings download only when first needed, and the audio context sleeps 2.5 s after the last sound.
+
 ## Data
 
 A scheduled GitHub Action rebuilds the site every hour with fresh data:

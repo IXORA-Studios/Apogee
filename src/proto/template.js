@@ -6,7 +6,7 @@ import { LaunchDay, Drum } from '../launch/LaunchDay.js';
 export default function template(v) {
   return html`<div class="ap ${v.rootCls}" ref=${v.rootRef} onPointerMove=${v.onMove} onPointerLeave=${v.onLeave} onPointerDown=${v.onDown}>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-<symbol id="ic-more" viewBox="0 0 24 24"><g fill="currentColor"><circle cx="6" cy="12" r="1.6"></circle><circle cx="12" cy="12" r="1.6"></circle><circle cx="18" cy="12" r="1.6"></circle></g></symbol>
+<symbol id="ic-sound" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z"></path><path d="M15.5 9a4.2 4.2 0 0 1 0 6"></path><path d="M18 6.5a7.6 7.6 0 0 1 0 11"></path></g></symbol><symbol id="ic-more" viewBox="0 0 24 24"><g fill="currentColor"><circle cx="6" cy="12" r="1.6"></circle><circle cx="12" cy="12" r="1.6"></circle><circle cx="18" cy="12" r="1.6"></circle></g></symbol>
 <symbol id="ic-eye" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.75 12C5 7.75 8.25 5.75 12 5.75S19 7.75 21.25 12C19 16.25 15.75 18.25 12 18.25S5 16.25 2.75 12Z"></path><circle cx="12" cy="12" r="3"></circle></g></symbol>
 <symbol id="ic-eye-off" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.6 6.1A9.6 9.6 0 0 1 12 5.75c3.75 0 7 2 9.25 6.25a14 14 0 0 1-2.2 3.05 M6.3 7.6C4.85 8.7 3.7 10.15 2.75 12 5 16.25 8.25 18.25 12 18.25c1.6 0 3.1-.36 4.45-1.1 M10 10a3 3 0 0 0 4 4 M4 4l16 16"></path></g></symbol>
 <symbol id="ic-check" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 12.5l4.25 4.25L18.5 7.75"></path></g></symbol>
@@ -43,6 +43,7 @@ ${v.moreOpen ? html`<div class="xmenu glass" role="menu" aria-label="More">
 <div class="mono xmh">Appearance</div>
 ${v.themeRows.map((r) => html`<button class="xrow ${r.cls}" role="menuitemradio" aria-checked=${r.on} onClick=${r.pick}><span class="xseam"></span><svg width="20" height="20" aria-hidden="true"><use href="#${r.ic}"></use></svg><span class="xl">${r.label}</span><svg class="xchk" width="18" height="18" aria-hidden="true"><use href="#ic-check"></use></svg></button>`)}
 <div class="xsep"></div>
+<button class="xrow" role="menuitem" onClick=${v.openSnd}><span class="xseam"></span><svg width="20" height="20" aria-hidden="true"><use href="#ic-sound"></use></svg><span class="xl">Sound<span class="xsub">${v.sndSub}</span></span></button>
 <button class="xrow" role="menuitem" onClick=${v.homeAct}><span class="xseam"></span><svg width="20" height="20" aria-hidden="true"><use href="#ic-pin"></use></svg><span class="xl">${v.homeLabel}<span class="xsub">${v.homeSub}</span></span></button>
 ${v.menuInstall ? html`<button class="xrow" role="menuitem" onClick=${v.menuInstallAct}><span class="xseam"></span><svg width="20" height="20" aria-hidden="true"><use href="#ic-down"></use></svg><span class="xl">Install Apogee<span class="xsub">Its own window, updates itself</span></span></button>` : null}
 </div>` : null}
@@ -62,7 +63,7 @@ ${v.tabNow ? html`
 <section class="hero" aria-label=${v.heroLabel} style="position:relative;flex:0 0 auto;padding:14px 20px 0;box-sizing:border-box;display:flex;flex-direction:column">
 <div class="hfield" aria-hidden="true"></div>
 <div class="hdeco" data-lit="1" ref=${v.decoRef} aria-hidden="true"></div>
-${v.ld ? html`<div style="position:relative;z-index:1;padding-top:6px"><${LaunchDay} l=${v.ld} dark=${v.darkOn} onOpen=${v.ldOpen} onPath=${v.ldPath} onHide=${v.ldHide} /></div>` : html`
+${v.ld ? html`<div style="position:relative;z-index:1;padding-top:6px"><${LaunchDay} l=${v.ld} dark=${v.darkOn} onOpen=${v.ldOpen} onPath=${v.ldPath} onHide=${v.ldHide} say=${v.sayFn} /></div>` : html`
 <div class="hblk">
 <div class="mono" style="display:flex;align-items:center;gap:8px"><svg width="16" height="16" aria-hidden="true"><use href="#${v.ev.glyph}"></use></svg>${v.eyebrow}</div>
 <h1 style="margin:8px 0 0;font-family:'Red Hat Display',sans-serif;font-weight:600;font-size:30px;line-height:1.1;letter-spacing:-.01em">${v.ev.name}</h1>
@@ -239,6 +240,28 @@ ${r.hideId ? html`<button class="oeye" aria-label=${r.eyeLabel} title=${r.eyeLab
 ${(v.tabs || []).map((t) => html`<button onClick=${t.go} aria-current=${t.cur} style="position:relative;z-index:1;flex:1;border:0;background:none;font:inherit;color:var(--ink);display:flex;flex-direction:column;align-items:center;gap:4px;padding-top:6px;cursor:pointer;min-height:56px"><svg width="22" height="22" aria-hidden="true"><use href="#${t.ic}"></use></svg><span style="font-size:12px;font-weight:${t.weight}">${t.label}</span></button>`)}
 </nav>
 
+${v.sndOpen ? html`
+<div onClick=${v.closeSnd} style="position:absolute;inset:0;z-index:7;background:rgba(20,22,23,.28)"></div>
+<div class="glass" data-lit="1" role="dialog" aria-modal="true" aria-label="Sound" style="position:absolute;z-index:8;left:50%;bottom:0;transform:translateX(-50%);width:min(100%,460px);max-height:92%;overflow-y:auto;box-sizing:border-box;border-radius:26px 26px 0 0;padding:10px 20px 22px">
+<div style="position:relative">
+<div class="seam" style="width:36px;height:4px;margin:0 auto 10px"></div>
+<div style="display:flex;align-items:center;justify-content:space-between"><div><div class="mono">Settings</div><div style="font-family:'Red Hat Display',sans-serif;font-weight:600;font-size:20px;margin-top:2px">Sound</div></div><button class="lens" data-lit="1" aria-label="Close" data-snd="close" onClick=${v.closeSnd}><span class="pr spec"></span><span class="gl"><svg class="hi" width="18" height="18" aria-hidden="true"><use href="#ic-close"></use></svg><svg class="ink" width="18" height="18" aria-hidden="true"><use href="#ic-close"></use></svg></span></button></div>
+<div style="font-size:13px;color:var(--ink2);margin:10px 0 4px">Every sound is IXORA’s own: machinery, synthesis and the launch score. Nothing plays until you tap.</div>
+${v.sndRows.map((a, i) => html`<div style="display:flex;align-items:center;gap:10px;border-bottom:1px solid rgba(36,48,44,.1);opacity:${a.dim ? .5 : 1}"><button class="swrow" role="switch" aria-checked=${a.on} onClick=${a.flip} onPointerEnter=${a.enter} onPointerLeave=${a.leave} onPointerDown=${a.down} onPointerUp=${a.up} onFocus=${a.enter} onBlur=${a.leave} style="display:flex;align-items:center;gap:12px;flex:1;min-height:60px;padding:0;border:0;background:none;font:inherit;color:var(--ink);text-align:left;cursor:pointer"><span style="flex:1;font-size:15px">${a.label}<span style="display:block;font-size:12px;color:var(--ink2)">${a.desc}</span></span><span class="swb"><canvas ref=${a.ref} width="216" height="160" aria-hidden="true"></canvas></span></button>${a.pv ? html`<button class="lens" data-lit="1" data-snd="none" aria-label=${a.pvLabel} title=${a.pvLabel} onClick=${a.pv}><span class="pr spec"></span><span class="gl"><svg class="hi" width="16" height="16" aria-hidden="true"><use href="#ic-play"></use></svg><svg class="ink" width="16" height="16" aria-hidden="true"><use href="#ic-play"></use></svg></span></button>` : null}</div>
+${i === 0 ? html`<div style="padding:12px 0 4px;border-bottom:1px solid rgba(36,48,44,.1);opacity:${v.sndDim ? .5 : 1}"><div id="lvq" style="font-size:15px">Level</div>
+<div role="radiogroup" aria-labelledby="lvq" style="position:relative;display:flex;margin:6px -10px 8px;--land:${v.lvLand}">
+${v.lvChips.map((l) => html`<button class="opt" role="radio" aria-checked=${l.on} tabindex=${l.ti} onClick=${l.pick}><span class="rd" data-lit="1"><span class="pr spec"></span></span>${l.label}</button>`)}
+<i class="bead" data-lit="1" style=${v.lvBead}></i>
+</div></div>` : null}
+${a.key === 'launch' ? html`<div style="padding:4px 0 4px;border-bottom:1px solid rgba(36,48,44,.1);opacity:${v.sndDim ? .5 : 1}"><div role="radiogroup" aria-label="What Listen to Launch plays" style="position:relative;display:flex;margin:2px -10px 8px">
+${v.modeChips.map((l) => html`<button class="opt" role="radio" aria-checked=${l.on} tabindex=${l.ti} onClick=${l.pick}><span class="rd" data-lit="1"><span class="pr spec"></span></span>${l.label}</button>`)}
+<i class="bead" data-lit="1" style=${v.mdBead}></i>
+</div></div>` : null}`)}
+<div style="display:flex;gap:12px;align-items:center;margin-top:14px"><span class="pfloor"><button class="raised key" data-lit="1" data-snd="confirm" onClick=${v.closeSnd}>Done</button></span></div>
+</div>
+</div>
+` : null}
+
 ${v.sheetOpen ? html`
 <div onClick=${v.closeSheet} style="position:absolute;inset:0;z-index:7;background:rgba(20,22,23,.28)"></div>
 <div class="glass" data-lit="1" role="dialog" aria-modal="true" aria-label="Alerts for this launch" style="position:absolute;z-index:8;left:50%;bottom:0;transform:translateX(-50%);width:min(100%,460px);max-height:92%;overflow-y:auto;box-sizing:border-box;border-radius:26px 26px 0 0;padding:10px 20px 22px">
@@ -255,7 +278,7 @@ ${(v.leadChips || []).map((l) => html`<button class="opt" role="radio" aria-chec
 <div class="mono" style="margin:14px 0 6px">How they reach you</div>
 <div style="display:flex;align-items:center;gap:12px;min-height:56px"><span style="flex:1;font-size:15px">In your calendar<span style="display:block;font-size:12px;color:var(--ink2)">Google, Apple or Outlook. Your calendar sends the alerts, even when Apogee is closed.</span></span><button class="raised key" data-lit="1" onClick=${v.subscribe} style="height:40px;font-size:14px;font-weight:500">${v.subLabel}</button></div>
 <div style="display:flex;align-items:center;gap:12px;min-height:56px"><span style="flex:1;font-size:15px">This browser<span style="display:block;font-size:12px;color:var(--ink2)">${v.notifDesc}</span></span><button class="raised key" data-lit="1" onClick=${v.allowNotif} style="height:40px;font-size:14px;font-weight:500">${v.notifLabel}</button></div>
-<div style="display:flex;gap:12px;align-items:center;margin-top:14px"><span class="pfloor"><button class="raised key" data-lit="1" onClick=${v.closeSheet}>Done</button></span><button onClick=${v.unwatch} style="height:44px;padding:0 8px;border:0;background:none;font:inherit;font-size:14px;color:var(--ink2);cursor:pointer">Stop watching</button></div>
+<div style="display:flex;gap:12px;align-items:center;margin-top:14px"><span class="pfloor"><button class="raised key" data-lit="1" data-snd="confirm" onClick=${v.closeSheet}>Done</button></span><button onClick=${v.unwatch} style="height:44px;padding:0 8px;border:0;background:none;font:inherit;font-size:14px;color:var(--ink2);cursor:pointer">Stop watching</button></div>
 </div>
 </div>
 ` : null}

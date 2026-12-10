@@ -6,6 +6,8 @@ import { Component } from 'preact';
 import { html } from '../proto/html.js';
 // @ts-ignore
 import { eventTitle, shortRocket } from './ics.mjs';
+import { haptic, uiSound, listening, listenStart, listenStop, settings as sndS, setSettings as sndSet } from '../sound/engine';
+import { launchById } from '../sky/launches';
 
 const p2 = n => String(n).padStart(2, '0');
 export const tStr = s => { const a = Math.abs(Math.round(s)), h = Math.floor(a / 3600), m = Math.floor(a % 3600 / 60), x = a % 60; return `T${s < 0 ? '−' : '+'}${h ? h + ':' : ''}${p2(m)}:${p2(x)}`; };
@@ -161,7 +163,7 @@ export class Drum extends Component {
   }
   setS(t, quiet) {
     t = this.clampT(t); const o = this.s, a = Math.min(o, t), b = Math.max(o, t);
-    if (!quiet && b > a && this.ev().some(e => e[0] > a && e[0] <= b) && navigator.vibrate) { try { navigator.vibrate(8); } catch (x) {} } // a tick on Android at each event
+    if (!quiet && b > a && this.ev().some(e => e[0] > a && e[0] <= b)) { haptic(8); uiSound('tick'); } // a detent (and a tick on Android) at each event
     this.off = t - this.met(); this.draw(); this.tell();
   }
   // ---- motion: inertia and eased jumps run in a frame loop only while something moves ----
@@ -259,6 +261,13 @@ export class LaunchDay extends Component {
   render() {
     const { l, dark, onOpen, onPath, onHide } = this.props, t = Date.parse(l.net), met = (Date.now() - t) / 1000, ev = l.timeline || [];
     const nx = ev.find(e => e[0] > met), last = [...ev].reverse().find(e => e[0] <= met), vid = (l.vids || [])[0], hold = l.status === 'Hold', done = DONE.has(l.status);
+    const lis = listening(), mine = lis && lis.id === l.id, canListen = !done && met < 33 && typeof AudioContext !== 'undefined';
+    const listen = () => {
+      if (mine) return listenStop();
+      if (!sndS().on || !sndS().launch) sndSet({ on: true, launch: true });   // asking to listen is the consent
+      const ok = listenStart(l.id, () => { const x = launchById(l.id); return x ? { t0: Date.parse(x.net), status: x.status } : null; });
+      if (!ok && this.props.say) this.props.say('Too late to listen to this one');
+    };
     const big = hold ? 'HOLD' : done ? (l.status === 'Success' ? 'Success' : l.status === 'Failure' ? 'Failure' : 'Partial failure') : tStr(met).replace(/^T[−+]/, '');
     return html`<div class="lday1" aria-live="polite">
       <div class="mono" style="display:flex;align-items:center;gap:8px"><span class="seam ${hold ? 'amb' : done ? (l.status === 'Success' ? 'pearl' : 'rose') : 'lit'}" style="width:4px;height:14px"></span>Launch day · ${shortRocket(l.rocket) || l.provider}</div>
@@ -267,7 +276,8 @@ export class LaunchDay extends Component {
       <div class="ldnext">${hold ? 'Holding. The count resumes when the team sets a new time.' : done ? (l.failreason || 'The flight is over.') : nx ? html`Next: <b>${nx[1]}</b> in ${tStr(nx[0] - met).replace(/^T[−+]/, '')}${last ? html` · last: ${last[1]}` : null}` : met < 0 ? 'Counting down to liftoff' : 'Flight plan complete'}${this.state.off ? html` · <button class="ldlive" onClick=${() => { this.drum && this.drum.live(); }}>Back to live</button>` : null}</div>
       ${ev.length ? html`<${Drum} l=${l} dark=${dark} ref=${c => (this.drum = c)} onScrub=${o => this.setState({ off: Math.round(o) })} />` : html`<div class="lemd" style="margin:10px 0">No published flight plan for this launch: Apogee follows the countdown and the outcome.</div>`}
       <div class="lacts" style="margin-top:12px">
-        ${vid ? html`<span class="pfloor"><a class="raised key" data-lit="1" href=${vid.url} target="_blank" rel="noopener"><svg width="18" height="18" aria-hidden="true" style="margin:-3px 6px -3px -4px;vertical-align:middle"><use href="#ic-play"></use></svg>${vid.live || l.live ? 'Watch live' : 'Webcast'}</a></span>` : null}
+        ${vid ? html`<span class="pfloor"><a class="raised key" data-lit="1" href=${vid.url} target="_blank" rel="noopener" onClick=${() => listenStop()}><svg width="18" height="18" aria-hidden="true" style="margin:-3px 6px -3px -4px;vertical-align:middle"><use href="#ic-play"></use></svg>${vid.live || l.live ? 'Watch live' : 'Webcast'}</a></span>` : null}
+        ${canListen ? html`<button class="raised key lsec ${mine ? 'llis' : ''}" data-lit="1" aria-pressed=${mine ? 'true' : 'false'} onClick=${listen}><svg width="18" height="18" aria-hidden="true"><use href="#ic-sound"></use></svg>${mine ? (lis.playing ? 'Stop listening' : 'Listening · from T−12 s') : 'Listen'}</button>` : null}
         ${onOpen ? html`<button class="raised key lsec" data-lit="1" onClick=${onOpen}>Flight details</button>` : null}
         ${onPath ? html`<button class="raised key lsec" data-lit="1" onClick=${onPath}><svg width="18" height="18" aria-hidden="true"><use href="#ic-globe"></use></svg>Path</button>` : null}
         ${onHide ? html`<button class="lquiet" style="margin:0;color:var(--ink2)" onClick=${onHide}>Hide for now</button>` : null}

@@ -6,6 +6,7 @@ import { loadLaunches } from './sky/launches';
 import { loadStations } from './sky/stations';
 import { startUpdates } from './app-update';
 import { isDark, onTheme } from './theme';
+import { installSound } from './sound/engine';
 
 type Props = Record<string, unknown>;
 
@@ -35,6 +36,7 @@ loadCatalog();
 loadLaunches();
 loadStations();
 startUpdates();
+installSound();
 const root = document.getElementById('app')!;
 const draw = () => render(h(Main as any, readProps()), root);
 draw();
