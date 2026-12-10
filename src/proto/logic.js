@@ -554,7 +554,10 @@ export class Logic extends Component {
       box.style.setProperty('--ddur', dur + 's'); box.style.setProperty('--dx', dx + 'px'); box.style.setProperty('--dw', dw + 'px');
       box.style.setProperty('--dy', up ? '0px' : Math.round(r.top - r0.top) + 'px'); box.style.setProperty('--dh', Math.round(up ? r.bottom - r0.top : r0.bottom - r.top) + 'px');
       box._dx = dx; box._dw = dw; box._idx = idx;
-      if (dur) { box.classList.add('dmove'); clearTimeout(box._dt); box._dt = setTimeout(() => box.classList.remove('dmove'), dur * 1000 + 160); }
+      // the prism that falls from this doorway lives under the page content, so it is placed against the content area
+      const pr = root.querySelector(up ? '.dwb' : '.dwt'), area = pr && pr.parentNode.getBoundingClientRect();
+      if (pr) { pr.style.setProperty('--ddur', dur + 's'); pr.style.setProperty('--px', Math.round(r.left - area.left) + 'px'); pr.style.setProperty('--pw', dw + 'px'); }
+      if (dur) { [box, pr].forEach(x => x && x.classList.add('dmove')); clearTimeout(box._dt); box._dt = setTimeout(() => [box, pr].forEach(x => x && x.classList.remove('dmove')), dur * 1000 + 160); }
     });
   }
   isHidden(id) { return !!(this.state.hide || {})[id]; }

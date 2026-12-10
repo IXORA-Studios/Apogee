@@ -139,15 +139,23 @@ body{margin:0}
   transition:left var(--ddur,.3s) cubic-bezier(.45,.05,.35,1),width var(--ddur,.3s) cubic-bezier(.45,.05,.35,1)}
 .dk .dw{box-shadow:inset calc(var(--sx,0)*2.5px) calc(3px + var(--sy,0)*2.5px) 9px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.05)}
 .dwg{position:absolute;left:-40%;right:-40%;bottom:-14px;height:44px;background:radial-gradient(50% 60% at 50% 70%,rgba(63,224,138,.42),rgba(63,224,138,.14) 50%,rgba(63,224,138,0));filter:blur(2px)}
-.dwp{position:absolute;top:100%;left:-90px;right:-90px;height:118px;
+/* the prism lies on the page under its content (z-index -1 inside the isolated .ap), so text always sits on top of the light */
+.dwp{position:absolute;z-index:-1;display:none;pointer-events:none;left:calc(var(--px,-999px) - 90px);width:calc(var(--pw,0px) + 180px);height:118px;
   --lean:26px;clip-path:polygon(96px 0,calc(100% - 96px) 0,calc(100% - 28px + var(--lean)) 100%,calc(28px + var(--lean)) 100%);
   background:linear-gradient(90deg,#b896f0,#82b4fa 25%,#5adcaa 50%,#fad76e 75%,#faa078);
   -webkit-mask-image:linear-gradient(180deg,rgba(0,0,0,.95),rgba(0,0,0,.45) 55%,transparent);mask-image:linear-gradient(180deg,rgba(0,0,0,.95),rgba(0,0,0,.45) 55%,transparent);
-  filter:blur(2.5px);opacity:.42;transition:opacity .3s,transform .3s cubic-bezier(.45,.05,.35,1);transform-origin:50% 0}
-.dmove .dwp{opacity:.62;--lean:46px;transform:scaleX(1.18)}
+  filter:blur(2.5px);opacity:.42;transform-origin:50% 0;
+  transition:opacity .3s,transform .3s cubic-bezier(.45,.05,.35,1),left var(--ddur,.3s) cubic-bezier(.45,.05,.35,1),width var(--ddur,.3s) cubic-bezier(.45,.05,.35,1)}
+.dwt{top:0}
+.dwb{bottom:0;transform:scaleY(-1);transform-origin:50% 100%}
+.dwp.dmove{opacity:.62;--lean:46px;transform:scaleX(1.18)}
+.dwb.dmove{transform:scaleY(-1) scaleX(1.18)}
+.dwb{display:block}
+@container (min-width:900px){.dwt{display:block}.dwb{display:none}}
+.ambient .dwp{display:none!important}
 /* dark: a white beam spread across the chosen tab, the spectrum only at its edges */
 .dk .dwp{background:linear-gradient(90deg,rgba(184,150,240,.7),rgba(255,255,255,.9) 18%,rgba(255,255,255,.95) 50%,rgba(255,255,255,.9) 82%,rgba(250,160,120,.7));opacity:.2}
-.dk .dmove .dwp{opacity:.34}
+.dk .dwp.dmove{opacity:.34}
 .dsl,.dsr{position:absolute;height:4px;border-radius:2px;pointer-events:none;bottom:-2px;box-shadow:0 1px 0 rgba(255,255,255,.85)}
 .dk .dsl,.dk .dsr{box-shadow:0 1px 0 rgba(255,255,255,.08)}
 .dsl{left:14px;width:max(0px,calc(var(--dx,0px) - 18px));background:linear-gradient(270deg,rgba(110,250,170,.95),rgba(63,224,138,.45) 42px,#141617 120px);transition:width var(--ddur,.3s) cubic-bezier(.45,.05,.35,1)}
@@ -157,8 +165,6 @@ body{margin:0}
 .xbar > button{z-index:1}
 .xbar .dw{top:-2px;height:auto;bottom:10px;border-radius:0 0 18px 18px}
 .xbar .dwg{bottom:auto;top:-14px}
-.xbar .dwp{top:auto;bottom:calc(100% + 2px);transform:scaleY(-1);transform-origin:50% 100%}
-.xbar.dmove .dwp{transform:scaleY(-1) scaleX(1.18)}
 .xbar .dsl,.xbar .dsr{bottom:auto;top:-2px}
 .ambient .dw,.ambient .dsl,.ambient .dsr{display:none}
 
