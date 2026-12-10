@@ -12,6 +12,7 @@ import { getHome, onHome, askHome } from '../sky/passes';
 import { FAMILIES } from './pack.mjs';
 // @ts-ignore
 import { eventTitle, eventSummary, eventTimes, eventLocation, vevent, calendar, googleTemplate, shortRocket, plainMission, SITE } from './ics.mjs';
+import { Drum, launchDayOn } from './LaunchDay.js';
 import { gcalAvailable, gcalPut, gcalDelete, gcalHasToken } from './gcal.js';
 
 const p2 = n => String(n).padStart(2, '0');
@@ -190,7 +191,7 @@ export class LaunchesTab extends Component {
   rows(now) {
     const st = this.state, w = readWatch(), q = st.q.trim().toLowerCase();
     let src = st.view === 'res' ? recentLaunches().slice().sort((a, b) => Date.parse(b.net) - Date.parse(a.net)) : allLaunches().filter(l => !DONE.has(l.status) || now - Date.parse(l.net) < 3 * 3600e3);
-    if (st.view === 'watch') src = src.filter(l => w[l.id]).concat(recentLaunches().filter(l => w[l.id]));
+    if (st.view === 'watch') { const ids = new Set(); src = src.filter(l => w[l.id]).concat(recentLaunches().filter(l => w[l.id])).filter(l => !ids.has(l.id) && ids.add(l.id)); }
     const famCounts = {}; for (const l of src) for (const f of l.families || []) famCounts[f] = (famCounts[f] || 0) + 1;
     if (st.fam !== 'all') src = src.filter(l => (l.families || []).includes(st.fam));
     if (q) src = src.filter(l => [l.name, l.mission, l.rocket, l.provider, l.providerAbbr, l.pad, l.site, ...(l.customers || []), ...(l.program || [])].join(' ').toLowerCase().includes(q));
@@ -269,6 +270,7 @@ export class LaunchesTab extends Component {
       <div class="lsite">${[plainMission(l) ? l.provider : shortRocket(l.rocket), [l.pad, shortSite(l)].filter(Boolean).join(', ')].filter(Boolean).join(' · ')}</div>
       <div class="lstat"><span class="seam ${s.cut}" style="width:4px;height:16px;flex:0 0 auto"></span><span class="mono" style="color:var(--ink);font-weight:500">${s.word}</span><span class="lstd">${DONE.has(l.status) ? (l.statusName || '') : l.status === 'In Flight' ? 'Lifted off ' + fmtT(t) : l.status === 'Hold' ? (l.statusName || 'On hold') : [l.statusName && l.statusName.toLowerCase() !== s.word.toLowerCase() ? l.statusName : '', wh.small].filter(Boolean).join(' · ')}${live && now - live < 10 * 60e3 ? ' · checked live ' + span((now - live) / 1000) + ' ago' : ''}</span></div>
       <div class="lclock">${clock}</div>
+      ${launchDayOn(l, now) && (l.timeline || []).length ? html`<div class="mono" style="margin:16px 0 8px">Launch day · drag the drum to look ahead</div><${Drum} l=${l} dark=${this.props.dark} />` : null}
       <div class="lacts">
         ${DONE.has(l.status) ? null : html`<span class=${w ? 'pfloor' : ''}><button class="raised key" data-lit="1" aria-pressed=${w ? 'true' : 'false'} onClick=${() => this.toggleWatch(l)}><svg width="18" height="18" aria-hidden="true" style="margin:-3px 6px -3px -4px;vertical-align:middle"><use href="#ic-bell"></use></svg>${w ? 'Watching' : 'Watch'}</button></span>`}
         ${w && !DONE.has(l.status) ? html`<button class="raised key lsec" data-lit="1" onClick=${() => this.setState({ sheet: { kind: 'cal', id: l.id } })}><svg width="18" height="18" aria-hidden="true"><use href="#ic-calendar"></use></svg>${w.cal ? 'In your calendar' : 'Add to calendar'}</button>` : null}

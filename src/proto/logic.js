@@ -2,7 +2,8 @@
 import { Component } from 'preact';
 import { catalog, onCatalog, ecef, facts, swarmAt, gmst as realGmst, GROUP_LABEL, find } from '../sky/catalog';
 import { makeSwarm } from '../sky/swarm';
-import { liveEvents, nextOf, onLaunches, readWatch, onWatch, watch as watchLaunch, unwatch as unwatchLaunch, setWatch, launchById } from '../sky/launches';
+import { launchDayOn } from '../launch/LaunchDay.js';
+import { liveEvents, nextOf, onLaunches, allLaunches, readWatch, onWatch, watch as watchLaunch, unwatch as unwatchLaunch, setWatch, launchById } from '../sky/launches';
 import { getHome, onHome, askHome, nextVisible, nextAny, compass as cmp16, fists as fistsOf } from '../sky/passes';
 import { station, dockedLine, onStations } from '../sky/stations';
 import { indexOfNorad } from '../sky/catalog';
@@ -1326,7 +1327,13 @@ void main() {
     const rows = E.filter(e => e.id !== ev.id).map(e => { const d = new Date(st.start + e.off * 1000), wd = st.watched[e.id]; return { ...e, when: this.dayStr(d) + ' · ' + this.p2(d.getHours()) + ':' + this.p2(d.getMinutes()), inTxt: wd ? 'Watching' : 'in ' + this.inStr(e.off - el), tagColor: wd ? (dark ? '#8ff7bf' : '#157a47') : 'var(--q)', pick: () => this.setState({ sel: e.id === 'ss' ? null : e.id, skyPreview: false }) }; });
     const pt = new Date(st.start + passOff * 1000);
     const leadTxt = ['10 min', '1 h', '1 day'][st.lead], okC = dark ? '#8ff7bf' : '#157a47';
-    const WS = readWatch(), watchRows = E.filter(e => st.watched[e.id]).map(e => { const d = new Date(st.start + e.off * 1000), wd = st.watched[e.id], n = 1 + (wd.moved ? 1 : 0) + (wd.hold ? 1 : 0), ws = WS[String(e.id).slice(3)] || {}; return { tag: ws.cal ? 'In calendar' : 'Watching', name: e.vehicle + ' · ' + e.name, when: this.dayStr(d) + ' · ' + this.p2(d.getHours()) + ':' + this.p2(d.getMinutes()) + ' · ' + e.site, cut: e.id === ev.id ? cut : '', tagColor: okC, alerts: n + (n === 1 ? ' alert' : ' alerts') + ' · ' + leadTxt, pick: () => this.setState({ sel: e.id === 'ss' ? null : e.id, skyPreview: false }) }; });
+    // every launch you watch (not only this week's), soonest first; a tap opens it here if it's in the strip, else in Launches
+    const WS = readWatch(), watchRows = Object.keys(WS).map(id => launchById(id)).filter(L => L && !(['Success', 'Failure', 'Partial Failure'].includes(L.status) && Date.now() - Date.parse(L.net) > 86400e3)).sort((a, b) => Date.parse(a.net) - Date.parse(b.net)).map(L => {
+      const eid = 'll:' + L.id, e = E.find(x => x.id === eid), d = new Date(L.net), ws = WS[L.id] || {}, wd = st.watched[eid] || {}, n = 1 + (wd.moved ? 1 : 0) + (wd.hold ? 1 : 0), firm = L.prec === 'SEC' || L.prec === 'MIN' || L.prec === 'HR';
+      const moved = ws.calNet && ws.calNet !== L.net, nm = (/unknown|tbd/i.test(L.mission || '') ? (L.providerAbbr || '') : (L.mission || L.name)), rk = String(L.rocket || '').replace(/\s+Block\s*\d+$/i, '');
+      return { tag: moved ? 'Moved' : L.status === 'Hold' ? 'Hold' : ws.cal ? 'In calendar' : 'Watching', name: rk + ' · ' + nm, when: this.dayStr(d) + (firm ? ' · ' + this.p2(d.getHours()) + ':' + this.p2(d.getMinutes()) : ' · NET') + ' · ' + (String(L.site || '').split(',')[0]), cut: e && e.id === ev.id ? cut : '', tagColor: moved || L.status === 'Hold' ? (this.props.dark ? '#f0b45a' : '#7a5200') : okC, alerts: n + (n === 1 ? ' alert' : ' alerts') + ' · ' + leadTxt,
+        pick: () => { if (e) this.setState({ sel: e.id, skyPreview: false }); else { try { history.replaceState(null, '', '#launch/' + L.id); } catch (x) {} this.setState({ tab: 'launches' }); } } };
+    });
     if (st.passAlert && (sc !== 'Live' || LP)) watchRows.push({ tag: 'Alert on', name: 'ISS pass · tonight', when: this.p2(pt.getHours()) + ':' + this.p2(pt.getMinutes()) + ' · rises ' + Lb.r + ' · ' + Lb.he + '° high', cut: 'pearl', tagColor: okC, alerts: '1 alert · 5 min', pick: () => this.setState({ skyPreview: true, skyLeft: false, skyStart: Date.now(), sel: null }) });
     // ---------- In orbit ----------
     const tab = st.tab || 'now', tabOrbit = tab === 'orbit', tabLaunches = tab === 'launches';
@@ -1404,6 +1411,10 @@ void main() {
       helpOpen: st.helpOpen && gauge && !ambient, toggleHelp: () => { const o = !st.helpOpen; this.setState({ helpOpen: o }); try { localStorage.setItem('apogee.fuseHelp', '1'); } catch (e) {} },
       sky, skyBead, skyBigRef: n => { if (!n || n === this.skyBigEl) return; this.skyBigEl = n; requestAnimationFrame(() => this.paintSky()); }, skyMiniRef: n => { if (!n || n === this.skyMiniEl) return; this.skyMiniEl = n; requestAnimationFrame(() => this.paintSky()); }, skyLabel: 'ISS pass: appears WNW about 10 degrees up, climbs to 64 degrees in the south-south-west, and is gone ESE five and a half minutes later', planetOp: sky ? 0 : 1, limbBg, fallbackOp: st.texOn ? 0 : 1, limbShadow: dark ? 'inset 0 1.5px 0 rgba(255,255,255,.16)' : 'inset 0 1.5px 0 #fff',
       limbRef: n => { if (!n || n === this.limbEl) return; this.limbSig = ''; this.limbSite = ''; this.limbEl = n; }, scanRef: n => { this.scanEl = n; }, pinX, pinY, padLabelTop, padLabel,
+      // launch day: a launch you watch takes over Now from 2 h before liftoff until an hour after (Hide for now puts Now back)
+      ld: (() => { const w = readWatch(); return allLaunches().filter(L => w[L.id] && launchDayOn(L) && st.ldOff !== L.id).sort((a, b) => Date.parse(a.net) - Date.parse(b.net))[0] || null; })(),
+      ldOpen: () => { const w = readWatch(), L = allLaunches().find(x => w[x.id] && launchDayOn(x)); if (L) { try { history.replaceState(null, '', '#launch/' + L.id); } catch (e) {} } this.setState({ tab: 'launches' }); },
+      ldHide: () => { const w = readWatch(), L = allLaunches().find(x => w[x.id] && launchDayOn(x)); if (L) this.setState({ ldOff: L.id }); },
       tabNow: !tabOrbit && !tabLaunches, tabOrbit, tabLaunches, sayFn: this.sayFn || (this.sayFn = t => this.say(t)), darkOn: !!this.props.dark, od: od || { facts: [], chips: [] }, orows, oUtc: this.p2(new Date().getUTCHours()) + ':' + this.p2(new Date().getUTCMinutes()),
       gRef: n => { if (!n || n === this.gEl) return; this.gStop(); this.gEl = n; this.gStart(); }, ovRef: n => { if (n) this.ovEl = n; },
       gDown: e => { const v = this.gv; if (!v) return; const P = this.gPts || (this.gPts = new Map()); const [x, y] = this.gPt(e); P.set(e.pointerId, { x, y }); v.touch = performance.now(); v.fly = false; try { e.currentTarget.setPointerCapture(e.pointerId); } catch (x2) {} if (st.follow || !st.gTouched) this.setState({ follow: false, gTouched: true });

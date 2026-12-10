@@ -141,3 +141,29 @@
 }
 @media (prefers-reduced-motion:reduce){.lsheet,.lveil{animation:none}.lmin span{transition:none}}
 @media (forced-colors:active){.lrow,.lchip,.lopt{border:1px solid CanvasText}}
+
+/* launch day: the drum and the takeover card */
+.ldrum{margin:6px 0 4px}
+.ldcv{display:block;width:100%;height:96px;border-radius:18px;cursor:grab;touch-action:pan-y;outline:none}
+.ldcv:active{cursor:grabbing}
+.ldcv:focus-visible{box-shadow:0 0 0 2px #1d2021,0 0 0 4px #fff}
+.ldstrip{position:relative;height:14px;margin:10px 14px 0;cursor:pointer}
+.ldstrip::before{content:"";position:absolute;left:0;right:0;top:6px;height:2px;border-radius:1px;background:#141617;box-shadow:0 1px 0 rgba(255,255,255,.85)}
+.ldfl{position:absolute;left:0;top:6px;height:2px;border-radius:1px;background:linear-gradient(90deg,rgba(63,224,138,.4),#8ff7bf);box-shadow:0 0 5px rgba(63,224,138,.5)}
+.ldev{position:absolute;top:3px;width:2px;height:8px;margin-left:-1px;background:rgba(29,32,33,.55)}
+.ldev.on{background:#3fe08a}
+.ldwin{position:absolute;top:-1px;height:16px;border-radius:5px;background:rgba(255,255,255,.35);box-shadow:inset 0 0 0 1px rgba(255,255,255,.7),0 1px 3px rgba(36,48,44,.2);backdrop-filter:blur(2px)}
+.dk .ldstrip::before{background:#0f1112;box-shadow:0 1px 0 rgba(255,255,255,.08)}
+.dk .ldev{background:rgba(236,232,223,.4)}
+.dk .ldwin{background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}
+.lday1{padding:4px 0 10px}
+.ldtitle{font-family:'Red Hat Display',sans-serif;font-weight:600;font-size:26px;line-height:1.15;margin-top:8px}
+.ldclock{font-family:'Red Hat Display',sans-serif;font-weight:500;font-size:64px;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.02em;margin:14px 0 6px}
+.ldclock.amb{color:#7a5200}.dk .ldclock.amb{color:#f0b45a}
+.ldt{font-size:.36em;color:var(--q);margin-right:8px;letter-spacing:0}
+.ldnext{font-size:14px;color:var(--ink2);margin-bottom:12px;min-height:20px}
+.ldnext b{color:var(--ink)}
+.ldlive{border:0;background:none;font:inherit;font-weight:600;color:#157a47;cursor:pointer;padding:0}
+.dk .ldlive{color:#8ff7bf}
+@container (min-width:900px){.ldclock{font-size:92px}.ldtitle{font-size:34px}.ldcv{height:110px}}
+.pfloor a.key{display:inline-flex;align-items:center;text-decoration:none;color:var(--ink);box-sizing:border-box}
