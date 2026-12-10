@@ -10,6 +10,7 @@ import { station, dockedLine, onStations } from '../sky/stations';
 import { indexOfNorad } from '../sky/catalog';
 import { canInstall, onInstallable, install, isInstalled } from '../app-update';
 import { themePref, setTheme } from '../theme';
+import { settings as sndS, setSettings as sndSet, onSound, onFirstSound, preview as sndPreview, haptic, uiSound } from '../sound/engine';
 import { setHome } from '../sky/passes';
 
 export const DEFAULTS = {
@@ -68,7 +69,7 @@ export class Logic extends Component {
     this.sw = {}; this.swEl = {}; this.lit = []; this.mDirty = true;
   }
   componentDidMount() {
-    this.offLL = onLaunches(() => this.forceUpdate());
+    this.offLL = onLaunches(() => this.forceUpdate()); this.offSnd = onSound(() => this.forceUpdate()); this.offFirst = onFirstSound(() => setTimeout(() => this.say('Sounds on. Change them in More \u2192 Sound.'), 400));
     this.offWW = onWatch(() => this.forceUpdate());
     this.offHome = onHome(() => { this.pg = null; this.pgK = null; this.forceUpdate(); });
     this.onDoorResize = () => { this.rootEl && this.rootEl.querySelectorAll('.xhead, .xbar').forEach(b => { b._dx = null; }); this.placeDoor(); }; window.addEventListener('resize', this.onDoorResize); requestAnimationFrame(() => this.placeDoor());
@@ -104,7 +105,7 @@ export class Logic extends Component {
     };
     this.lloop = loop; this.raf = requestAnimationFrame(loop);
   }
-  componentWillUnmount() { clearTimeout(this.lto); clearTimeout(this.gTo); window.removeEventListener('resize', this.onDoorResize); this.offIn && this.offIn(); this.offHome && this.offHome(); this.offSt && this.offSt(); this.offLL && this.offLL(); this.offCat && this.offCat(); clearInterval(this.iv); clearTimeout(this.nt); cancelAnimationFrame(this.raf); cancelAnimationFrame(this.lr); cancelAnimationFrame(this.lq); this.gStop(); clearTimeout(this.idT); this.limbTok = -1; window.removeEventListener('keydown', this.onKey); document.removeEventListener('fullscreenchange', this.onFs); if (this.bodyEl) this.bodyEl.removeEventListener('scroll', this.onScroll); try { this.ro && this.ro.disconnect(); this.io && this.io.disconnect(); } catch (e) {} this.releaseWake(); }
+  componentWillUnmount() { this.offSnd && this.offSnd(); this.offFirst && this.offFirst(); clearTimeout(this.lto); clearTimeout(this.gTo); window.removeEventListener('resize', this.onDoorResize); this.offIn && this.offIn(); this.offHome && this.offHome(); this.offSt && this.offSt(); this.offLL && this.offLL(); this.offCat && this.offCat(); clearInterval(this.iv); clearTimeout(this.nt); cancelAnimationFrame(this.raf); cancelAnimationFrame(this.lr); cancelAnimationFrame(this.lq); this.gStop(); clearTimeout(this.idT); this.limbTok = -1; window.removeEventListener('keydown', this.onKey); document.removeEventListener('fullscreenchange', this.onFs); if (this.bodyEl) this.bodyEl.removeEventListener('scroll', this.onScroll); try { this.ro && this.ro.disconnect(); this.io && this.io.disconnect(); } catch (e) {} this.releaseWake(); }
   componentDidUpdate(pp) {
     if (pp.tab !== this.props.tab && this.props.tab) this.setState({ tab: String(this.props.tab).startsWith('In orbit') ? 'orbit' : String(this.props.tab).startsWith('Launches') ? 'launches' : 'now' });
     if (pp.scenario !== this.props.scenario) { this.setState({ start: Date.now(), now: Date.now(), sel: null, skyPreview: false, skyLeft: false, movedSeen: false, skyStart: Date.now() }); return; }
@@ -125,7 +126,25 @@ export class Logic extends Component {
     if (!this.lpC || this.lpC.id !== l.id || this.lpC.net !== l.net) this.lpC = { id: l.id, net: l.net, l, P: launchPath(l) }; return this.lpC.P ? this.lpC : null; }
   lpTime(L) { const met = (Date.now() - Date.parse(L.l.net)) / 1000; return this.lpS != null ? this.lpS : met; }
   openPath(id) { this.lpS = null; this.setState({ tab: 'orbit', osel: 'L:' + id, follow: false, ddOpen: false }); try { if (/^#launch/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search); } catch (e) {} this.lpFly = true; if (this.bodyEl) this.bodyEl.scrollTop = 0; try { scrollTo(0, 0); } catch (e) {} this.gKick(); }
-  say(t) { clearTimeout(this.nt); this.setState({ note: t }); this.nt = setTimeout(() => this.setState({ note: '' }), 2800); }
+  soundVals() {
+    const st = this.state, S = sndS(), set = p => sndSet(p);
+    const rows = [['on', 'Sound', 'Everything Apogee plays', null], ['ui', 'Interface', 'Keys, switches and detents. Quiet, and it follows your phone\u2019s silent switch.', 'ui'],
+      ['events', 'Events', 'Launch day, Go for launch, ten minutes out, holds, liftoff and the outcome.', 'events'], ['launch', 'Listen to Launch', 'The launch and its score on the real clock, when you ask for it on launch day.', 'launch'],
+      ['silent', 'Play through silent mode', 'Only during Listen to Launch. Everything else follows the silent switch.', null], ['mono', 'Mono audio', 'Both sides get the same sound: one earbud, or hearing differences.', null]]
+      .concat('vibrate' in navigator ? [['haptics', 'Haptics', 'A light tick on switches and flight events.', null]] : [])
+      .map(([k, label, desc, pv]) => ({ key: k, label, desc, on: S[k] ? 'true' : 'false', dim: k !== 'on' && !S.on, flip: () => set({ [k]: !S[k] }), pv: pv ? () => sndPreview(pv) : null, pvLabel: 'Play a sample of ' + label, ...this.swH('snd.' + k) }));
+    const lv = ['Soft', 'Medium', 'Full'], lvd = Math.abs(S.level - (st.lvFrom ?? S.level)), ldur = this.reduce ? 0 : Math.min(.42, .18 + .1 * lvd), SC = 'cubic-bezier(.45,.05,.35,1)';
+    const modes = [['score', 'With the score'], ['seq', 'Machines only']], mi = S.launchMode === 'seq' ? 1 : 0;
+    return {
+      sndOpen: !!st.snd, openSnd: () => this.setState({ snd: true, more: false }), closeSnd: () => this.setState({ snd: false }), sndSub: S.on ? 'On · ' + lv[S.level].toLowerCase() : 'Off', sndRows: rows,
+      lvChips: lv.map((l, i) => ({ label: l, on: S.level === i ? 'true' : 'false', ti: S.level === i ? '0' : '-1', pick: () => { if (i !== S.level) { this.setState({ lvFrom: S.level, lvN: (st.lvN || 0) + 1 }); set({ level: i }); } } })),
+      lvBead: 'left: calc(' + S.level + ' * 100% / 3 + 13px); top: 14px; transition: left ' + ldur.toFixed(2) + 's ' + SC + '; animation: ' + (st.lvN ? (st.lvN % 2 ? 'beadA' : 'beadB') + ' ' + ldur.toFixed(2) + 's ' + SC : 'none'), lvLand: (ldur * .8).toFixed(2) + 's',
+      modeChips: modes.map(([k, l], i) => ({ label: l, on: mi === i ? 'true' : 'false', ti: mi === i ? '0' : '-1', pick: () => { if (k !== S.launchMode) { this.setState({ mdFrom: mi, mdN: (st.mdN || 0) + 1 }); set({ launchMode: k }); } } })),
+      mdBead: 'left: calc(' + mi + ' * 100% / 2 + 13px); top: 14px; transition: left .24s ' + SC + '; animation: ' + (st.mdN ? (st.mdN % 2 ? 'beadA' : 'beadB') + ' .24s ' + SC : 'none'),
+      sndDim: !S.on
+    };
+  }
+  say(t) { if (/n\u2019t|n't|\bno\b|not |failed|blocked|couldn/i.test(t)) uiSound('error'); clearTimeout(this.nt); this.setState({ note: t }); this.nt = setTimeout(() => this.setState({ note: '' }), 2800); }
   async enterAmb() { this.setState({ amb: true, idle: false }); setTimeout(() => this.poke(), 0); try { if (this.rootEl && this.rootEl.requestFullscreen) await this.rootEl.requestFullscreen(); } catch (e) {} try { if (navigator.wakeLock) this.wake = await navigator.wakeLock.request('screen'); } catch (e) {} }
   exitAmb() { clearTimeout(this.idT); this.setState({ amb: false, idle: false }); try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {} this.releaseWake(); }
   releaseWake() { try { this.wake && this.wake.release(); } catch (e) {} this.wake = null; }
@@ -173,7 +192,7 @@ export class Logic extends Component {
     return nap;
   }
   // ---- the inset prism switch (Controls board, scaled to a 60 x 32 track) ----
-  swOn(key) { return key === 'pass' ? this.state.passAlert : !!((this.wmap()[this.curId] || {})[key]); }
+  swOn(key) { if (key.startsWith('snd.')) return !!sndS()[key.slice(4)]; return key === 'pass' ? this.state.passAlert : !!((this.wmap()[this.curId] || {})[key]); }
   // the Now page shares the Launches tab's watch list (kept on this device); its alert switches live on each entry
   wmap() { const w = readWatch(), out = {}; for (const id in w) out['ll:' + id] = { moved: w[id].nmoved !== false, hold: w[id].nhold !== false }; return out; }
   swH(key) {
@@ -199,7 +218,7 @@ export class Logic extends Component {
     const a = this.sw[key]; if (a.cx == null) return;
     const on = this.swOn(key), S = x => { x = Math.max(0, Math.min(1, x)); return x * x * x * (x * (x * 6 - 15) + 10); };
     if (a.kx == null) { a.kx = on ? 1 : 0; a.kT = 1; a.g = on ? 1 : 0; a.on = on; a.hov = a.hovT = a.prs = a.prsT = 0; a.gT0 = -1; }
-    if (on !== a.on) { a.on = on; a.kFrom = a.kx; a.kTo = on ? 1 : 0; a.kT = 0; a.gT0 = now; if (navigator.vibrate) { try { navigator.vibrate(10); } catch (e) {} } }
+    if (on !== a.on) { a.on = on; a.kFrom = a.kx; a.kTo = on ? 1 : 0; a.kT = 0; a.gT0 = now; haptic(10); uiSound(on ? 'on' : 'off'); }
     if (a.kT < 1) { a.kT = Math.min(1, a.kT + dt / .1); a.kx = a.kFrom + (a.kTo - a.kFrom) * S(a.kT); }
     const ez = (cur, tgt, rate) => cur + (tgt - cur) * (1 - Math.exp(-dt * rate));
     a.hov = ez(a.hov, a.hovT || 0, 16); a.prs = ez(a.prs, a.prsT || 0, 30);
@@ -1458,6 +1477,8 @@ void main() {
       rootCls: (dark ? 'dk' : '') + (sky ? ' sky' : '') + (ambient ? ' ambient' : '') + (ambient && st.idle ? ' idle' : ''), idleCls: st.amb && st.idle ? 'idle' : '', poke: () => this.poke(), decoRef: n => { if (!n || n === this.decoEl) return; this.topoSig = ''; this.decoEl = n; }, rootRef: n => { this.rootEl = n; },
       ambientOn: st.amb, enterAmbient: () => this.enterAmb(), exitAmbient: () => this.exitAmb(),
       banner, ev, sel: !!selEv, heroLabel: sky ? 'ISS pass' : 'Next launch',
+      sndHero: { id: ev.id, status, rem, t0: tms, live, sky, up, watched: String(ev.id).startsWith('ll:') && !!readWatch()[ev.id.slice(3)], next: heroIsNext },
+      ...this.soundVals(),
       eyebrow: sky ? 'Sky mode · ISS' : (selEv ? 'Selected · ' : live ? 'Live · ' : 'Next · ') + ev.vehicle,
       statusWord: words[status], statusDetail: details[status], cutCls: cut,
       cells, prefix: sky ? (up ? 'up' : 'in') : prefix, cdLabel, cdRef: n => { this.cdEl = n; }, cdColor: status === 'hold' ? (dark ? '#f0b45a' : '#7a5200') : 'var(--ink)',

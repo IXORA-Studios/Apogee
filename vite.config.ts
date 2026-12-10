@@ -15,7 +15,8 @@ function serviceWorker(): Plugin {
       const dist = fileURLToPath(new URL('./dist/', import.meta.url)), files: string[] = [];
       const walk = (d: string) => readdirSync(d).forEach(f => { const p = join(d, f); statSync(p).isDirectory() ? walk(p) : files.push(relative(dist, p).split('\\').join('/')); });
       walk(dist);
-      const shell = files.filter(f => !f.startsWith('data/') && f !== 'sw.js').sort();
+      // launch audio and the stings download only when they are first needed, so installing stays light
+      const shell = files.filter(f => !f.startsWith('data/') && !f.startsWith('sound/launch/') && !f.startsWith('sound/sting/') && f !== 'sw.js').sort();
       const h = createHash('sha256'); shell.forEach(f => h.update(f).update(readFileSync(join(dist, f))));
       const build = h.digest('hex').slice(0, 12);
       const src = readFileSync(fileURLToPath(new URL('./src/sw-template.js', import.meta.url)), 'utf8')
