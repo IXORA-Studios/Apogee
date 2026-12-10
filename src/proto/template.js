@@ -28,7 +28,7 @@ export default function template(v) {
 </svg>
 
 <header class="nonamb xhead" style="position:relative;z-index:6;display:flex;align-items:center;justify-content:space-between;height:60px;padding:8px 20px 0;box-sizing:border-box;flex:0 0 auto">
-<span class="dsl" aria-hidden="true"></span><span class="dsr" aria-hidden="true"></span><span class="dw" aria-hidden="true"><span class="dwg"></span><span class="dwp"></span></span>
+<span class="dsl" aria-hidden="true"></span><span class="dsr" aria-hidden="true"></span><span class="dw" aria-hidden="true"><span class="dwg"></span></span>
 <div style="display:flex;align-items:center;gap:28px">
 <span style="font-family:'Red Hat Display',sans-serif;font-weight:700;font-size:15px;letter-spacing:.24em">APOGEE</span>
 <nav class="toptabs" aria-label="Main">
@@ -56,6 +56,7 @@ ${v.banner ? html`
 ` : null}
 
 <div style="flex:1;min-height:0;position:relative">
+<span class="dwp dwt" aria-hidden="true"></span><span class="dwp dwb" aria-hidden="true"></span>
 <div class="body" ref=${v.bodyRef} style="position:absolute;inset:0;display:flex;flex-direction:column;overflow-y:auto">
 ${v.tabNow ? html`
 <section class="hero" aria-label=${v.heroLabel} style="position:relative;flex:0 0 auto;padding:14px 20px 0;box-sizing:border-box;display:flex;flex-direction:column">
@@ -234,7 +235,7 @@ ${r.hideId ? html`<button class="oeye" aria-label=${r.eyeLabel} title=${r.eyeLab
 </div>
 
 <nav class="tabs glass xbar" aria-label="Main" style="flex:0 0 auto;justify-content:space-around;height:76px;padding:6px 8px 10px;box-sizing:border-box;border-radius:22px 22px 0 0">
-<span class="dsl" aria-hidden="true"></span><span class="dsr" aria-hidden="true"></span><span class="dw up" aria-hidden="true"><span class="dwg"></span><span class="dwp"></span></span>
+<span class="dsl" aria-hidden="true"></span><span class="dsr" aria-hidden="true"></span><span class="dw up" aria-hidden="true"><span class="dwg"></span></span>
 ${(v.tabs || []).map((t) => html`<button onClick=${t.go} aria-current=${t.cur} style="position:relative;z-index:1;flex:1;border:0;background:none;font:inherit;color:var(--ink);display:flex;flex-direction:column;align-items:center;gap:4px;padding-top:6px;cursor:pointer;min-height:56px"><svg width="22" height="22" aria-hidden="true"><use href="#${t.ic}"></use></svg><span style="font-size:12px;font-weight:${t.weight}">${t.label}</span></button>`)}
 </nav>
 
