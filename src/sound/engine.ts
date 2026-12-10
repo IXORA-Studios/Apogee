@@ -59,9 +59,16 @@ function wake(): AudioContext | null {
   sleepSoon();   // the timer only acts if nothing is playing when it fires
   return ac;
 }
+let awakeUntil = 0;
 function sleepSoon() {
   clearTimeout(sleepT);
-  sleepT = window.setTimeout(() => { if (ac && active <= 0 && !L.armed && ac.state === 'running') ac.suspend().catch(() => {}); }, 2500);
+  const wait = Math.max(2500, awakeUntil - performance.now() + 2500);
+  sleepT = window.setTimeout(() => { if (ac && active <= 0 && !L.armed && performance.now() >= awakeUntil && ac.state === 'running') ac.suspend().catch(() => {}); }, wait);
+}
+// for procedural voices (the globe's sand): the events bus, if events may play now, kept awake for `sec`
+export function eventsHost(sec: number): { C: AudioContext; bus: GainNode } | null {
+  if (!ac || !S.on || !S.events || document.hidden) return null;
+  awakeUntil = Math.max(awakeUntil, performance.now() + sec * 1000); wake(); return { C: ac, bus: ev };
 }
 async function get(path: string): Promise<AudioBuffer | null> {
   const hit = bufs.get(path); if (hit) return hit;

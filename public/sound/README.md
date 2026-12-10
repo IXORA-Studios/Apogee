@@ -10,6 +10,10 @@ Every sound here is IXORA's own. It was designed and approved on the IXORA sound
 | `launch/seq.mp3` | The same sequence with no music (the "Machines only" setting). T−0 sits at 12.2 s. | When armed in that mode |
 | `launch/ign.mp3` | Ignition only: turbopumps, ba-thump and the roar, for the liftoff of a watched launch. T−0 sits at 3.2 s. | At that liftoff |
 
+## Made live, not from files
+
+- The globe's sand (`src/sound/sand.ts`) is built in the browser from filtered noise grains, so it needs no downloads.
+
 ## Sources and licences
 
 - **Recordings** (machinery and interface): Kenney Impact Sounds, RPG Audio, UI Audio and Interface Sounds (kenney.nl, CC0), plus the VCSL ratchet (CC0). IXORA cut, layered and processed them. No credit is needed.

@@ -14,6 +14,7 @@ Apogee has its own sounds, all made for IXORA. They're listed in `public/sound/R
 - **Interface:** set "Thrown bolt". It's quiet and on by default. It starts after your first tap and follows the phone's silent switch.
 - **Events:** launch day begins, Go for launch, ten minutes out, holds and scrubs, liftoff, the outcome, the ISS pass and a craft acquired on the globe.
 - **Listen to Launch:** on the launch-day card. It plays the Stage 0 sequence and its score on the real clock, so liftoff in the audio is the real T−0. It moves with the launch, stops on a hold, a scrub or when you open the webcast, and can play through silent mode for that launch only.
+- **The globe:** a procedural sand voice (`src/sound/sand.ts`) runs on the particle shader's own timing. On loading, a far hiss gathers, rushes in, ticks as the points lock from the centre out, then hushes and settles as the planet prints. On a material change, the old surface crumbles, the sand swirls once round the planet and settles. Re-picking mid-flight brings a gust, never a restart. It's silent with reduced motion and makes nothing at rest.
 - **Settings:** More → Sound. Master on/off and level, one switch per kind of sound, a sample of each, silent mode, mono audio and haptics.
 
 The engine is `src/sound/engine.ts` and the cues are in `src/sound/cues.js`. Nothing loads until you tap. Launch audio (about 1 MB) and the stings download only when first needed, and the audio context sleeps 2.5 s after the last sound.
