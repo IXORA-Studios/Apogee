@@ -10,6 +10,7 @@ import { station, dockedLine, onStations } from '../sky/stations';
 import { indexOfNorad } from '../sky/catalog';
 import { canInstall, onInstallable, install, isInstalled } from '../app-update';
 import { themePref, setTheme } from '../theme';
+import { globeSand, globeSandSteer, globeSandStop } from '../sound/sand';
 import { settings as sndS, setSettings as sndSet, onSound, onFirstSound, preview as sndPreview, haptic, uiSound } from '../sound/engine';
 import { setHome } from '../sky/passes';
 
@@ -979,7 +980,7 @@ void main() {
     this.gLoop = loop; this.graf = requestAnimationFrame(loop);
     try { this.gio && this.gio.disconnect(); this.gio = new IntersectionObserver(es => { this.gOff = !es[es.length - 1].isIntersecting; if (!this.gOff) this.gKick(); }); this.gio.observe(this.gEl); } catch (e) {}
   }
-  gStop() { this.gRun = false; cancelAnimationFrame(this.graf); clearTimeout(this.gTo); this.gTo = 0; try { this.gio && this.gio.disconnect(); } catch (e) {} this.gGL = null; this.gTried = false; this.gCpuSig = ''; this.gm = null; }
+  gStop() { globeSandStop(); this.gRun = false; cancelAnimationFrame(this.graf); clearTimeout(this.gTo); this.gTo = 0; try { this.gio && this.gio.disconnect(); } catch (e) {} this.gGL = null; this.gTried = false; this.gCpuSig = ''; this.gm = null; }
   gFrame(now) {
     const cv = this.gEl, ov = this.ovEl; if (!cv || !ov || !this.tex) return 200;
     const v = this.gv, dt = Math.min(.1, (now - v.last) / 1000); v.last = now;
@@ -1008,8 +1009,8 @@ void main() {
     const fxK = 4;
     if (want !== gm.cur && canGo) {
       // a new pick while particles are still in the air: steer them to it, never restart
-      if (this.ga && motion) { const g0 = this.ga, r0 = g0.rt0 ? Math.min(1, (now - g0.rt0) / 450) : 1; g0.mdT = r0 < 1 ? g0.mdT : g0.md1; g0.md1 = want; g0.rt0 = now; gm.cur = want; }
-      else { gm.prev = gm.cur; gm.cur = want; this.ga = motion && this.gGL && this.gGL.P ? (st2 => ({ kind: fxK, t0: now, md0: gm.prev, md1: want, style: st2, spread: st2 ? .35 : 1.1, dur: st2 ? 2.2 : 3.2 }))(String(this.props.grain || '01').startsWith('02') ? 1 : 0) : null; }
+      if (this.ga && motion) { const g0 = this.ga, r0 = g0.rt0 ? Math.min(1, (now - g0.rt0) / 450) : 1; g0.mdT = r0 < 1 ? g0.mdT : g0.md1; g0.md1 = want; g0.rt0 = now; gm.cur = want; globeSandSteer(); }
+      else { gm.prev = gm.cur; gm.cur = want; this.ga = motion && this.gGL && this.gGL.P ? (st2 => ({ kind: fxK, t0: now, md0: gm.prev, md1: want, style: st2, spread: st2 ? .35 : 1.1, dur: st2 ? 2.2 : 3.2 }))(String(this.props.grain || '01').startsWith('02') ? 1 : 0) : null; globeSand(this.ga); }
     }
     let ga = this.ga, tt = 0; if (ga) { tt = (now - ga.t0) / 1000; if (tt > ga.spread + .22 + ga.dur + .75 && (!ga.rt0 || now - ga.rt0 > 520)) { this.ga = ga = null; } else busy = true; }
     gm.mx = 1;
@@ -1023,7 +1024,7 @@ void main() {
     const B = this.gBasis(), dark = gm.cur !== 'ixora';
     const Lv = [-.55, .62, .56], ll = Math.hypot(...Lv), Lw = [0, 1, 2].map(i => (Lv[0] * B.E[i] + Lv[1] * B.N[i] + Lv[2] * B.C[i]) / ll);
     const dd = new Date(t), doy = (t - Date.UTC(dd.getUTCFullYear(), 0, 0)) / 864e5, rr = Math.PI / 180, dec = 23.44 * Math.sin(2 * Math.PI * (284 + doy) / 365) * rr, sLon = -((dd.getUTCHours() + dd.getUTCMinutes() / 60) - 12) * 15 * rr, S = [Math.cos(dec) * Math.cos(sLon), Math.cos(dec) * Math.sin(sLon), Math.sin(dec)];
-    if (!this.gTried) { this.gTried = true; this.gGL = this.gInit(cv); if (this.gArrive && this.gGL && this.gGL.P) { this.ga = ga = { kind: 0, t0: now, md0: gm.cur, md1: gm.cur, spread: .9, dur: 1.6 }; tt = 0; } this.gArrive = false; }
+    if (!this.gTried) { this.gTried = true; this.gGL = this.gInit(cv); if (this.gArrive && this.gGL && this.gGL.P) { this.ga = ga = { kind: 0, t0: now, md0: gm.cur, md1: gm.cur, spread: .9, dur: 1.6 }; tt = 0; globeSand(ga); } this.gArrive = false; }
     const G = this.gGL;
     if (G) {
       const gl = G.gl; if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
