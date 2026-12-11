@@ -138,7 +138,7 @@ function exploreRecs() {
       : o.kind === 'pad' ? o.short || o.site || ''
         : o.kind === 'company' ? [o.country, o.type].filter(Boolean).join(' · ')
           : [o.role || o.where || o.group, o.co ? companyName(o.co) : o.coName || ''].filter(Boolean).join(' · ');
-    return { id: 'x:' + o.path, group: 'explore', kind: o.kind, icon: o.id === 'starship' ? 'ic-starship' : (o.kind === 'mission' && { Artemis: 'ic-moon', Constellations: 'ic-globe', Observatories: 'ic-telescope', 'Earth & Sun': 'ic-sun' }[o.group]) || KIND_ICON[o.kind] || 'ic-globe', title: o.short && o.kind === 'station' ? o.name : o.name,
+    return { id: 'x:' + o.path, group: 'explore', kind: o.kind, brand: o.kind === 'company' ? o.id : null, bname: o.name, icon: o.id === 'starship' ? 'ic-starship' : (o.kind === 'mission' && { Artemis: 'ic-moon', Constellations: 'ic-globe', Observatories: 'ic-telescope', 'Earth & Sun': 'ic-sun' }[o.group]) || KIND_ICON[o.kind] || 'ic-globe', title: o.short && o.kind === 'station' ? o.name : o.name,
       sub: KIND_WORD[o.kind] + (sub ? ' · ' + sub : ''), w: (o.gen ? 2.2 : 3.4) + (o.kind === 'booster' ? -0.6 : 0) + (o.status === 'crewed' ? 1 : 0), to: { tab: 'explore', path: o.path },
       keys: [[o.name, 1], [(o.aka || []).join(' ') + ' ' + (o.short || ''), 0.95], [[o.role, o.group, o.where, o.site, o.co ? companyName(o.co) : '', o.coName, o.config].filter(Boolean).join(' '), 0.4], [KIND_WORD[o.kind] || '', 0.3]] };
   });

@@ -10,6 +10,8 @@ import { go, onRoute, setHash, explorePath, openSearch } from '../nav.js';
 import { statusOf, whenOf, titleOf, subOf } from '../launch/LaunchesTab.js';
 import { launchById } from '../sky/launches';
 import { getHome } from '../sky/passes';
+import { logo, hasLogo, hasMark, monogram } from './logos.js';
+import { companyFlights, flightsOf, onArchive, archiveIndex } from '../launch/archive.js';
 // @ts-ignore plain JS shared with the data job
 import { shortRocket } from '../launch/ics.mjs';
 
@@ -30,6 +32,8 @@ function lightWords(s) {
 }
 const GROUP_ICON = { Artemis: 'ic-moon', Constellations: 'ic-globe', Observatories: 'ic-telescope', 'Earth & Sun': 'ic-sun' };
 export const glyph = o => (o.id === 'starship' ? 'ic-starship' : (o.kind === 'mission' && GROUP_ICON[o.group]) || KIND_ICON[o.kind] || 'ic-globe');
+// whose logo a page or card shows: a company its own, a station with its own mark (Starlab) that, else its maker's
+const brandOf = (o, own) => (o.kind === 'company' ? o.id : o.kind === 'station' && hasLogo(o.id) ? o.id : own ? null : o.co || null);
 const parse = () => { const m = location.hash.match(/^#explore\/?(.*)$/); return m ? decodeURIComponent(m[1] || '') : ''; };
 function distKm(a, b) { const r = Math.PI / 180, h = Math.sin((b.lat - a.lat) * r / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin((b.lon - a.lon) * r / 2) ** 2; return 12742 * Math.asin(Math.sqrt(h)); }
 
@@ -38,13 +42,14 @@ export class Explore extends Component {
   componentDidMount() {
     loadFleet();
     this.offM = onModel(() => this.setState({ tick: this.state.tick + 1 }));
+    this.offA = onArchive(() => this.setState({ tick: this.state.tick + 1 }));
     this.onPop = () => { if (/^#explore/.test(location.hash)) { const p = parse(); if (p !== this.state.path) { this.setState({ path: p }); this.top(); } } };
     addEventListener('popstate', this.onPop); addEventListener('hashchange', this.onPop);
     this.offR = onRoute(this.onPop);
     // live numbers (Voyager's distance moves a step a minute, "in 2 h 5 min" too): a redraw every 20 s is plenty, none when hidden
     this.iv = setInterval(() => { if (!document.hidden) this.setState({ tick: this.state.tick + 1 }); }, 20000);
   }
-  componentWillUnmount() { this.offM && this.offM(); this.offR && this.offR(); removeEventListener('popstate', this.onPop); removeEventListener('hashchange', this.onPop); clearInterval(this.iv); }
+  componentWillUnmount() { this.offA && this.offA(); this.offM && this.offM(); this.offR && this.offR(); removeEventListener('popstate', this.onPop); removeEventListener('hashchange', this.onPop); clearInterval(this.iv); }
   top() { const sc = this.scroller(); if (sc) sc.scrollTop = 0; }
   scroller() { const el = this.el; if (!el) return null; return el.scrollHeight > el.clientHeight + 2 && getComputedStyle(el).overflowY !== 'visible' ? el : el.closest('.body'); }
   open(path) { setHash(explorePath(path), true); this.setState({ path }); this.top(); }
@@ -54,11 +59,39 @@ export class Explore extends Component {
   card(o) {
     const live = this.badge(o);
     return html`<button class="raised xcard" data-lit="1" onClick=${() => this.open(o.path)}>
-      <span class="xcg sunk" data-lit="1"><svg width="22" height="22" aria-hidden="true"><use href="#${glyph(o)}"></use></svg></span>
+      ${this.cardMark(o)}
       <span class="xct">${o.kind === 'station' && o.short ? o.short : o.name}</span>
       <span class="xcs">${o.role || o.where || (o.kind === 'company' ? [o.country, o.type].filter(Boolean).join(' · ') : o.group) || ''}</span>
       ${live ? html`<span class="mono xcb ${live.cls || ''}"><span class="seam ${live.cut || ''}" aria-hidden="true"></span>${live.text}</span>` : null}
     </button>`;
+  }
+  // a company card carries its brand: the mark in the socket, or the wordmark on its own, or a monogram until a logo comes
+  cardMark(o) {
+    const id = brandOf(o, true);
+    if (id && hasMark(id)) return html`<span class="xcg sunk" data-lit="1">${logo(id, 'm', 22)}</span>`;
+    if (id && hasLogo(id)) return html`<span class="xcw">${logo(id, 'w', 20)}</span>`;
+    if (o.kind === 'company') return html`<span class="xcg sunk xmono mono" data-lit="1" aria-hidden="true">${monogram(o.name)}</span>`;
+    return html`<span class="xcg sunk" data-lit="1"><svg width="22" height="22" aria-hidden="true"><use href="#${glyph(o)}"></use></svg></span>`;
+  }
+  // a link out: the maker's own page, or Wikipedia
+  out(label, href, primary) {
+    return href ? html`<a class="raised key ${primary ? '' : 'lsec'}" data-lit="1" href=${href} target="_blank" rel="noopener" data-tip=${new URL(href).hostname.replace(/^www\./, '')}><svg width="18" height="18" aria-hidden="true" style="margin:-3px 6px -3px -4px;vertical-align:middle"><use href="#ic-ext"></use></svg>${label}</a>` : null;
+  }
+  // past flights from the archive, each one a replay on the globe
+  pastView(list, from, key) {
+    const n = (this.state.past && this.state.past[key]) || 8, res = { Success: ['pearl', ''], Failure: ['rose', 'Failed'], 'Partial Failure': ['amb', 'Partial failure'] };
+    const landWord = b => { const ld = b && b.landing; if (!ld) return ''; if (!ld.attempt) return ' · expended'; return ' · ' + (ld.success === false ? 'lost at ' : ld.success ? 'landed ' : 'landing ') + (ld.whereAbbr || ''); };
+    return html`<div class="xpast">${list.slice(0, n).map(l => { const r = res[l.status] || ['', ''], b = (l.boosters || [])[0]; return html`<button class="raised row lrow xpf" data-lit="1" onClick=${() => go({ tab: 'orbit', osel: 'L:' + l.id }, from)} aria-label=${'Replay ' + (l.mission || l.rocket) + ' on the globe'}>
+      <span class="seam ${r[0]} lcut" aria-hidden="true"></span>
+      <span class="lmid"><span class="lt">${l.mission || shortRocket(l.rocket)}</span><span class="ls">${fmtD(Date.parse(l.net))} · ${shortRocket(l.rocket)}${b && b.serial ? ' · ' + b.serial : ''}${landWord(b)}${r[1] ? ' · ' + r[1] : ''}</span></span>
+      <span class="xpr" aria-hidden="true"><svg width="18" height="18"><use href="#ic-replay"></use></svg></span>
+    </button>`; })}
+    ${list.length > n ? html`<button class="xgo xmorep" onClick=${() => this.setState({ past: { ...(this.state.past || {}), [key]: n + 24 } })}>Show ${Math.min(24, list.length - n)} more ›</button>` : null}</div>`;
+  }
+  pastBlock(list, from, key, title = 'Past flights') {
+    if (!list || !list.length) return null;
+    const ix = archiveIndex(), partial = ix && !ix.done && ix.cursor ? ' · archive back to ' + new Date(ix.cursor).getFullYear() + ' so far' : '';
+    return this.block(title, html`<p class="lp xnote2">Pick one to replay it on the globe with the drum.</p>${this.pastView(list, from, key)}`, html`<span class="mono">${fmtN(list.length)} ${list.length === 1 ? 'flight' : 'flights'}${partial}</span>`);
   }
   badge(o) {
     if (o.kind === 'station') {
@@ -152,7 +185,7 @@ export class Explore extends Component {
     return html`<div class="xhub">
       <div class="mono">Explore</div>
       <h1 class="lh1">Everything behind the launches</h1>
-      <button class="sunk osearch xsearch" data-lit="1" onClick=${() => openSearch('explore')}><svg width="20" height="20" aria-hidden="true"><use href="#ic-search"></use></svg><span>Rockets, boosters, stations, missions, pads</span></button>
+      <button class="sunk osearch xsearch" data-lit="1" data-pal="1" onClick=${() => openSearch('explore')}><svg width="20" height="20" aria-hidden="true"><use href="#ic-search"></use></svg><span>Rockets, boosters, stations, missions, pads</span></button>
       ${shelf('vehicles', V, rec.most ? html`<div class="sunk xrec" data-lit="1">
         <div><div class="mono">Most-flown booster</div><div class="xfv">${this.link(P.booster(rec.most.serial), rec.most.serial)}<span>${rec.most.flights} flights</span></div></div>
         ${rec.fast ? html`<div><div class="mono">Fastest turnaround</div><div class="xfv">${span(rec.fast.fastest)}<span>${rec.fast.serial}</span></div></div>` : null}
@@ -218,6 +251,7 @@ export class Explore extends Component {
       }
       if (o.family) { const vs = variantsOf(o); if (vs.length) blocks.push(this.block('Versions', html`<div class="xgrid">${vs.map(v => this.card(v))}</div>`)); }
       const fl = fleetOf(o); if (fl.length) blocks.push(this.block('Fleet', this.fleetView(fl, 12, from), fl.length > 12 ? html`<span class="mono">${fl.length} boosters</span>` : null));
+      const all = companyFlights(o.co); if (all) blocks.push(this.pastBlock(flightsOf(all, o.id, o.family), from, o.path));
       for (const st of model().list.filter(x => x.kind === 'station' && x.partners && x.partners.includes('Falcon 9') && o.id === 'falcon-9')) related.push({ path: st.path, name: st.name, icon: 'ic-station' });
     } else if (o.kind === 'booster') {
       const v = o.vid ? get('vehicle', o.vid) : null, b = o.booster || o;
@@ -226,6 +260,7 @@ export class Explore extends Component {
       facts = [['Flights', b.flights != null ? fmtN(b.flights) : null, ''], ['Landings', b.landings != null ? fmtN(b.landings) : null, b.landAttempts ? 'of ' + b.landAttempts : ''], ['First flight', b.first ? fmtD(Date.parse(b.first)) : null, ''], ['Fastest turnaround', b.fastest ? span(b.fastest) : null, '']];
       if (v) related.push({ path: v.path, name: v.name, icon: 'ic-rocket' });
       if (b.details) blocks.push(this.block('Notes', html`<p class="lp">${b.details}</p>`));
+      const all = companyFlights(v && v.co); if (all) blocks.push(this.pastBlock(all.filter(l => (l.boosters || []).some(x => x.serial === b.serial)), from, o.path, 'This booster’s flights'));
     } else if (o.kind === 'station') {
       const c = crewOf(o);
       sub = o.partners || '';
@@ -255,6 +290,7 @@ export class Explore extends Component {
       const m = model().list, mine = k => m.filter(x => x.kind === k && x.co === o.id);
       const vs = mine('vehicle').filter(v => !v.parent); if (vs.length) blocks.push(this.block('What they fly', html`<div class="xgrid">${vs.map(v => this.card(v))}</div>`));
       const ss = mine('station'); if (ss.length) blocks.push(this.block('Stations', html`<div class="xgrid">${ss.map(v => this.card(v))}</div>`));
+      const all = companyFlights(o.id); if (all) blocks.push(this.pastBlock(all, from, o.path));
       const ms = mine('mission'); if (ms.length) blocks.push(this.block('Missions & science', html`<div class="xgrid">${ms.slice(0, 12).map(v => this.card(v))}</div>`, ms.length > 12 ? html`<button class="xgo" onClick=${() => this.open('missions')}>All ${ms.length} ›</button>` : null));
       related = related.filter(r => r.path !== o.path);
     } else if (o.kind === 'pad') {
@@ -269,11 +305,16 @@ export class Explore extends Component {
     const upB = up.length ? this.block('Coming up', html`${up.slice(0, 6).map(l => this.row(l, from))}`, up.length > 6 ? html`<span class="mono">${up.length} in all</span>` : null) : null;
     const reB = recent.length ? this.block('Recent', html`${recent.slice(0, 5).map(l => this.row(l, from))}`) : null;
     const relB = related.length ? this.block('Related', this.related(related)) : null;
-    const brand = o.kind === 'company' ? o.brand : co && co.brand;
+    const brand = o.kind === 'company' ? o.brand : co && co.brand, own = brandOf(o, true), coLogo = co && hasLogo(co.id) ? co.id : null;
+    // links out: the maker's own page (a rocket without one points at its maker's), and Wikipedia
+    const site = o.url || (o.kind === 'vehicle' && co && co.url) || null;
+    keys.push(this.out(o.kind === 'vehicle' && !o.url && site ? co.name : 'Website', site, false), this.out('Wikipedia', o.wiki, false));
+    if (coLogo && !own) eyebrow = eyebrow.replace(co.name + ' · ', '');
     return html`<div class="xpage ${brand ? 'branded' : ''}" style=${brand ? '--brand:' + brand : ''}>
       <section class="xpmain" aria-label=${name}>
         <button class="lback" onClick=${() => this.open(shelf ? shelf.id : '')}><svg width="18" height="18" aria-hidden="true" style="transform:rotate(90deg)"><use href="#ic-chev"></use></svg>${shelf ? shelf.title : 'Explore'}</button>
-        <div class="mono xeye"><span class="xbrand" aria-hidden="true"></span><svg width="16" height="16" aria-hidden="true"><use href="#${glyph(o)}"></use></svg>${eyebrow}</div>
+        ${own && hasLogo(own) ? html`<div class="xplate">${logo(own, 'w', 30, o.name)}</div>` : null}
+        <div class="mono xeye"><span class="xbrand" aria-hidden="true"></span>${coLogo && !own ? html`<button class="xeyl" onClick=${() => this.open(co.path)} aria-label=${co.name} data-tip=${co.name}>${logo(co.id, 'w', 11)}</button><span aria-hidden="true">·</span>` : html`<svg width="16" height="16" aria-hidden="true"><use href="#${glyph(o)}"></use></svg>`}${eyebrow}</div>
         <h1 class="lh1">${o.name}</h1>
         ${sub ? html`<div class="lsite">${sub}</div>` : null}
         ${status ? html`<div class="lstat"><span class="seam ${status.cut}" style="width:4px;height:16px;flex:0 0 auto"></span><span class="mono" style="color:var(--ink);font-weight:500">${status.word}</span>${status.detail ? html`<span class="lstd">${status.detail}</span>` : null}</div>` : null}

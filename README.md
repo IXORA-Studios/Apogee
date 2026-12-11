@@ -38,6 +38,9 @@ A scheduled GitHub Action rebuilds the site every hour with fresh data:
 - Passes over home: worked out in the browser with SGP4 from the user's location (asked once, rounded to about 1 km, kept on the device). Visible means the craft is sunlit while the sky is dark (Sun 6° or more below the horizon).
 
 - Fleet (boosters and every active rocket's record): Launch Library 2, twice a day (`fleet.json`, two calls).
+- Archive (every finished launch since 2000, one file per company, for flight replays on the globe): `data/archive/`. It is built backwards one page of 100 an hour until complete, then kept current from each run's recent results at no extra cost. Flights whose plan was never published replay on their rocket's typical profile (`src/launch/profiles.js`) and say so.
+
+Company logos (`public/logo/`) are drawn in one colour as masks over the text colour (`src/explore/logos.js`). Companies without a supplied logo show a monogram; logos are never redrawn by hand.
 
 Browsers never call these sources directly, which keeps Apogee within CelesTrak's one-download-per-update rule and Launch Library's free rate limit.
 

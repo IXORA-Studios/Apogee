@@ -1,7 +1,7 @@
 // Explore's model: the written catalogue (catalog.js) joined with the live feeds, plus pages made from the data
 // itself, so every rocket, provider, pad and booster named anywhere in Apogee has somewhere to go.
 // Nothing here draws; Explore.js and the search index read it.
-import { COMPANIES, VEHICLES, STATIONS, MISSIONS, STARSHIP_FLIGHTS, LIFE, DEEP, LIGHT_KM_S } from './catalog.js';
+import { COMPANIES, VEHICLES, STATIONS, MISSIONS, STARSHIP_FLIGHTS, LIFE, DEEP, LIGHT_KM_S, SITES } from './catalog.js';
 import { VEH, CO, MIS, slug, shortSite, vehicleIdOf, companyIdOf, padIdOf, boosterIdOf, stationIdOfDest } from './links.js';
 import { allLaunches, recentLaunches, onLaunches } from '../sky/launches';
 import { station as liveStation, onStations } from '../sky/stations';
@@ -44,9 +44,10 @@ export function model() {
   if (memo) return memo;
   const list = [], by = new Map();
   const add = o => { const k = o.kind + '/' + o.id; if (by.has(k)) return by.get(k); o.path = k; list.push(o); by.set(k, o); return o; };
-  COMPANIES.forEach(c => add({ ...c, kind: 'company', rx: CO[c.id] || null }));
-  VEHICLES.forEach(v => add({ ...v, kind: 'vehicle', rx: VEH[v.id] ? VEH[v.id].rx : null, family: !!(VEH[v.id] && VEH[v.id].family) }));
-  STATIONS.forEach(s => add({ ...s, kind: 'station' }));
+  const site = (k, id) => { const x = SITES[k] && SITES[k][id]; return x ? { url: x[0], wiki: x[1] } : {}; };
+  COMPANIES.forEach(c => add({ ...c, kind: 'company', rx: CO[c.id] || null, ...site('company', c.id) }));
+  VEHICLES.forEach(v => add({ ...v, kind: 'vehicle', rx: VEH[v.id] ? VEH[v.id].rx : null, family: !!(VEH[v.id] && VEH[v.id].family), ...site('vehicle', v.id) }));
+  STATIONS.forEach(s => add({ ...s, kind: 'station', ...site('station', s.id) }));
   MISSIONS.forEach(m => add({ ...m, kind: 'mission', rx: MIS[m.id] || null }));
   const L = pool(), latest = new Map();
   // rockets, providers and pads seen in the data
@@ -69,6 +70,7 @@ export function model() {
     if (!vid) continue;
     if (!by.has('vehicle/' + vid)) { const fam = vehicleRx(c.name); add({ kind: 'vehicle', id: vid, name: shortRocket(c.name), gen: true, parent: fam && fam.family ? fam.id : null, co: null, coName: c.maker, group: c.active === false ? 'Retired' : 'Flying', status: 'flying', reusable: !!c.reusable, role: c.reusable ? 'Reusable' : '' }); }
     const o = by.get('vehicle/' + vid); o.cfg = o.cfg || c;
+    if (!o.url && c.info) o.url = c.info; if (!o.wiki && c.wiki) o.wiki = c.wiki;
   }
   for (const [vid, rs] of latest) { const o = by.get('vehicle/' + vid); if (o) o.stats = rs; }
   // boosters: the fleet file, then anything newer seen on a launch

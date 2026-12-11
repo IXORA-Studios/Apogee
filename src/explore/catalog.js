@@ -309,3 +309,41 @@ export const DEEP = {
   nh: { name: 'New Horizons', refKm: 9.9e9, refT: Date.UTC(2026, 10, 18), kms: 13.7, exact: false },
 };
 export const LIGHT_KM_S = 299792.458;
+
+// ---------------------------------------------------------------- official websites (IXORA: every name links on, and out)
+// The maker's own page first; Wikipedia as the second key. Generated pages use Launch Library's info_url where it has one.
+const W = 'https://en.wikipedia.org/wiki/';
+export const SITES = {
+  company: {
+    spacex: ['https://www.spacex.com', W + 'SpaceX'], nasa: ['https://www.nasa.gov', W + 'NASA'], 'blue-origin': ['https://www.blueorigin.com', W + 'Blue_Origin'],
+    'rocket-lab': ['https://www.rocketlabcorp.com', W + 'Rocket_Lab'], ula: ['https://www.ulalaunch.com', W + 'United_Launch_Alliance'],
+    casc: ['https://english.spacechina.com', W + 'China_Aerospace_Science_and_Technology_Corporation'], cmsa: ['https://en.cmse.gov.cn', W + 'China_Manned_Space_Agency'],
+    landspace: ['https://www.landspace.com', W + 'LandSpace'], 'cas-space': ['https://www.cas-space.com', W + 'CAS_Space'],
+    roscosmos: ['https://www.roscosmos.ru', W + 'Roscosmos'], esa: ['https://www.esa.int', W + 'European_Space_Agency'],
+    arianespace: ['https://www.arianespace.com', W + 'Arianespace'], avio: ['https://www.avio.com', W + 'Avio'],
+    isro: ['https://www.isro.gov.in', W + 'Indian_Space_Research_Organisation'], jaxa: ['https://global.jaxa.jp', W + 'JAXA'],
+    firefly: ['https://fireflyspace.com', W + 'Firefly_Aerospace'], relativity: ['https://www.relativityspace.com', W + 'Relativity_Space'],
+    northrop: ['https://www.northropgrumman.com', W + 'Northrop_Grumman'], vast: ['https://www.vastspace.com', W + 'Vast_(company)'],
+    axiom: ['https://www.axiomspace.com', W + 'Axiom_Space'], voyager: ['https://voyagertechnologies.com', W + 'Voyager_Technologies'],
+    'sierra-space': ['https://www.sierraspace.com', W + 'Sierra_Space'],
+  },
+  vehicle: {
+    starship: ['https://www.spacex.com/vehicles/starship/', W + 'SpaceX_Starship'], 'falcon-9': ['https://www.spacex.com/vehicles/falcon-9/', W + 'Falcon_9'],
+    'falcon-heavy': ['https://www.spacex.com/vehicles/falcon-heavy/', W + 'Falcon_Heavy'], 'new-glenn': ['https://www.blueorigin.com/new-glenn', W + 'New_Glenn'],
+    'new-shepard': ['https://www.blueorigin.com/new-shepard', W + 'New_Shepard'], electron: ['https://www.rocketlabcorp.com/launch/', W + 'Electron_(rocket)'],
+    neutron: ['https://www.rocketlabcorp.com', W + 'Neutron_(rocket)'], vulcan: ['https://www.ulalaunch.com/rockets/vulcan-centaur', W + 'Vulcan_Centaur'],
+    'atlas-v': ['https://www.ulalaunch.com/rockets/atlas-v', W + 'Atlas_V'], sls: ['https://www.nasa.gov/space-launch-system', W + 'Space_Launch_System'],
+    'ariane-6': ['https://www.arianespace.com/vehicle/ariane-6/', W + 'Ariane_6'], 'vega-c': ['https://www.avio.com', W + 'Vega_C'],
+    'long-march': ['https://english.spacechina.com', W + 'Long_March_(rocket_family)'], zhuque: ['https://www.landspace.com', W + 'Zhuque-3'],
+    kinetica: ['https://www.cas-space.com', W + 'Kinetica_1'], soyuz: ['https://www.roscosmos.ru', W + 'Soyuz-2'], angara: ['https://www.roscosmos.ru', W + 'Angara_(rocket_family)'],
+    h3: ['https://global.jaxa.jp/projects/rockets/h3/', W + 'H3_(rocket)'], pslv: ['https://www.isro.gov.in', W + 'Polar_Satellite_Launch_Vehicle'],
+    lvm3: ['https://www.isro.gov.in', W + 'LVM3'], gslv: ['https://www.isro.gov.in', W + 'Geosynchronous_Satellite_Launch_Vehicle'],
+    alpha: ['https://fireflyspace.com/alpha', W + 'Firefly_Alpha'], 'terran-r': ['https://www.relativityspace.com/terran-r', W + 'Terran_R'],
+  },
+  station: {
+    iss: ['https://www.nasa.gov/international-space-station/', W + 'International_Space_Station'], tiangong: ['https://en.cmse.gov.cn', W + 'Tiangong_space_station'],
+    'haven-1': ['https://www.vastspace.com/haven-1', W + 'Haven-1'], 'haven-2': ['https://www.vastspace.com', W + 'Haven-2'],
+    'axiom-station': ['https://www.axiomspace.com', W + 'Axiom_Station'], starlab: ['https://starlab-space.com', W + 'Starlab_(space_station)'],
+    'orbital-reef': ['https://www.blueorigin.com', W + 'Orbital_Reef'],
+  },
+};
