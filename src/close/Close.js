@@ -1,3 +1,4 @@
+import { Plumes, Trails, ENGINES } from './plume';
 import { Imagery, IMAGERY_GLSL, EOX } from './imagery';
 import { makeSwarm } from '../sky/swarm';
 // The close view: the In orbit globe seen through a real camera, so it can tilt toward the horizon, turn, and come
@@ -136,10 +137,6 @@ function boosterGeo() {
   return g;
 }
 // plumes: a soft cone of light below the engines (material 8), drawn additively
-function plumeGeo(r0, r1, len, cx = 0, cz = 0) {
-  const g = geo(); const prof = []; for (let i = 0; i <= 10; i++) { const t = i / 10; prof.push([r0 + (r1 - r0) * Math.sqrt(t), -t * len]); }
-  g.lathe(prof, cx, cz, 28, 8); return g;
-}
 
 // ---------------- shaders ----------------
 const HEAD = '#version 300 es\nprecision highp float;\n';
@@ -179,6 +176,9 @@ void main(){
     col += (1.-mask)*pow(max(dot(reflect(-uSun,N),V),0.),90.)*.55*day*vec3(1.,.95,.85);
     col += pow(lt, vec3(1.35))*(1.-day)*2.1*vec3(1.,.8,.52)*uLights;
     col = mix(col, vec3(.32,.58,1.)*(.08+.9*smoothstep(-.25,.45,sd)), fres*.75);
+    { float ea = length(uEye) - 1., thick = 1. - smoothstep(12., 70., ea*6371.), dk = length(vP - uEye)*6371.;
+      float hzA = thick*(1. - exp(-dk/140.)); vec3 hz = mix(vec3(.62,.78,.96), vec3(.36,.5,.72), .45)*mix(.06, 1., smoothstep(-.12, .15, dot(normalize(uEye), uSun)));
+      col = mix(col, hz, hzA); }
   } else {
     bool dark = uMode == 2;
     vec3 land = dark ? vec3(.19,.2,.21) : vec3(.966,.957,.937), sea = dark ? vec3(.075,.086,.092) : vec3(.835,.82,.784);
@@ -213,7 +213,16 @@ vec3 irid(float t){ return .55+.45*cos(6.2831853*(vec3(0.,.33,.67)+t)); }
 void main(){
   vec4 w = uIVP*vec4(vQ, 1., 1.); vec3 dir = normalize(w.xyz/w.w);
   float t = -dot(uEye, dir); vec3 q = uEye + dir*max(t,0.); float b = length(q);
-  if (b < 1.) discard;
+  vec3 up = normalize(uEye); float ea = length(uEye) - 1., thick = 1. - smoothstep(12., 70., ea*6371.);
+  vec4 sky = vec4(0.);
+  if (uMode != 0 && thick > .01) {
+    float el = dot(dir, up), dayS = smoothstep(-.12, .15, dot(up, uSun));
+    vec3 zen = uMode == 1 ? vec3(.12,.32,.78) : vec3(.12,.13,.14), hor = uMode == 1 ? vec3(.62,.78,.96) : vec3(.24,.27,.28);
+    vec3 sc = mix(hor, zen, smoothstep(-.02, .5, el)) * (uMode == 1 ? mix(.06, 1., dayS) : 1.);
+    float sa = thick * (uMode == 1 ? mix(.5, 1., dayS) : .9);
+    sky = vec4(sc*sa, sa);
+  }
+  if (b < 1.) { if (uMode == 1 && thick > .01) { float dS = smoothstep(-.12, .15, dot(up, uSun)); vec3 hz = mix(vec3(.62,.78,.96), vec3(.36,.5,.72), .45)*mix(.06, 1., dS); o = vec4(hz*thick, thick) + sky*(1. - thick); } else o = sky; return; }
   vec3 qn = q/b; float g1 = exp(-(b-1.)/.016)*step(0.,t), g2 = exp(-(b-1.)/.05)*.22*step(0.,t), g = g1 + g2;
   vec3 col; float a;
   if (uMode == 1) { float s = smoothstep(-.35,.5,dot(qn,uSun)); col = mix(vec3(.25,.45,1.), vec3(.55,.78,1.), s); a = g*(.12+.88*s); }
@@ -223,7 +232,8 @@ void main(){
   vec3 fc = uMode == 1 ? vec3(.36,.6,1.) : mix(vec3(.88,.85,.97), vec3(.82,.94,.9), .5 + .5*dot(qn, uL));
   float fa = hh*(uMode == 0 ? .5 : .28);
   col = mix(col, fc, far); a = mix(a, fa, far);
-  a = clamp(a,0.,1.); o = vec4(col*a, a);
+  a = clamp(a,0.,1.)*(1. - thick); o = vec4(col*a, a);
+  o = o + sky*(1. - o.a);
 }`;
 const SHIP_VS = HEAD + `
 in vec3 aP; in vec3 aN; in float aM; uniform mat4 uVP; uniform vec3 uO, uX, uY, uZ; uniform float uS;
@@ -335,11 +345,7 @@ export class CloseView {
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW); this.nE = idx.length;
     gl.bindVertexArray(null);
     this.mSh = this.mesh(shipGeo()); this.mBo = this.mesh(boosterGeo());
-    // ship plumes: three sea-level and three vacuum bells; the booster's 33 make one broad plume
-    const pl = geo(); const addP = (gg) => { const b = pl.P.length / 3; pl.P.push(...gg.P); pl.N.push(...gg.N); pl.Mt.push(...gg.Mt); pl.I.push(...gg.I.map(i => i + b)); };
-    for (let k2 = 0; k2 < 3; k2++) { const a = k2 * Math.PI * 2 / 3; addP(plumeGeo(.7, 2.2, 22, Math.cos(a) * 1.35, Math.sin(a) * 1.35)); }
-    for (let k2 = 0; k2 < 3; k2++) { const a = k2 * Math.PI * 2 / 3 + Math.PI / 3; addP(plumeGeo(1.15, 3.4, 30, Math.cos(a) * 3.0, Math.sin(a) * 3.0)); }
-    this.mPlS = this.mesh(pl, -.45); this.mPlB = this.mesh(plumeGeo(4.0, 9, 70), -.95);
+
     // textures: elevation (needed), then day and night when the app has them
     this.tex = {}; this.texSet('elev', this.api.elev, false);
     // the 8K relief (about 5 km a pixel, from the IXORA globe board) streams in where the device can hold it
@@ -448,18 +454,25 @@ export class CloseView {
     };
     const stacked = tSep == null || t < tSep;
     let ship, boost = null;
-    if (stacked) { const B = fr(P.at, t); boost = { ...B, burn: t >= 0 && t < (tSep ?? 1e9) }; ship = { ...B, p: add(B.p, mul(B.Y, STACK * M)), burn: false }; }
+    // how hard each ring of engines pushes: Super Heavy [centre 3, middle 10, outer 20]; Starship [3 sea-level, 3 vacuum]
+    const ramp = (x, a, d = .6) => Math.max(0, Math.min(1, (x - a) / d));
+    if (stacked) { const B = fr(P.at, t), on = t < (tSep ?? 1e9) ? 1 : 0; boost = { ...B, thr: [ramp(t, -3.1) * on, ramp(t, -2.7) * on, ramp(t, -2.3) * on] }; ship = { ...B, p: add(B.p, mul(B.Y, STACK * M)), thr: [0, 0] }; }
     else {
-      ship = { ...fr(P.at, t), burn: t < tSeco };
+      ship = { ...fr(P.at, t), thr: t < tSeco ? [ramp(t, tSep - .4, .5), ramp(t, tSep - .2, .6)] : [0, 0] };
       if (P.booster) {
         const bt = Math.min(t, P.booster.tLand), u = (bt - tSep) / Math.max(1, P.booster.tLand - tSep), B0 = fr(P.booster.at, bt, true);
         // the flip after separation, then engines first, and upright for the last part of the descent
         const up = nrm(B0.p), flip = ease((bt - tSep) / 18), last = ease((u - .78) / .2);
         let Y = nrm(add(mul(ship.Y, 1 - flip), mul(B0.Y, flip))); Y = nrm(add(mul(Y, 1 - last), mul(up, last)));
         let Z = sub(up, mul(Y, dot(up, Y))); if (Math.hypot(...Z) < 1e-6) Z = frame(...toLL(B0.p)).N; Z = nrm(Z);
-        const burn = (bb != null && bt >= bb && bt < bb + 45) || (lb != null && bt >= lb - 25 && bt < lb) || (u > .93 && u < 1);
-        boost = { p: B0.p, X: cross(Y, Z), Y, Z, burn };
-      } else if (t < tSep + 40) { const B0 = fr(P.at, tSep); boost = { ...B0, p: add(B0.p, mul(nrm(B0.p), -(t - tSep) * .03 / RE_KM)), burn: false, fade: 1 - (t - tSep) / 40 }; }
+        // hot staging on the 3 centre engines; boostback on 13; the landing burn starts on 13 and finishes on 3
+        let thr = [0, 0, 0];
+        if (bt < tSep + 4) thr = [1, 0, 0];
+        else if (bb != null && bt >= bb && bt < bb + 45) thr = [ramp(bt, bb), ramp(bt, bb + .4), 0];
+        else if (lb != null && bt >= lb - 25 && bt < lb) thr = [1, bt < lb - 20 ? 1 : 0, 0];
+        else if (u > .93 && u < 1) thr = [1, 0, 0];
+        boost = { p: B0.p, X: cross(Y, Z), Y, Z, thr };
+      } else if (t < tSep + 40) { const B0 = fr(P.at, tSep); boost = { ...B0, p: add(B0.p, mul(nrm(B0.p), -(t - tSep) * .03 / RE_KM)), thr: [0, 0, 0], fade: 1 - (t - tSep) / 40 }; }
     }
     return { P, t, ship, boost, stacked, tSep, km: { h: P.at(Math.max(0, t)).h, v: P.at(Math.max(0, t)).v } };
   }
@@ -645,10 +658,38 @@ export class CloseView {
       };
       this.fadeS = 1 - Math.min(1, Math.max(0, (Math.hypot(...sub(v.eye, F.ship.p)) * RE_KM - .9) / 3.2));
       this.fadeB = F.boost ? (1 - Math.min(1, Math.max(0, (Math.hypot(...sub(v.eye, F.boost.p)) * RE_KM - 1.2) / 4))) * (F.boost.fade ?? 1) : 0;
-      if (F.boost) { draw(this.mBo, F.boost, this.fadeB, { boost: 1, len: 70 }); if (F.boost.burn) draw(this.mPlB, F.boost, this.fadeB, { plume: 1, boost: 1, len: 70 }); }
-      draw(this.mSh, F.ship, this.fadeS, { len: 30 }); if (F.ship.burn) draw(this.mPlS, F.ship, this.fadeS, { plume: 1, len: 30 });
+      this.trail(v, F, md, sun);
+      const plume = (cfg, S, a) => {
+        if (a < .01 || !S.thr || !S.thr.some(x => x > 0) || this.occl(v, S.p)) return;
+        if (!this.plumes && !this.plOff) { try { this.plumes = new Plumes(gl); } catch (e) { console.warn(e); this.plOff = true; } } if (!this.plumes) return;
+        const dS = Math.hypot(...sub(S.p, v.eye)), PS = m4(persp(30 * D2R, this.W / this.H, Math.max(1e-11, dS * .01), dS * 60, this.oy), v.V), d = mul(sub(v.eye, S.p), 1 / M);
+        const h = Math.max(0, (Math.hypot(...S.p) - 1) * RE_KM);
+        this.plumes.draw(cfg, { thr: S.thr.map(x => x * a), air: Math.exp(-h / 7), t: this.api.now() / 1000, gain: md === 1 ? 1 : .85 }, { VP: PS, O: sub(S.p, v.eye), X: S.X, Y: S.Y, Z: S.Z, S: M, cam: [dot(d, S.X), dot(d, S.Y), dot(d, S.Z)] });
+        gl.useProgram(this.pM.p);
+      };
+      if (F.boost) { draw(this.mBo, F.boost, this.fadeB, { boost: 1, len: 70 }); plume(ENGINES.superHeavy, F.boost, this.fadeB); }
+      draw(this.mSh, F.ship, this.fadeS, { len: 30 }); plume(ENGINES.starship, F.ship, this.fadeS);
     }
     gl.bindVertexArray(null); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+  }
+  // the exhaust left in the air on the way up: a ribbon along the path flown while the booster burned, thinning with
+  // height and spreading with age; drawn in the planet's depth so hills and the limb hide it
+  trail(v, F, md, sun) {
+    const P = F.P, tSep = F.tSep ?? P.tEnd, t1 = Math.min(F.t, tSep), t0 = Math.max(0, F.t - 300); if (t1 <= t0 + .5) return;
+    if (!this.trails && !this.trOff) { try { this.trails = new Trails(this.gl); } catch (e) { console.warn(e); this.trOff = true; } } if (!this.trails) return;
+    const pts = [], n = 72;
+    for (let i = 0; i < n; i++) {
+      const ts = t1 - (t1 - t0) * Math.pow(i / (n - 1), 1.6), age = F.t - ts, a = P.at(ts), h = a.h, wM = 9 + 16 * Math.sqrt(Math.max(0, age)) + h * 2;
+      const op = (.35 + .65 * Math.exp(-h / 12)) * (1 - ease((h - 28) / 18)) * Math.min(1, (ts + 1) / 3) * (1 - ease(age / 300)) * Math.min(1, (F.t - ts) / .8 + .1);
+      const wp = yup(a.p); pts.push({ p: sub(wp, v.eye), w: wM * M, a: this.occl(v, wp) ? 0 : op * .85, s: ts * 400 });
+    }
+    const side = (p, tg) => { const c = cross(tg, p), l = Math.hypot(...c); return l > 0 ? mul(c, 1 / l) : [1, 0, 0]; };
+    const up = nrm(F.boost ? F.boost.p : F.ship.p), day = Math.max(0, Math.min(1, dot(up, sun) * 4 + .3));
+    const lit = md === 2 ? [.62, .64, .66] : md === 1 ? [.25 + .7 * day, .27 + .68 * day, .3 + .63 * day] : [.97, .96, .94], shade = lit.map(x => x * (md === 0 ? .78 : .55));
+    // its own depth range (the planet's near plane sits kilometres out); the limb hides points behind the planet
+    let dn = 1e9, df = 0; for (const q of pts) { const d = Math.hypot(...q.p); dn = Math.min(dn, d); df = Math.max(df, d); }
+    const PT = m4(persp(30 * D2R, this.W / this.H, Math.max(1e-11, dn * .2), df * 2 + 1e-6, this.oy), v.V);
+    this.gl.disable(this.gl.DEPTH_TEST); this.trails.draw(PT, pts, side, lit, shade); this.gl.enable(this.gl.DEPTH_TEST); this.gl.useProgram(this.pM.p);
   }
   // what the steel reflects in each mode: sky, horizon and ground, and the colour of the light on it
   env(md, p, sun) {
