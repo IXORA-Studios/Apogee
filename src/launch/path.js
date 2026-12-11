@@ -37,14 +37,16 @@ export function launchPath(l) {
   const tEnd = Math.max(ev.length ? ev[ev.length - 1][0] : tS + 600, tS + 60);
   const nO = Math.sqrt(398600.4 / Math.pow(R_E + hI, 3)); // rad/s once in orbit
   // ascent: height rises fast then flattens; speed grows toward orbital at cutoff; distance is its integral
-  const asc = t => { const x = Math.max(0, Math.min(1, t / tS)); return { h: hI * (1 - Math.pow(1 - x, 1.6)), v: vI * Math.pow(x, 1.5), s: vI * tS * Math.pow(x, 2.5) / 2.5 }; };
+  // the first minute climbs from rest (a rocket clears its tower in about 8 s and passes max-Q near 12-15 km), then the curve above takes over
+  const asc = t => { const x = Math.max(0, Math.min(1, t / tS)), e = 1 - Math.exp(-Math.pow(x / .15, 2)); return { h: hI * (1 - Math.pow(1 - x, 1.6)) * e, v: vI * Math.pow(x, 1.5), s: vI * tS * Math.pow(x, 2.5) / 2.5 * e }; };
   const sI = asc(tS).s / R_E;
   const at = t => {
     let th, h, v;
     if (t <= tS) { const a = asc(Math.max(0, t)); th = a.s / R_E; h = a.h; v = a.v; }
     else { th = sI + nO * (t - tS); h = hI; v = vI; if (tEnt != null && t > tEnt) { const u = Math.min(1, (t - tEnt) / Math.max(60, tEnd - tEnt)); h = hI * (1 - u * u * (3 - 2 * u)) * (1 - .6 * u) + 0; v = vI * (1 - .9 * u); } }
     const k = 1 + h / R_E, c = Math.cos(th), s = Math.sin(th), q = [0, 1, 2].map(i => (p0[i] * c + d0[i] * s) * k);
-    return { p: spin(q, Math.max(0, t)), h, v, dr: th * R_E };
+    // the climb is laid out over the turning ground (a rocket starts with the Earth's spin); the orbit turns away from it
+    return { p: spin(q, Math.max(0, t - tS)), h, v, dr: th * R_E };
   };
   // the booster: from separation back along a short arc to where it lands (a ship downrange, a pad, the tower)
   let booster = null;
@@ -58,8 +60,10 @@ export function launchPath(l) {
     if (gL) {
       const s0 = at(tSep), g0 = spin(nrm(spin(s0.p, -tSep)), 0); // where it separated, over the ground at that moment (Earth-fixed)
       const gs = nrm(s0.p), h0 = s0.h, top = Math.max(h0 + 25, 100);
-      booster = { tSep, tLand, at: t => { const u = Math.max(0, Math.min(1, (t - tSep) / (tLand - tSep))), gp = slerp(gs, gL, u), h = (1 - u) * h0 + 4 * u * (1 - u) * (top - h0 * .5) * (1 - u * .2); return { p: gp.map(x => x * (1 + Math.max(0, h) / R_E)), h: Math.max(0, h) }; }, ground: gL, label: L.whereAbbr || L.where || '' };
-      void g0;
+      // after separation it keeps coasting downrange for a while (its speed is still the stack's), then the boostback turns it home
+      const fwd = tau => nrm(at(tSep + 38 * (1 - Math.exp(-Math.max(0, tau) / 24))).p);
+      booster = { tSep, tLand, at: t => { const u = Math.max(0, Math.min(1, (t - tSep) / (tLand - tSep))), w = u < .08 ? 0 : u > .85 ? 1 : (x => x * x * (3 - 2 * x))((u - .08) / .77), gp = slerp(fwd(t - tSep), gL, w), h = (1 - u) * h0 + 4 * u * (1 - u) * (top - h0 * .5) * (1 - u * .2); return { p: gp.map(x => x * (1 + Math.max(0, h) / R_E)), h: Math.max(0, h) }; }, ground: gL, label: L.whereAbbr || L.where || '' };
+      void g0; void gs;
     }
   }
   const marks = ev.filter(e => e[0] > 0 && e[0] <= tEnd).map(e => ({ t: e[0], name: e[1], booster: booster && e[0] > booster.tSep && /boostback|entry burn|landing|catch|booster/i.test(e[1]) && !/ship|seco|deploy/i.test(e[1]) }));
