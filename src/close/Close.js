@@ -1,3 +1,4 @@
+import { starlinkGeo, genOf, GENS, SAT_VS, SAT_FS } from './starlink';
 import { Starbase } from './starbase';
 import { Plumes, Trails, Puffs, ENGINES } from './plume';
 import { Imagery, IMAGERY_GLSL, EOX } from './imagery';
@@ -335,7 +336,7 @@ export class CloseView {
   }
   initGL() {
     const gl = this.gl;
-    this.pE = this.prog(PLANET_VS, PLANET_FS); this.pH = this.prog(HALO_VS, HALO_FS); this.pM = this.prog(SHIP_VS, SHIP_FS);
+    this.pE = this.prog(PLANET_VS, PLANET_FS); this.pH = this.prog(HALO_VS, HALO_FS); this.pM = this.prog(SHIP_VS, SHIP_FS); this.pS = this.prog(SAT_VS, SAT_FS); this.satMesh = {};
     // the planet: one displaced grid
     const NX = 480, NY = 240, ll = new Float32Array((NX + 1) * (NY + 1) * 2); let k = 0;
     for (let j = 0; j <= NY; j++) for (let i = 0; i <= NX; i++) { ll[k++] = (i / NX * 2 - 1) * Math.PI; ll[k++] = (.5 - j / NY) * Math.PI; }
@@ -418,6 +419,7 @@ export class CloseView {
     this.from = from; this.alive = true; this.leaving = false; this.fadeIn = 0; this.cv.style.opacity = this.ov.style.opacity = '0'; this.hud.style.opacity = '0';
     this.host.classList.add('gc-on');
     if (how.ship) this.flyTo(how.target || 'ship');
+    if (how.sat) this.flyTo('sat');
     if (how.grab) this.down(how.grab, true);
     this.hudDraw(); this.loop();
   }
@@ -491,12 +493,30 @@ export class CloseView {
       } else if (t < tSep + 40) { const B0 = fr(P.at, tSep); boost = { ...B0, p: add(B0.p, mul(nrm(B0.p), -(t - tSep) * .03 / RE_KM)), thr: [0, 0, 0], fade: 1 - (t - tSep) / 40 }; }
     }
     const arms = { open: catchAt == null ? 1 : 1 - ease((t - (catchAt - 3)) / 2.7), dy: 0 };
-    return { P, t, ship, boost, stacked, tSep, pad, arms, catchAt, km: { h: P.at(Math.max(0, t)).h, v: P.at(Math.max(0, t)).v } };
+    // the Pez dispenser: Starlinks out of the slot in the payload bay, one at a time
+    let pez = null;
+    if (P.starship && L.l && /starlink/i.test((L.l.mission || '') + ' ' + (L.l.name || ''))) {
+      const tD = find(/deploy|payload|starlink/i, tSeco || 0) ?? (tSeco != null ? tSeco + 540 : null);
+      if (tD != null) { const sim = /sim|dummy|mass/i.test(L.l.missionDesc || ''), n = sim ? 8 : 26, dT = sim ? 60 : 45; pez = { n, gen: 'v3', t0: tD, dT, door: ease((t - (tD - 30)) / 10) * (1 - ease((t - (tD + n * dT + 20)) / 10)) }; }
+    }
+    return { P, t, ship, boost, stacked, tSep, pad, arms, catchAt, pez, km: { h: P.at(Math.max(0, t)).h, v: P.at(Math.max(0, t)).v } };
   }
-  tgtPos() { const f = this.F || this.flight(); if (!f) return null; const T = this.target === 'booster' && f.boost ? f.boost : f.ship; return T.p; }
+  satFr() {
+    // one position per frame (a Starlink moves 7.6 km a second: two clocks a few ms apart would split model and camera)
+    const t = this.tFrame || this.api.now(); if (this.SFt === t && this.SF !== undefined) return this.SF; this.SFt = t;
+    const s = this.api.sat && this.api.sat(t), s1 = this.api.sat && this.api.sat(t + 1000); if (!s || !s1) return (this.SF = null);
+    const p = yup(s.p), q = yup(s1.p), Y = nrm(p); let X = sub(q, p); X = nrm(sub(X, mul(Y, dot(X, Y)))); const Z = cross(X, Y);
+    return (this.SF = { p, X, Y, Z, name: s.name, gen: genOf(s.name) });
+  }
+  tgtPos() { if (this.target === 'sat') { const S = this.satFr(); return S ? S.p : null; } const f = this.F || this.flight(); if (!f) return null; if (this.target === 'pez') { const S = f.ship; return add(S.p, add(mul(S.Y, 24 * M), mul(S.Z, 6 * M))); } const T = this.target === 'booster' && f.boost ? f.boost : f.ship; return T.p; }
   // ---------------- fly-to (van Wijk & Nuij): zoom out, travel, zoom in ----------------
   flyTo(target) {
-    this.target = target || 'ship'; const f = this.F = this.flight(); if (!f) return;
+    this.target = target || 'ship';
+    if (this.target === 'sat') { const S = this.satFr(); if (!S) return; const ll = toLL(S.p), Fr = frame(ll[0], ll[1]), hd = Math.atan2(dot(S.X, Fr.E), dot(S.X, Fr.N)) / D2R, span = GENS[S.gen].wings === 1 ? .018 : GENS[S.gen].wing[0] * .0055;
+      this.fly({ ship: true, ld: Math.log(span / RE_KM), tilt: 68, head: hd + 130, alt: () => Math.hypot(...this.tgtPos()) - 1 }); this.api.say && this.api.say('Flying to ' + S.name + ' (' + GENS[S.gen].name + '). Escape to leave.'); return; }
+    const f = this.F = this.flight(); if (!f) return;
+    if (this.target === 'pez') { const S = f.ship, p = this.tgtPos(), ll = toLL(p), Fr = frame(ll[0], ll[1]), d = mul(S.Z, -1), hd = Math.atan2(dot(d, Fr.E), dot(d, Fr.N)) / D2R;
+      this.fly({ ship: true, ld: Math.log(.075 / RE_KM), tilt: 78, head: hd, alt: () => Math.hypot(...this.tgtPos()) - 1 }); this.api.say && this.api.say('Flying to the payload door. Escape to leave.'); return; }
     const T = this.target === 'booster' && f.boost ? f.boost : f.ship, ll = toLL(T.p), F = frame(ll[0], ll[1]);
     const hd = Math.atan2(dot(T.Y, F.E), dot(T.Y, F.N)) / D2R, dist = this.target === 'booster' || f.stacked ? .26 : .17;
     this.fly({ ship: true, ld: Math.log(dist / RE_KM), tilt: 74, head: hd + 160, alt: () => Math.hypot(...this.tgtPos()) - 1 });
@@ -596,6 +616,7 @@ export class CloseView {
     if (f && f.P && f.P.starship) {
       btn('Ship', this.focus === 'ship', () => this.flyTo('ship'));
       if (f.boost) btn('Super Heavy', this.focus === 'booster', () => this.flyTo('booster'));
+      if (f.pez) btn('Payload', this.focus === 'pez', () => this.flyTo('pez'));
     }
     const r = document.createElement('span'); r.className = 'gcread mono'; this.readEl = r; h.append(r);
   }
@@ -611,17 +632,17 @@ export class CloseView {
     this.last = performance.now(); this.raf = requestAnimationFrame(f);
   }
   frame(dt, now) {
-    this.size();
+    this.size(); this.tFrame = this.api.now();
     // the textures the app has by now
     this.texSet('elev', this.api.elev, false); if (this.hiImg && !this.tex.elevHi) { this.texSet('elevHi', this.hiImg, false); this.hiAt = performance.now(); } this.texSet('day', this.api.day && this.api.day(), true); this.texSet('night', this.api.night && this.api.night(), true);
     let mv = false;
     if (this.fl) { this.stepFly(dt); mv = true; } else for (const s of [this.lon, this.lat, this.ld, this.tilt, this.head]) mv = spStep(s, dt) || mv;
     const F = this.F = this.flight();
-    if (this.focus && !this.fl && F) { const p = this.tgtPos(), ll = toLL(p); let lon = ll[0]; while (lon - this.lon.x > 180) lon -= 360; while (lon - this.lon.x < -180) lon += 360; snap(this.lon, lon); snap(this.lat, ll[1]); this.alt = ll[2] - 1; }
+    if (this.focus && !this.fl && (F || this.target === 'sat') && this.tgtPos()) { const p = this.tgtPos(), ll = toLL(p); let lon = ll[0]; while (lon - this.lon.x > 180) lon -= 360; while (lon - this.lon.x < -180) lon += 360; snap(this.lon, lon); snap(this.lat, ll[1]); this.alt = ll[2] - 1; }
     // fades: in when opened, out when handed back
     if (this.leaving) { this.leaveT += dt; const a = 1 - ease(this.leaveT / .35); this.cv.style.opacity = this.ov.style.opacity = String(a); this.hud.style.opacity = String(a); if (a <= 0) { this.api.done && this.api.done(); return false; } mv = true; }
     else if (this.fadeIn < 1) { this.fadeIn = Math.min(1, this.fadeIn + dt / .35); const a = ease(this.fadeIn); this.cv.style.opacity = this.ov.style.opacity = String(a); this.hud.style.opacity = String(a); mv = true; }
-    const tk = F ? F.t.toFixed(2) : '', mode = this.api.mode(), key = [this.W, this.H, this.lon.x.toFixed(6), this.lat.x.toFixed(6), this.ld.x.toFixed(5), this.tilt.x.toFixed(3), this.head.x.toFixed(3), this.alt.toFixed(9), tk, mode, Math.floor(this.api.now() / 1000), !!this.tex.day, !!this.tex.night, this.api.overKey ? this.api.overKey() : ''].join('|');
+    const tk = F ? F.t.toFixed(2) : '', mode = this.api.mode(), key = [this.W, this.H, this.lon.x.toFixed(6), this.lat.x.toFixed(6), this.ld.x.toFixed(5), this.tilt.x.toFixed(3), this.head.x.toFixed(3), this.alt.toFixed(9), tk, mode, (this.target === 'sat' && (this.focus || this.fl)) || (this.satA > 0) ? this.api.now() : Math.floor(this.api.now() / 1000), !!this.tex.day, !!this.tex.night, this.api.overKey ? this.api.overKey() : ''].join('|');
     if (key === this.fkey && !this.dirty && !this.ramping) return mv || !!this.g;
     this.fkey = key; this.dirty = false;
     const v = this.view(); this.vLast = v; this.render(v, F, mode); this.overlay(v, F, mode); this.readout(v, F);
@@ -703,7 +724,9 @@ export class CloseView {
         gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.enable(gl.DEPTH_TEST);
       }
       if (F.boost) { draw(this.mBo, F.boost, this.fadeB, { boost: 1, len: 70 }, bNear ? PSg : null); plume(ENGINES.superHeavy, F.boost, this.fadeB, bNear ? PSg : null); }
-      const sIn = bNear && sNear; draw(this.mSh, F.ship, this.fadeS, { len: 30 }, sIn ? PSg : null); plume(ENGINES.starship, F.ship, this.fadeS, sIn ? PSg : null);
+      const sIn = bNear && sNear; draw(this.mSh, F.ship, this.fadeS, { len: 30 }, sIn ? PSg : null);
+      if (F.pez && this.fadeS > .02 && !this.occl(v, F.ship.p)) { const dS = dist(F.ship.p), PSs = sIn ? PSg : m4(persp(30 * D2R, this.W / this.H, Math.max(1e-11, dS * .01), dS * 60, this.oy), v.V); this.drawPez(F, v, PSs, { L: md === 1 ? sun : Ls, env, md }); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); }
+      plume(ENGINES.starship, F.ship, this.fadeS, sIn ? PSg : null);
       // the cloud at the pad, after the vehicles so it can veil them (drawn far to near)
       if (padOn && PSg && F.t > -3 && F.t < 110) {
         if (!this.puffs && !this.pfOff) { try { this.puffs = new Puffs(gl); } catch (e) { console.warn(e); this.pfOff = true; } }
@@ -711,6 +734,10 @@ export class CloseView {
           gl.enable(gl.DEPTH_TEST); this.puffs.draw(F.t, { p: sub(F.pad.p, v.eye), X: F.pad.X, Y: F.pad.Y, Z: F.pad.Z }, M, PSg, v.xA, v.yA, lit, shade); }
       }
     }
+    // the chosen Starlink, in orbit, wings spread
+    { const S = this.api.sat && this.satFr(); if (S && !this.occl(v, S.p)) { const dS = Math.hypot(...sub(S.p, v.eye)), a = 1 - Math.min(1, Math.max(0, (dS * RE_KM - .4) / 1.6));
+      if (a > .01) { gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.clear(gl.DEPTH_BUFFER_BIT); const PS = m4(persp(30 * D2R, this.W / this.H, Math.max(1e-11, dS * .01), dS * 60, this.oy), v.V);
+        this.drawSat(S.gen + ':d', S, a, PS, v, { L: md === 1 ? sun : Ls, env: this.env(md, S.p, sun), md }); this.satA = a; } else this.satA = 0; } else this.satA = 0; }
     gl.bindVertexArray(null); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
   }
   // the exhaust left in the air on the way up: a ribbon along the path flown while the booster burned, thinning with
@@ -731,6 +758,43 @@ export class CloseView {
     let dn = 1e9, df = 0; for (const q of pts) { const d = Math.hypot(...q.p); dn = Math.min(dn, d); df = Math.max(df, d); }
     const PT = m4(persp(30 * D2R, this.W / this.H, Math.max(1e-11, dn * .2), df * 2 + 1e-6, this.oy), v.V);
     this.gl.disable(this.gl.DEPTH_TEST); this.trails.draw(PT, pts, side, lit, shade); this.gl.enable(this.gl.DEPTH_TEST); this.gl.useProgram(this.pM.p);
+  }
+  // ---------------- Starlinks: models, the Pez door, deployment ----------------
+  satGeo(key) {
+    if (this.satMesh[key]) return this.satMesh[key]; const gl = this.gl, p = this.pS.p;
+    let g;
+    if (key === 'door' || key === 'slot') { g = { P: [], N: [], M: [], U: [], I: [] }; const r = key === 'door' ? 4.53 : 4.47, y0 = key === 'door' ? 25.25 : 25.4, y1 = key === 'door' ? 26.75 : 26.6, m = key === 'door' ? 3 : 4, n = 14;
+      for (let i = 0; i < n; i++) { const a0 = (-50 + 100 * i / n) * D2R, a1 = (-50 + 100 * (i + 1) / n) * D2R, k = g.P.length / 3;
+        for (const [a, y] of [[a0, y0], [a0, y1], [a1, y1], [a1, y0]]) { g.P.push(Math.sin(a) * r, y, Math.cos(a) * r); g.N.push(Math.sin(a), 0, Math.cos(a)); g.M.push(m); g.U.push(a, y); }
+        g.I.push(k, k + 2, k + 1, k, k + 3, k + 2); } }
+    else { const [gen, fo] = key.split(':'); g = starlinkGeo(gen, fo === 'f'); }
+    const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+    const put = (name, arr, n) => { const loc = gl.getAttribLocation(p, name); if (loc < 0) return; gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, n, gl.FLOAT, false, 0, 0); };
+    put('aP', g.P, 3); put('aN', g.N, 3); put('aM', g.M, 1); put('aU', g.U, 2);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(g.I), gl.STATIC_DRAW); gl.bindVertexArray(null);
+    return (this.satMesh[key] = { vao, n: g.I.length });
+  }
+  drawSat(key, S, a, PS, v, look) {
+    const gl = this.gl, w = this.pS.u, m = this.satGeo(key); gl.useProgram(this.pS.p); gl.bindVertexArray(m.vao); gl.disable(gl.CULL_FACE);
+    gl.uniformMatrix4fv(w.uVP, false, PS); gl.uniform3fv(w.uO, sub(S.p, v.eye)); gl.uniform3fv(w.uX, S.X); gl.uniform3fv(w.uY, S.Y); gl.uniform3fv(w.uZ, S.Z); gl.uniform1f(w.uS, M);
+    gl.uniform3fv(w.uLs, look.L); gl.uniform3fv(w.uUp, nrm(S.p)); gl.uniform3fv(w.uSky, look.env[0]); gl.uniform3fv(w.uHor, look.env[1]); gl.uniform3fv(w.uGnd, look.env[2]); gl.uniform3fv(w.uLc, look.env[3]); gl.uniform1f(w.uA, a); gl.uniform1i(w.uMode, look.md);
+    gl.drawElements(gl.TRIANGLES, m.n, gl.UNSIGNED_INT, 0); gl.bindVertexArray(null);
+  }
+  // the payload bay's slot and its door, then each Starlink: sliding out, then drifting away and turning slowly
+  drawPez(F, v, PS, look) {
+    const z = F.pez, S = F.ship; if (!z || this.fadeS < .02) return;
+    const tr = (o, X, Y, Z) => ({ p: add(S.p, add(add(mul(S.X, o[0] * M), mul(S.Y, o[1] * M)), mul(S.Z, o[2] * M))), X, Y, Z });
+    this.drawSat('slot', { p: S.p, X: S.X, Y: S.Y, Z: S.Z }, this.fadeS, PS, v, look);
+    this.drawSat('door', tr([0, 1.45 * z.door, .02 * z.door], S.X, S.Y, S.Z), this.fadeS, PS, v, look);
+    if (z.door < .05) return;
+    for (let i = 0; i < z.n; i++) {
+      const s0 = F.t - (z.t0 + i * z.dT); if (s0 < -1 || s0 > 1500) continue;
+      const out = s0 < 0 ? 0 : s0 < 4 ? ease(s0 / 4) : 1, zz = 2.6 + 2.2 * out + (s0 > 4 ? .35 * (s0 - 4) : 0), sg = i % 2 ? 1 : -1, yy = 26 + (s0 > 4 ? .015 * (s0 - 4) * sg : 0);
+      const ang = s0 > 4 ? .0035 * (s0 - 4) * ((i % 3) - 1 || .6) : 0, c = Math.cos(ang), sn = Math.sin(ang);
+      const X = add(mul(S.X, c), mul(S.Y, sn)), Y = add(mul(S.Y, c), mul(S.X, -sn));
+      if (s0 < 0 && z.door < .99) continue;
+      this.drawSat(z.gen + ':f', tr([0, yy - GENS[z.gen].bus[1] / 2, zz], X, Y, S.Z), this.fadeS, PS, v, look);
+    }
   }
   // what the steel reflects in each mode: sky, horizon and ground, and the colour of the light on it
   env(md, p, sun) {
@@ -788,7 +852,9 @@ export class CloseView {
     if (!this.readEl) return;
     const eye = (Math.hypot(...v.eye) - 1) * RE_KM, fmt = x => (x >= 100 ? Math.round(x).toLocaleString('en') + ' km' : x >= 1 ? x.toFixed(1) + ' km' : Math.round(x * 1000) + ' m');
     let s = 'EYE ' + fmt(eye) + ' · TILT ' + Math.round(this.tilt.x) + '°';
-    if (F && this.focus) { const T = this.focus === 'booster' && F.boost ? F.boost : F.ship; s = (this.focus === 'booster' ? 'SUPER HEAVY' : F.stacked ? 'STACK' : 'STARSHIP') + ' · ' + fmt((Math.hypot(...T.p) - 1) * RE_KM) + ' up · ' + fmt(Math.hypot(...sub(v.eye, T.p)) * RE_KM) + ' away'; }
+    if (this.focus === 'sat') { const S = this.satFr(); if (S) s = S.name.toUpperCase() + ' · ' + GENS[S.gen].name.replace('Starlink ', '').toUpperCase() + ' · ' + fmt((Math.hypot(...S.p) - 1) * RE_KM) + ' up · ' + fmt(Math.hypot(...sub(v.eye, S.p)) * RE_KM) + ' away'; }
+    else if (F && this.focus === 'pez' && F.pez) { const z = F.pez, k = Math.max(0, Math.min(z.n, Math.floor((F.t - z.t0) / z.dT) + 1)); s = 'PAYLOAD · ' + k + ' OF ' + z.n + ' ' + GENS[z.gen].name.toUpperCase() + ' OUT'; }
+    else if (F && this.focus) { const T = this.focus === 'booster' && F.boost ? F.boost : F.ship; s = (this.focus === 'booster' ? 'SUPER HEAVY' : F.stacked ? 'STACK' : 'STARSHIP') + ' · ' + fmt((Math.hypot(...T.p) - 1) * RE_KM) + ' up · ' + fmt(Math.hypot(...sub(v.eye, T.p)) * RE_KM) + ' away'; }
     if (s !== this.readS) { this.readS = s; this.readEl.textContent = s; }
   }
 }
