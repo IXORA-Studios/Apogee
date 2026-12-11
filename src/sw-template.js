@@ -2,11 +2,28 @@
 // The build id and file list below are filled in at build time (vite.config.ts), so every deploy is a new worker.
 const BUILD = '__BUILD__';
 const SHELL = __SHELL__;
+const VERS = __VERS__;
 const APP = 'apogee-app-' + BUILD, DATA = 'apogee-data';
+const SCOPE = new URL('./', self.location).href;
+// a file is stored under its name and its content hash, so the next worker can tell an unchanged copy from a changed one
+const keyOf = url => { const f = url.startsWith(SCOPE) ? url.slice(SCOPE.length).split('?')[0] : null; return f && VERS[f] ? SCOPE + f + '?v=' + VERS[f] : null; };
 
 self.addEventListener('install', e => {
-  // fetch the new app in the background, then take over as soon as it is ready
-  e.waitUntil(caches.open(APP).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
+  // fetch the new app in the background, then take over as soon as it is ready. Files that did not change since the last
+  // version (the Earth imagery, the sounds, the fonts) are copied from the old cache, not downloaded again
+  e.waitUntil((async () => {
+    const c = await caches.open(APP), olds = await Promise.all((await caches.keys()).filter(k => k.startsWith('apogee-app-') && k !== APP).map(k => caches.open(k)));
+    const keep = async key => { for (const o of olds) { const hit = await o.match(key); if (hit) { await c.put(key, hit); return true; } } return false; };
+    await Promise.all(SHELL.map(async u => {
+      const abs = new URL(u, SCOPE).href, key = keyOf(abs);
+      if (key && await keep(key)) return;
+      const res = await fetch(new Request(abs, { cache: 'reload' })); if (!res.ok) throw new Error('shell ' + u + ' ' + res.status);
+      await c.put(key || abs, res);
+    }));
+    // files fetched on first use (launch audio, stings) come along too when they are unchanged
+    await Promise.all(Object.keys(VERS).filter(f => !SHELL.includes(f)).map(f => keep(SCOPE + f + '?v=' + VERS[f])));
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', e => {
@@ -29,7 +46,7 @@ self.addEventListener('fetch', e => {
     return;
   }
   // everything else is named by its content, so the cached copy is always right
-  e.respondWith(caches.match(r, { ignoreSearch: true, ignoreVary: true }).then(hit => hit || fetch(r).then(res => { if (res.ok) { const c = res.clone(); caches.open(APP).then(x => x.put(r, c)); } return res; })));
+  e.respondWith(caches.match(r, { ignoreSearch: true, ignoreVary: true }).then(hit => hit || fetch(r).then(res => { if (res.ok && res.status === 200) { const c = res.clone(); caches.open(APP).then(x => x.put(keyOf(r.url) || r, c)); } return res; })));
 });
 
 self.addEventListener('message', e => { if (e.data === 'build?') e.source.postMessage({ build: BUILD }); });
