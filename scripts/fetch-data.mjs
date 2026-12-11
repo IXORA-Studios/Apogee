@@ -73,6 +73,7 @@ const num = x => (x == null || x === '' || isNaN(Number(x)) ? null : Number(x));
 const name = x => (x && typeof x === 'object' ? x.name ?? null : x ?? null);
 
 // Explore's fleet: boosters (most-flown first) and the record of every active rocket. Two calls, twice a day.
+// The launchers list names each booster's rocket only in detailed mode (launcher_config).
 function packFleet([ln, cf]) {
   return { v: 1, at: new Date().toISOString(), src: 'Launch Library 2 (The Space Devs)',
     boosters: (ln.results || []).filter(b => b.serial_number).map(b => ({
@@ -264,7 +265,7 @@ else {
   else await build('stations.json', ['https://ll.thespacedevs.com/2.3.0/space_stations/?status=1&mode=detailed', 'https://ll.thespacedevs.com/2.3.0/expeditions/?is_active=true&mode=detailed&limit=20'], packStations);
   // boosters and rocket records change slowly: twice a day (2 calls), keeping the hour's total under Launch Library's 15
   if (fresh('fleet.json', 715)) console.log('fleet.json: still fresh, skipped');
-  else await build('fleet.json', [`${LL}/launchers/?is_placeholder=false&ordering=-flights&limit=100&mode=normal`, `${LL}/launcher_configurations/?active=true&limit=100&mode=detailed`], packFleet);
+  else await build('fleet.json', [`${LL}/launchers/?is_placeholder=false&ordering=-flights&limit=100&mode=detailed`, `${LL}/launcher_configurations/?active=true&limit=100&mode=detailed`], packFleet);
   await launches();
 }
 feeds();
