@@ -16,7 +16,7 @@ function serviceWorker(): Plugin {
       const walk = (d: string) => readdirSync(d).forEach(f => { const p = join(d, f); statSync(p).isDirectory() ? walk(p) : files.push(relative(dist, p).split('\\').join('/')); });
       walk(dist);
       // launch audio, the stings and the close view's 8K relief download only when they are first needed, so installing stays light
-      const shell = files.filter(f => !f.startsWith('data/') && !f.startsWith('sound/launch/') && !f.startsWith('sound/sting/') && f !== 'tex/elevation-8k.jpg' && !f.startsWith('tex/day/') && f !== 'sw.js').sort();
+      const shell = files.filter(f => !f.startsWith('data/') && !f.startsWith('sound/launch/') && !f.startsWith('sound/sting/') && f !== 'tex/elevation-8k.jpg' && f !== 'sw.js').sort();
       const h = createHash('sha256'); shell.forEach(f => h.update(f).update(readFileSync(join(dist, f))));
       const build = h.digest('hex').slice(0, 12);
       // every file's own content hash, so a new worker keeps what it already has and downloads only what changed

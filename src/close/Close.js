@@ -1,3 +1,4 @@
+import { Imagery, IMAGERY_GLSL, EOX } from './imagery';
 import { makeSwarm } from '../sky/swarm';
 // The close view: the In orbit globe seen through a real camera, so it can tilt toward the horizon, turn, and come
 // down to the surface (Google-Earth style), and so a Starship flight can be seen up close: ship and Super Heavy as
@@ -154,16 +155,9 @@ void main(){
 }`;
 const PLANET_FS = HEAD + `
 in vec2 vUV; in vec3 vN; in vec3 vP; out vec4 o;
-uniform sampler2D uDay, uNight, uElev, uDetD; uniform vec3 uSun, uL, uEye; uniform int uMode; uniform float uLights, uNs, uHs, uHasDay; uniform vec2 uET;
-uniform vec4 uDR, uDOK; uniform sampler2D uElevLo; uniform float uHiK;
-// sharper day imagery near the ground: a 2x2 block of 2048 px tiles (90 x 90 degrees) streamed in around where you look
-vec4 det(sampler2D t, vec4 ok, out float w){
-  vec2 d = vec2(fract(vUV.x - uDR.x), vUV.y - uDR.y)/uDR.zw; w = 0.;
-  if (d.x < 0. || d.x >= 1. || d.y < 0. || d.y >= 1.) return vec4(0.);
-  int q = int(step(.5,d.x)) + 2*int(step(.5,d.y)); float f = q==0 ? ok.x : q==1 ? ok.y : q==2 ? ok.z : ok.w;
-  float e = min(min(d.x,1.-d.x),min(d.y,1.-d.y)); w = f*smoothstep(0.,.03,e);
-  return texture(t, d);
-}
+uniform sampler2D uDay, uNight, uElev; uniform vec3 uSun, uL, uEye; uniform int uMode; uniform float uLights, uNs, uHs, uHasDay; uniform vec2 uET;
+uniform sampler2D uElevLo; uniform float uHiK;
+${IMAGERY_GLSL(8)}
 float H(vec2 u){ float a = texture(uElev,u).r; if (uHiK < 1.) a = mix(texture(uElevLo,u).r, a, uHiK); return a*uHs; }
 float Mk(vec2 u){ float a = texture(uElev,u).g; if (uHiK < 1.) a = mix(texture(uElevLo,u).g, a, uHiK); return a; }
 vec3 irid(float t){ return .55+.45*cos(6.2831853*(vec3(0.,.33,.67)+t)); }
@@ -179,8 +173,7 @@ void main(){
   float fres = pow(1.-max(dot(N,V),0.), 3.);
   vec3 col;
   if (uMode == 1 && uHasDay > .5) {
-    float wd; vec4 dd = det(uDetD, uDOK, wd);
-    vec3 dc = pow(mix(texture(uDay, vUV).rgb, dd.rgb, wd), vec3(1.08));
+    vec3 dc = pow(imagery(texture(uDay, vUV).rgb), vec3(1.08));
     float dif = clamp(dot(n,uSun)*1.15+.06, 0., 1.)*smoothstep(-.12,.05,sd);
     col = dc*(.03+dif);
     col += (1.-mask)*pow(max(dot(reflect(-uSun,N),V),0.),90.)*.55*day*vec3(1.,.95,.85);
@@ -369,31 +362,11 @@ export class CloseView {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     this.tex[k] = t; if (k === 'elev' || k === 'elevHi') { this.eW = img.naturalWidth; this.eH = img.naturalHeight; } this.dirty = true;
   }
-  // ---------------- detail tiles (Earth only, close in, and only where the device has room for a 4096 px texture) ----------------
-  detail(v, md) {
-    const gl = this.gl;
-    if (md !== 1 || v.altE >= .6) return;
-    if (this.detOk == null) this.detOk = gl.getParameter(gl.MAX_TEXTURE_SIZE) >= 4096 && !((navigator.deviceMemory || 8) < 4);
-    if (!this.detOk) return;
-    const u = ((this.lon.x + 180) / 360 % 1 + 1) % 1, vv = (90 - this.lat.x) / 180;
-    const c0 = ((Math.floor(u * 8 - .5) % 8) + 8) % 8, r0 = Math.max(0, Math.min(2, Math.floor(vv * 4 - .5))), key = c0 + ',' + r0;
-    if (key === this.dKey) return;
-    this.dKey = key; this.dR = [c0 / 8, r0 / 4, .25, .5]; this.dOK = [0, 0, 0, 0]; this.dAt = [0, 0, 0, 0];
-    if (!this.tex.detD) {
-      const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 13, gl.RGBA8, 4096, 4096);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      const an = gl.getExtension('EXT_texture_filter_anisotropic'); if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, 8);
-      this.tex.detD = t;
-    }
-    this.tileImg = this.tileImg || new Map();
-    for (let q = 0; q < 4; q++) {
-      const cc = (c0 + (q & 1)) % 8, rr = r0 + (q >> 1), url = 'tex/day/' + cc + '_' + rr + '.jpg';
-      const put = (img) => { if (!this.alive || this.dKey !== key) return; gl.bindTexture(gl.TEXTURE_2D, this.tex.detD); gl.texSubImage2D(gl.TEXTURE_2D, 0, (q & 1) * 2048, (q >> 1) * 2048, gl.RGBA, gl.UNSIGNED_BYTE, img); gl.generateMipmap(gl.TEXTURE_2D); this.dOK[q] = 1; this.dAt[q] = performance.now(); this.dirty = true; this.kick && this.kick(); };
-      let img = this.tileImg.get(url);
-      if (img && img.complete && img.naturalWidth) put(img);
-      else { if (!img) { img = new Image(); img.decoding = 'async'; img.src = url; this.tileImg.set(url, img); if (this.tileImg.size > 8) this.tileImg.delete(this.tileImg.keys().next().value); } img.addEventListener('load', () => put(img), { once: true }); }
-    }
+  // the imagery's credit, shown while its tiles are on screen (CC BY 4.0 asks for it)
+  credit(on) {
+    if (!!on === !!this.crOn) return; this.crOn = !!on;
+    if (!this.crEl) { const a = document.createElement('a'); a.className = 'gccredit mono'; a.href = EOX.link; a.target = '_blank'; a.rel = 'noopener'; a.textContent = EOX.credit; this.host.appendChild(a); this.crEl = a; }
+    this.crEl.style.display = on ? '' : 'none';
   }
   // ---------------- camera ----------------
   size() {
@@ -455,6 +428,7 @@ export class CloseView {
     this.alive = false; cancelAnimationFrame(this.raf); clearTimeout(this.to);
     (this.offs || []).forEach(f => f()); try { this.ro && this.ro.disconnect(); } catch (e) {}
     this.host.classList.remove('gc-on'); this.cv.remove(); this.ov.remove(); this.hud.remove();
+    if (this.crEl) this.crEl.remove(); if (this.img) { try { this.img.dispose(); } catch (e) {} this.img = null; }
     const x = this.gl && this.gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext();
   }
   // ---------------- the flight ----------------
@@ -639,11 +613,11 @@ export class CloseView {
     const E = this.pE, u = E.u; gl.useProgram(E.p); gl.bindVertexArray(this.vaoE);
     const T = (unit, k, name) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, this.tex[k] || this.tex.elev); gl.uniform1i(u[name], unit); };
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tex.elevHi || this.tex.elev); gl.uniform1i(u.uElev, 0); T(1, 'day', 'uDay'); T(2, 'night', 'uNight');
-    const dOn = md === 1 && v.altE < .6 && this.dR && this.tex.detD; this.detail(v, md); T(3, dOn ? 'detD' : 'day', 'uDetD');
-    gl.uniform4fv(u.uDR, this.dR || [0, 0, .25, .5]);
-    // each sharper tile fades in over half a second (no pop), the way map engines blend a finer level over a coarser one
-    const nowP = performance.now(), ramp = this.dOK ? this.dOK.map((k, i) => k ? ease(Math.min(1, (nowP - this.dAt[i]) / 520)) : 0) : [0, 0, 0, 0];
-    this.ramping = dOn && ramp.some((r, i) => this.dOK[i] && r < 1); gl.uniform4fv(u.uDOK, dOn ? ramp : [0, 0, 0, 0]);
+    // streamed imagery (Earth only): sharper levels fade in over coarser ones as they arrive
+    const nowP = performance.now(); this.ramping = false;
+    if (md === 1 && !this.img && !this.imgOff) { try { this.img = new Imagery(gl, (navigator.deviceMemory || 8) < 4 || Math.min(this.W, this.H) < 500 ? 5 : 8); this.img.onLoad = () => { this.dirty = true; this.kick(); }; } catch (e) { this.imgOff = true; } }
+    if (this.img) { const pxDeg = Math.exp(this.ld.x) * 2 * T15 / this.H / D2R; this.ramping = this.img.update(this.lon.x, this.lat.x, pxDeg, md === 1 && this.tex.day); this.img.bind(gl, u, 5, 6); } else gl.uniform1i(u.uLvN, 0);
+    this.credit(md === 1 && this.img && this.img.n > 0);
     // the 8K relief takes over from the 2K one the same way
     const hk = this.hiAt ? ease(Math.min(1, (nowP - this.hiAt) / 600)) : 0; if (this.hiAt && hk < 1) this.ramping = true;
     gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, this.tex.elev); gl.uniform1i(u.uElevLo, 4); gl.uniform1f(u.uHiK, this.tex.elevHi ? hk : 1);
