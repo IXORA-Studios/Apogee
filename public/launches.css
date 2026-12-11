@@ -208,3 +208,63 @@
 .odrum{margin-top:12px}
 .odrum .ldrum{margin:0}
 .llis{font-weight:600}.llis svg{color:#157a47}.dk .llis svg{color:#8ff7bf}
+
+/* ---- replay mode: the side panel slides away; the replay panel takes the right of the globe (R1's drum, R3's cards) ---- */
+.ostage.gc-on>.rpanel{opacity:1;pointer-events:auto}
+.ap.rpm .olegend,.ap.rpm .ohint{opacity:0;pointer-events:none}
+.ap.rpm .body{position:relative}
+.ap.rpm .oside{position:absolute;right:0;top:0;bottom:0;width:400px;transform:translateX(calc(100% + 40px));opacity:0;pointer-events:none;visibility:hidden;transition:transform .45s cubic-bezier(.45,.05,.35,1),opacity .3s,visibility 0s .45s}
+.rpanel{--rpw:min(400px,calc(100% - 32px));position:absolute;right:16px;top:16px;bottom:16px;width:var(--rpw);z-index:4;box-sizing:border-box;display:flex;flex-direction:column;gap:12px;padding:16px;border-radius:26px;overflow-y:auto;scrollbar-width:none;color:var(--ink);
+  background:rgba(250,249,245,.66);-webkit-backdrop-filter:blur(24px) saturate(1.25);backdrop-filter:blur(24px) saturate(1.25);border:1px solid rgba(255,255,255,.75);box-shadow:inset 0 1px 0 #fff,0 22px 50px -18px rgba(29,32,33,.35);animation:rpin .5s cubic-bezier(.2,.8,.25,1) both}
+.rpanel::-webkit-scrollbar{display:none}
+.dk .rpanel{background:rgba(22,24,25,.62);border-color:rgba(236,232,223,.12);box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 22px 50px -18px rgba(0,0,0,.7)}
+@keyframes rpin{from{opacity:0;transform:translateX(28px)}to{opacity:1;transform:none}}
+.rphead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.rpname{font-family:'Red Hat Display',sans-serif;font-weight:600;font-size:20px;line-height:1.15;margin-top:2px}
+.rpk{width:40px;height:40px;border-radius:20px;display:flex;align-items:center;justify-content:center;flex:none;color:var(--ink)}
+.rpk.zon{color:#157a47}.dk .rpk.zon{color:#8ff7bf}
+.rpsp{width:auto;padding:0 12px;font-size:12px}
+.rpclockrow{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
+.rpclock{font-family:'Red Hat Mono',monospace;font-weight:500;font-size:clamp(28px,3.2vw,40px);line-height:1.05;letter-spacing:-.01em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rpnow{margin-top:4px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rpnow.on{color:#157a47}.dk .rpnow.on{color:#8ff7bf}.rpnow span{color:var(--q)}
+.rpctl{display:flex;gap:8px;flex:none}
+.rpdrum{flex:1 1 240px;min-height:190px;max-height:360px;display:flex}
+.vdrum{flex:1;display:flex;user-select:none;-webkit-user-select:none}
+.vdslot{flex:1;position:relative;touch-action:none;cursor:grab;border-radius:16px;outline:none}.vdslot.dr{cursor:grabbing}
+.vdslot:focus-visible{box-shadow:0 0 0 2px #3fe08a}
+.vdslot canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.rpcards{display:flex;flex-direction:column;gap:10px}
+.rpcard{border-radius:20px;background:rgba(252,251,248,.92);border:1px solid rgba(29,32,33,.08);padding:12px 14px;display:flex;flex-direction:column;gap:10px;color:var(--ink);font:inherit;text-align:left}
+.dk .rpcard{background:rgba(10,11,12,.42);border-color:rgba(236,232,223,.08)}
+.rpch{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.rpst{display:flex;align-items:center;gap:6px;color:var(--q)}.rpst.lit{color:#157a47}.dk .rpst.lit{color:#8ff7bf}
+.rpst i{width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 8px currentColor}
+.rpcb{display:flex;gap:12px;align-items:center}
+.rpgyro{flex:none}.rpgv{transform-origin:30px 30px;transition:transform .12s linear}
+.rpgrid{flex:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;min-width:0}.rpgrid.one{grid-template-columns:1fr}
+.rpr .mono{font-size:9.5px}
+.rpv{font-family:'Red Hat Mono',monospace;font-size:17px;font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}.rpv span{font-size:10px;color:var(--q);margin-left:2px}
+.rpengs{display:flex;gap:10px;align-items:center;font-size:12.5px;color:var(--ink2)}.rpengs b{color:var(--ink);font-weight:600}
+.rpfold{flex-direction:row;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;min-height:44px;cursor:pointer;background:rgba(252,251,248,.55)}
+.dk .rpfold{background:rgba(10,11,12,.3)}
+.rpfold:hover{background:rgba(252,251,248,.85)}.dk .rpfold:hover{background:rgba(10,11,12,.5)}
+.rpfold svg{transform:rotate(-90deg);flex:none;color:var(--q)}.rpfold.quiet{cursor:default}
+.rpfv{color:var(--ink);font-size:12px;letter-spacing:.04em;margin-left:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rpsteps{list-style:none;margin:0;padding:0;display:flex;justify-content:space-between;gap:6px}
+.rpsteps li{display:flex;align-items:center;gap:6px;font-family:'Red Hat Mono',monospace;font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--q)}
+.rpsteps li i{width:8px;height:8px;border-radius:50%;border:1.2px solid currentColor;box-sizing:border-box}
+.rpsteps li.on{color:#157a47}.rpsteps li.on i{background:currentColor}.dk .rpsteps li.on{color:#8ff7bf}
+.rpsrc{font-size:9.5px;color:var(--q);text-transform:none;letter-spacing:.04em}
+@container (min-width:900px){.ap.rpm .okeys,.ap.rpm .omenu{right:calc(min(400px,100% - 32px) + 40px)}}
+@container (max-width:899px){.ap.rpm .omenu{display:none}}
+/* a phone: the panel is a sheet over the lower globe, and the globe takes the whole screen */
+@container (max-width:899px){
+  .ap.rpm .oside{display:none}
+  .ap.rpm .ostage{height:calc(100vh - 150px);height:calc(100dvh - 150px);min-height:520px}
+  .rpanel{left:10px;right:10px;top:auto;bottom:10px;width:auto;max-height:64%;padding:14px;gap:10px;border-radius:24px}
+  .rpdrum{flex:none;height:150px;min-height:0}
+  .rpname{font-size:17px}.rpclock{font-size:28px}
+  .rpcard .rpgyro{width:84px;height:84px}
+  .ap.rpm .gccredit{bottom:auto;top:56px}
+}
+@media (prefers-reduced-motion:reduce){.rpanel{animation:none}.ap.rpm .oside{transition:none}.rpgv{transition:none}}

@@ -20,15 +20,15 @@ export function launchDayOn(l, now = Date.now()) {
 }
 
 // ---- the drum, as on the guide's board "Timeline · the drum" (v4) ----
-const TH = 1.2566, SIN = Math.sin(TH), CH = 138;
-const Z = [[1, 10], [5, 30], [10, 60], [30, 300], [60, 600]]; // seconds per mark, seconds per labelled mark
-const SPEEDS = [1, 10, 60]; // replay: real time, ten times, a minute a second
-const GL = { tower: 'M5 21.5V3.5 M9 21.5V3.5 M5 3.5H9 M7 3.5V2 M5 7 9 10.5 5 14 9 17.5 5 21 M9 8.5H11V11.5H9 M11 9.3 16.5 7.6 M11 10.7 16.5 12.4 M3.5 21.5H10.5 M12 21.5V18.5H19V21.5', booster: 'M9 2.5H15V19.5H9Z M9 5H15 M9 7.5H5.5V11H9 M15 7.5H18.5V11H15 M9 19.5 8.2 21.4H15.8L15 19.5', catch: 'M4 21.5V3.5 M8 21.5V3.5 M4 3.5H8 M6 3.5V2 M4 7 8 10.5 4 14 8 17.5 4 21 M8 8.5H10V11.5H8 M10 10H11.5 M16.5 10H18.5 M11.5 4H16.5V17H11.5Z M11.5 6.5H16.5 M2.5 21.5H9.5 M11 21.5V19.5H17V21.5', ship: 'M9.5 10C9.5 6.2 10.6 3.7 12 2.5C13.4 3.7 14.5 6.2 14.5 10V19.5H9.5Z M9.7 8.2 8 9.8V11.6H9.5 M14.3 8.2 16 9.8V11.6H14.5 M9.5 14.8 7 17V20H9.5 M14.5 14.8 17 17V20H14.5 M11 19.5V21.3 M13 19.5V21.3' };
+export const TH = 1.2566, SIN = Math.sin(TH), CH = 138;
+export const Z = [[1, 10], [5, 30], [10, 60], [30, 300], [60, 600]]; // seconds per mark, seconds per labelled mark
+export const SPEEDS = [1, 10, 60]; // replay: real time, ten times, a minute a second
+export const GL = { tower: 'M5 21.5V3.5 M9 21.5V3.5 M5 3.5H9 M7 3.5V2 M5 7 9 10.5 5 14 9 17.5 5 21 M9 8.5H11V11.5H9 M11 9.3 16.5 7.6 M11 10.7 16.5 12.4 M3.5 21.5H10.5 M12 21.5V18.5H19V21.5', booster: 'M9 2.5H15V19.5H9Z M9 5H15 M9 7.5H5.5V11H9 M15 7.5H18.5V11H15 M9 19.5 8.2 21.4H15.8L15 19.5', catch: 'M4 21.5V3.5 M8 21.5V3.5 M4 3.5H8 M6 3.5V2 M4 7 8 10.5 4 14 8 17.5 4 21 M8 8.5H10V11.5H8 M10 10H11.5 M16.5 10H18.5 M11.5 4H16.5V17H11.5Z M11.5 6.5H16.5 M2.5 21.5H9.5 M11 21.5V19.5H17V21.5', ship: 'M9.5 10C9.5 6.2 10.6 3.7 12 2.5C13.4 3.7 14.5 6.2 14.5 10V19.5H9.5Z M9.7 8.2 8 9.8V11.6H9.5 M14.3 8.2 16 9.8V11.6H14.5 M9.5 14.8 7 17V20H9.5 M14.5 14.8 17 17V20H14.5 M11 19.5V21.3 M13 19.5V21.3' };
 let PATHS = null;
-const glyphOf = (name, starship) => /catch/i.test(name) ? 'catch' : /lift ?off/i.test(name) ? 'tower' : /meco|stage sep|hot.?stag|boostback|booster|^landing( burn)?$|entry burn/i.test(name) && !(starship && /^(landing|landing burn)$/i.test(name)) ? 'booster' : starship && /seco|relight|entry|splash|landing|ship/i.test(name) ? 'ship' : null;
+export const glyphOf = (name, starship) => /catch/i.test(name) ? 'catch' : /lift ?off/i.test(name) ? 'tower' : /meco|stage sep|hot.?stag|boostback|booster|^landing( burn)?$|entry burn/i.test(name) && !(starship && /^(landing|landing burn)$/i.test(name)) ? 'booster' : starship && /seco|relight|entry|splash|landing|ship/i.test(name) ? 'ship' : null;
 const find = (ev, re, after = -1e9) => { const e = ev.find(x => x[0] > after && re.test(x[1])); return e ? e[0] : null; };
 /** the flight's phases, read from the published event names */
-function phasesOf(ev, a, b, starship) {
+export function phasesOf(ev, a, b, starship) {
   const sep = find(ev, /stage sep|hot.?stag|meco/i, 0), seco = find(ev, /seco/i, sep ?? 0), ret = ev.filter(e => e[0] > (sep ?? 0) && /boostback|entry burn|landing|catch/i.test(e[1]) && !(starship && e[0] > (seco ?? 1e9)));
   const P = [[a, 0, 'COUNTDOWN']]; let t = 0;
   if (sep != null) { P.push([0, sep, 'ASCENT']); t = sep; }
@@ -61,7 +61,9 @@ export class Drum extends Component {
     this.slot && this.ro.observe(this.slot);
     this._m = e => this.move(e); this._u = e => this.up(e);
     addEventListener('pointermove', this._m); addEventListener('pointerup', this._u); addEventListener('pointercancel', this._u);
+    if (this.props.start != null) this.off = this.clampT(this.props.start) - this.met();   // carry on from where another drum left the flight
     this.draw(); document.fonts && document.fonts.ready.then(() => this.draw());
+    if (this.props.autoplay) this.play();
   }
   componentDidUpdate() { this.draw(); }
   componentWillUnmount() { this.ro && this.ro.disconnect(); cancelAnimationFrame(this.raf); removeEventListener('pointermove', this._m); removeEventListener('pointerup', this._u); removeEventListener('pointercancel', this._u); }
@@ -179,13 +181,14 @@ export class Drum extends Component {
   prism(v) { const el = this.pz; if (!el || this.reduce) return; const k = Math.min(.7, Math.max(0, (v * this.pps() - 200) / 1600)).toFixed(2); if (k !== this.pk) { this.pk = k; el.style.opacity = k; } }
   // ---- replay: the flight plays forward from just before liftoff at the chosen speed; any touch on the drum takes over ----
   play = () => {
+    if (this.props.onReplay && !this.state.playing) { this.props.onReplay(this.s); return; }   // the replay panel takes the flight over
     if (this.state.playing) { this.stopPlay(); return; }
     const [, B] = this.span(); let s = this.s; if (s >= B - 1 || s < -60) s = -10;
     this.rp = true; this.setS(s, true); this.mo = { k: 'play' }; this.setState({ playing: true }); this.run();
     this.props.onPlay && this.props.onPlay(true);
   };
   stopPlay() { if (this.mo && this.mo.k === 'play') this.mo = null; if (this.state.playing) { this.setState({ playing: false }); this.props.onPlay && this.props.onPlay(false); } }
-  speed = () => { const sp = (this.state.sp + 1) % SPEEDS.length; this.setState({ sp }); };
+  speed = () => { const sp = (this.state.sp + 1) % SPEEDS.length; this.setState({ sp }); this.props.onSpeed && this.props.onSpeed(SPEEDS[sp]); };
   goTo(t, d) { this.mo = { k: 'to', a: this.s, b: this.clampT(t), e: 0, d: d || .45 }; this.run(); }
   local(e) { const r = this.cv.getBoundingClientRect(); return e.clientX - r.left; }
   down = e => { if (e.button > 0) return; this.stopPlay(); this.mo = null; this.prism(0); this.drag = { x: this.local(e), t: performance.now(), v: 0 }; this.slot.classList.add('dr'); this.skim(null); try { this.slot.setPointerCapture(e.pointerId); } catch (x) {} };

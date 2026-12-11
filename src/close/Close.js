@@ -3,6 +3,7 @@ import { Starbase } from './starbase';
 import { Plumes, Trails, Puffs, ENGINES } from './plume';
 import { Imagery, IMAGERY_GLSL, EOX } from './imagery';
 import { makeSwarm } from '../sky/swarm';
+import { flightAt, add, sub, mul, dot, cross, nrm, v3, toLL, yup, frame, ease } from './flight';
 // The close view: the In orbit globe seen through a real camera, so it can tilt toward the horizon, turn, and come
 // down to the surface (Google-Earth style), and so a Starship flight can be seen up close: ship and Super Heavy as
 // models, stacked on the pad, separating at staging, each flying its own path. Built from the IXORA globe board
@@ -14,13 +15,6 @@ const RE_KM = 6371, HR = 8848 / 6371000, M = 1 / 6371000, D2R = Math.PI / 180, T
 const BOOSTER_H = 71, STACK = 70.4; // Super Heavy's height; where the ship's base sits on it
 
 // ---------------- vectors and matrices (y-up world, Earth radius 1) ----------------
-const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], mul = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const nrm = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
-const v3 = (lon, lat, r = 1) => { const c = Math.cos(lat * D2R); return [c * Math.cos(lon * D2R) * r, Math.sin(lat * D2R) * r, -c * Math.sin(lon * D2R) * r]; };
-const toLL = p => { const r = Math.hypot(p[0], p[1], p[2]); return [Math.atan2(-p[2], p[0]) / D2R, Math.asin(p[1] / r) / D2R, r]; };
-const yup = p => [p[0], p[2], -p[1]]; // Apogee's Earth-fixed z-up → this view's y-up
-const frame = (lon, lat) => { const l = lon * D2R, f = lat * D2R; return { U: v3(lon, lat), E: [-Math.sin(l), 0, -Math.cos(l)], N: [-Math.sin(f) * Math.cos(l), Math.cos(f), Math.sin(f) * Math.sin(l)] }; };
 const persp = (fy, a, n, f, oy) => { const t = 1 / Math.tan(fy / 2); return [t / a, 0, 0, 0, 0, t, 0, 0, 0, oy, (f + n) / (n - f), -1, 0, 0, 2 * f * n / (n - f), 0]; };
 const m4 = (a, b) => { const o = new Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s; } return o; };
 function inv4(a) {
@@ -41,7 +35,6 @@ function sunLL(ms) {
   const L = (q + 1.915 * Math.sin(g) + .02 * Math.sin(2 * g)) * D2R, e = (23.439 - 3.6e-7 * d) * D2R;
   return [wrap(Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L)) / D2R - gmst(ms)), Math.asin(Math.sin(e) * Math.sin(L)) / D2R];
 }
-const ease = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
 
 // ---------------- springs: response (s), damping (1 = no bounce) ----------------
 const sp = (x, resp = .5) => { const s = { x, v: 0, t: x, on: false, eps: .0005 }; spSet(s, resp, 1); return s; };
@@ -442,65 +435,7 @@ export class CloseView {
     const x = this.gl && this.gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext();
   }
   // ---------------- the flight ----------------
-  flight() {
-    const L = this.api.launch(); if (!L || !L.P) return null;
-    const P = L.P, tt = this.api.time(), t = Math.max(-1, Math.min(P.tEnd, tt == null ? 0 : tt)), ev = (L.l && L.l.timeline) || [];
-    const find = (re, after = -1e9) => { const e = ev.find(x => x[0] > after && re.test(x[1])); return e ? e[0] : null; };
-    const tSep = P.booster ? P.booster.tSep : find(/stage sep|hot.?stag|meco/i, 0);
-    const tSeco = find(/seco|ses.?cut|engine cutoff/i, tSep || 0) ?? (P.tS || 480);
-    const bb = find(/boostback/i, tSep || 0), lb = find(/landing burn|catch|landing/i, tSep || 0);
-    const pos = (at, s) => yup(at(s).p);
-    const fr = (at, s, retro) => {
-      const p = pos(at, s), up = nrm(p); let Y;
-      if (s <= .3) Y = up; else { const q = pos(at, s + 1), d = sub(q, p); Y = Math.hypot(...d) < 1e-12 ? up : nrm(retro ? mul(d, -1) : d); }
-      // a launch rises straight for its first seconds, then pitches over gently
-      if (!retro && s < 40) { const k = ease((s - 8) / 32); Y = nrm(add(mul(up, 1 - k), mul(Y, k))); }
-      let Z = sub(up, mul(Y, dot(up, Y))); if (Math.hypot(...Z) < 1e-6) { const F = frame(...toLL(p)); Z = F.N; } Z = nrm(Z);
-      return { p, X: cross(Y, Z), Y, Z };
-    };
-    const stacked = tSep == null || t < tSep;
-    let ship, boost = null;
-    // the pad: Starbase's tower and mount when the flight is a Starship one (local +Z: from the tower out to the mount)
-    const padW = yup(P.pad), padU = nrm(padW), pF = frame(...toLL(padW)), pad = P.starship ? { p: mul(padU, 1), X: cross(padU, pF.E), Y: padU, Z: pF.E } : null;
-    const MT = 27.6, CATCH = 36.5;   // metres: the stack stands on the mount; a caught booster's base hangs this high
-    const catchAt = pad && P.booster && P.booster.ground && Math.hypot(...sub(yup(P.booster.ground), padW)) * RE_KM < 3 ? P.booster.tLand : null;
-    // how hard each ring of engines pushes: Super Heavy [centre 3, middle 10, outer 20]; Starship [3 sea-level, 3 vacuum]
-    const ramp = (x, a, d = .6) => Math.max(0, Math.min(1, (x - a) / d));
-    if (stacked) { const B = fr(P.at, t), on = t < (tSep ?? 1e9) ? 1 : 0; if (pad) { const hm = P.at(Math.max(0, t)).h * 1000; B.p = add(B.p, mul(nrm(B.p), MT * (1 - ease(hm / 600)) * M)); } boost = { ...B, thr: [ramp(t, -3.1) * on, ramp(t, -2.7) * on, ramp(t, -2.3) * on] }; ship = { ...B, p: add(B.p, mul(B.Y, STACK * M)), thr: [0, 0] }; }
-    else {
-      ship = { ...fr(P.at, t), thr: t < tSeco ? [ramp(t, tSep - .4, .5), ramp(t, tSep - .2, .6)] : [0, 0] };
-      // hot staging: the ship lights while still on the booster, then pulls away (about 0.6 g more than the booster);
-      // its offset from its plotted path starts at the stack's height and hands over to the path in 30 s
-      { const tau = t - tSep; ship.p = add(ship.p, mul(ship.Y, STACK * (1 - ease(tau / 60)) * M)); }
-      if (P.booster) {
-        const bt = Math.min(t, P.booster.tLand), u = (bt - tSep) / Math.max(1, P.booster.tLand - tSep), B0 = fr(P.booster.at, bt, true);
-        // the flip after separation, then engines first, and upright for the last part of the descent
-        const up = nrm(B0.p), flip = ease((bt - tSep) / 18), last = ease((u - .78) / .2);
-        let Y = nrm(add(mul(ship.Y, 1 - flip), mul(B0.Y, flip))); Y = nrm(add(mul(Y, 1 - last), mul(up, last)));
-        let Z = sub(up, mul(Y, dot(up, Y))); if (Math.hypot(...Z) < 1e-6) Z = frame(...toLL(B0.p)).N; Z = nrm(Z);
-        // just after separation the booster still rides the stack's path, falling behind the accelerating ship
-        // (about 10 m/s² between them), then its own arc home takes over
-        { const tau = bt - tSep, tc = tSep + Math.max(0, tau - tau * tau / 460), fol = yup(P.at(tc).p), k = ease((tau - 8) / 40); if (k < 1) B0.p = add(mul(fol, 1 - k), mul(B0.p, k)); }
-        // a tower catch: the last 30 s steer onto the mount's axis, down to the chopsticks
-        if (catchAt != null && bt > catchAt - 30) { const k = ease((bt - (catchAt - 30)) / 30), hb = P.booster.at(bt).h * 1000, tgt = add(padW, mul(padU, (CATCH + hb) * M)); B0.p = add(mul(B0.p, 1 - k), mul(tgt, k)); }
-        // hot staging on the 3 centre engines; boostback on 13; the landing burn starts on 13 and finishes on 3
-        let thr = [0, 0, 0];
-        if (bt < tSep + 4) thr = [1, 0, 0];
-        else if (bb != null && bt >= bb && bt < bb + 45) thr = [ramp(bt, bb), ramp(bt, bb + .4), 0];
-        else if (lb != null && bt >= lb - 25 && bt < lb) thr = [1, bt < lb - 20 ? 1 : 0, 0];
-        else if (u > .93 && u < 1) thr = [1, 0, 0];
-        boost = { p: B0.p, X: cross(Y, Z), Y, Z, thr };
-      } else if (t < tSep + 40) { const B0 = fr(P.at, tSep); boost = { ...B0, p: add(B0.p, mul(nrm(B0.p), -(t - tSep) * .03 / RE_KM)), thr: [0, 0, 0], fade: 1 - (t - tSep) / 40 }; }
-    }
-    const arms = { open: catchAt == null ? 1 : 1 - ease((t - (catchAt - 3)) / 2.7), dy: 0 };
-    // the Pez dispenser: Starlinks out of the slot in the payload bay, one at a time
-    let pez = null;
-    if (P.starship && L.l && /starlink/i.test((L.l.mission || '') + ' ' + (L.l.name || ''))) {
-      const tD = find(/deploy|payload|starlink/i, tSeco || 0) ?? (tSeco != null ? tSeco + 540 : null);
-      if (tD != null) { const sim = /sim|dummy|mass/i.test(L.l.missionDesc || ''), n = sim ? 8 : 26, dT = sim ? 60 : 45; pez = { n, gen: 'v3', t0: tD, dT, door: ease((t - (tD - 30)) / 10) * (1 - ease((t - (tD + n * dT + 20)) / 10)) }; }
-    }
-    return { P, t, ship, boost, stacked, tSep, pad, arms, catchAt, pez, km: { h: P.at(Math.max(0, t)).h, v: P.at(Math.max(0, t)).v } };
-  }
+  flight() { return flightAt(this.api.launch(), this.api.time()); }
   satFr() {
     // one position per frame (a Starlink moves 7.6 km a second: two clocks a few ms apart would split model and camera)
     const t = this.tFrame || this.api.now(); if (this.SFt === t && this.SF !== undefined) return this.SF; this.SFt = t;
@@ -806,7 +741,7 @@ export class CloseView {
   overlay(v, F, mode) {
     const c = this.c2, dpr = this.dpr, W = this.W, H = this.H, dark = mode !== 'ixora'; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
     if (!F) return;
-    if (F.catchAt != null && F.boost && F.t > F.catchAt - 40 && F.t < F.catchAt + 12) this.catchCard(c, F, W, H, dark);
+    if (F.catchAt != null && F.boost && F.t > F.catchAt - 40 && F.t < F.catchAt + 12 && !(this.api.panel && this.api.panel())) this.catchCard(c, F, W, H, dark);   // in a replay, the panel shows the catch
     const S = p => (this.occl(v, p) ? null : this.proj(v, p)), ink = dark ? 'rgba(236,232,223,' : 'rgba(29,32,33,', green = dark ? 'rgba(143,247,191,' : 'rgba(21,122,71,';
     const path = (at, t0, t1, now, col) => {
       const n = 220; let pen = false, last = null; c.lineCap = 'round'; c.lineJoin = 'round';
