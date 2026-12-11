@@ -231,7 +231,9 @@ body{margin:0}
 .dk .lbed{background:radial-gradient(1100px 820px at 50% 50%,#23272a 0%,#16191a 48%,#0f1112 100%)}
 /* the close view (src/close): a real camera laid over the flat globe; the flat globe and its keys step back under it */
 .ostage>*{transition:opacity .35s cubic-bezier(.45,.05,.35,1)}
-.ostage.gc-on>:not(.gclose):not(.gchud){opacity:0;pointer-events:none}
+.ostage.gc-on>:not(.gclose):not(.gchud):not(.oover){opacity:0;pointer-events:none}
+/* the tilted globe keeps the app's overlay (craft, orbits, labels) between its planet and its input layer */
+.ostage.gc-on>.oover{pointer-events:none;z-index:1}.gclose{z-index:0}.gclose-ov{z-index:2}
 .gclose{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;transition:none}
 .gclose-ov{cursor:grab;touch-action:none}.gclose-ov:active{cursor:grabbing}
 .gchud{position:absolute;left:14px;top:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;transition:none;z-index:3;max-width:calc(100% - 28px)}

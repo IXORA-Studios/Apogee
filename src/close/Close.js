@@ -1,3 +1,4 @@
+import { makeSwarm } from '../sky/swarm';
 // The close view: the In orbit globe seen through a real camera, so it can tilt toward the horizon, turn, and come
 // down to the surface (Google-Earth style), and so a Starship flight can be seen up close: ship and Super Heavy as
 // models, stacked on the pad, separating at staging, each flying its own path. Built from the IXORA globe board
@@ -142,11 +143,11 @@ function plumeGeo(r0, r1, len, cx = 0, cz = 0) {
 // ---------------- shaders ----------------
 const HEAD = '#version 300 es\nprecision highp float;\n';
 const PLANET_VS = HEAD + `
-in vec2 aLL; uniform mat4 uVP; uniform vec3 uEye; uniform sampler2D uElev; uniform float uDisp, uHs;
+in vec2 aLL; uniform mat4 uVP; uniform vec3 uEye; uniform sampler2D uElev, uElevLo; uniform float uDisp, uHs, uHiK;
 out vec2 vUV; out vec3 vN; out vec3 vP;
 void main(){
   vec2 uv = vec2(aLL.x/6.2831853+.5, .5-aLL.y/3.1415927);
-  float h = textureLod(uElev, uv, 0.).r*uHs;
+  float h = mix(textureLod(uElevLo, uv, 0.).r, textureLod(uElev, uv, 0.).r, uHiK)*uHs;
   float c = cos(aLL.y); vec3 n = vec3(c*cos(aLL.x), sin(aLL.y), -c*sin(aLL.x));
   vec3 p = n*(1.+h*uDisp); vUV = uv; vN = n; vP = p;
   gl_Position = uVP*vec4(p-uEye, 1.);
@@ -154,7 +155,7 @@ void main(){
 const PLANET_FS = HEAD + `
 in vec2 vUV; in vec3 vN; in vec3 vP; out vec4 o;
 uniform sampler2D uDay, uNight, uElev, uDetD; uniform vec3 uSun, uL, uEye; uniform int uMode; uniform float uLights, uNs, uHs, uHasDay; uniform vec2 uET;
-uniform vec4 uDR, uDOK;
+uniform vec4 uDR, uDOK; uniform sampler2D uElevLo; uniform float uHiK;
 // sharper day imagery near the ground: a 2x2 block of 2048 px tiles (90 x 90 degrees) streamed in around where you look
 vec4 det(sampler2D t, vec4 ok, out float w){
   vec2 d = vec2(fract(vUV.x - uDR.x), vUV.y - uDR.y)/uDR.zw; w = 0.;
@@ -163,8 +164,8 @@ vec4 det(sampler2D t, vec4 ok, out float w){
   float e = min(min(d.x,1.-d.x),min(d.y,1.-d.y)); w = f*smoothstep(0.,.03,e);
   return texture(t, d);
 }
-float H(vec2 u){ return texture(uElev,u).r*uHs; }
-float Mk(vec2 u){ return texture(uElev,u).g; }
+float H(vec2 u){ float a = texture(uElev,u).r; if (uHiK < 1.) a = mix(texture(uElevLo,u).r, a, uHiK); return a*uHs; }
+float Mk(vec2 u){ float a = texture(uElev,u).g; if (uHiK < 1.) a = mix(texture(uElevLo,u).g, a, uHiK); return a; }
 vec3 irid(float t){ return .55+.45*cos(6.2831853*(vec3(0.,.33,.67)+t)); }
 void main(){
   vec3 N = normalize(vN);
@@ -202,6 +203,8 @@ void main(){
     vec3 lcol = mix(dark ? vec3(0.) : vec3(.48,.5,.5), dark ? vec3(.92) : vec3(1.), step(dN, dl));
     col = mix(col, lcol, line*(dark ? .3 : .42)*.55);
     col *= mix(dark ? .5 : .82, 1., day);
+    float tw = fwidth(sd) + 1e-5, term = max(0., 1. - abs(sd)/(tw*1.1))*(dark ? .55 : .75), pc = cos(lon*3.);
+    col = mix(col, vec3(.86 + .1*pc, .9, .96 - .06*pc), term);
     vec3 warm = vec3(1.,.74,.5);
     col = dark ? col + pow(lt,vec3(1.5))*(1.-day)*1.5*warm*uLights : mix(col, vec3(.97,.7,.5), clamp(pow(lum,1.4)*(1.-day)*1.8,0.,.7)*uLights);
     col *= 1. - (dark ? .35 : .14)*fres;
@@ -222,6 +225,11 @@ void main(){
   vec3 col; float a;
   if (uMode == 1) { float s = smoothstep(-.35,.5,dot(qn,uSun)); col = mix(vec3(.25,.45,1.), vec3(.55,.78,1.), s); a = g*(.12+.88*s); }
   else { float s = smoothstep(-.7,.9,dot(qn,uL)); col = mix(vec3(1.), irid(dot(qn,uL)*.7+.1), .7*g1/max(g,1e-4)); a = g*(uMode==2 ? .45 : .6)*(.35+.65*s); }
+  // seen from far, the flat globe's halo: a soft lilac-to-mint rim (keeps the hand-over seamless)
+  float far = smoothstep(.6, 2.2, length(uEye) - 1.), hh = pow(max(0., 1. - (b - 1.)/.09), 3.)*step(0.,t);
+  vec3 fc = uMode == 1 ? vec3(.36,.6,1.) : mix(vec3(.88,.85,.97), vec3(.82,.94,.9), .5 + .5*dot(qn, uL));
+  float fa = hh*(uMode == 0 ? .5 : .28);
+  col = mix(col, fc, far); a = mix(a, fa, far);
   a = clamp(a,0.,1.); o = vec4(col*a, a);
 }`;
 const SHIP_VS = HEAD + `
@@ -370,7 +378,7 @@ export class CloseView {
     const u = ((this.lon.x + 180) / 360 % 1 + 1) % 1, vv = (90 - this.lat.x) / 180;
     const c0 = ((Math.floor(u * 8 - .5) % 8) + 8) % 8, r0 = Math.max(0, Math.min(2, Math.floor(vv * 4 - .5))), key = c0 + ',' + r0;
     if (key === this.dKey) return;
-    this.dKey = key; this.dR = [c0 / 8, r0 / 4, .25, .5]; this.dOK = [0, 0, 0, 0];
+    this.dKey = key; this.dR = [c0 / 8, r0 / 4, .25, .5]; this.dOK = [0, 0, 0, 0]; this.dAt = [0, 0, 0, 0];
     if (!this.tex.detD) {
       const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 13, gl.RGBA8, 4096, 4096);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -381,7 +389,7 @@ export class CloseView {
     this.tileImg = this.tileImg || new Map();
     for (let q = 0; q < 4; q++) {
       const cc = (c0 + (q & 1)) % 8, rr = r0 + (q >> 1), url = 'tex/day/' + cc + '_' + rr + '.jpg';
-      const put = (img) => { if (!this.alive || this.dKey !== key) return; gl.bindTexture(gl.TEXTURE_2D, this.tex.detD); gl.texSubImage2D(gl.TEXTURE_2D, 0, (q & 1) * 2048, (q >> 1) * 2048, gl.RGBA, gl.UNSIGNED_BYTE, img); gl.generateMipmap(gl.TEXTURE_2D); this.dOK[q] = 1; this.dirty = true; this.kick && this.kick(); };
+      const put = (img) => { if (!this.alive || this.dKey !== key) return; gl.bindTexture(gl.TEXTURE_2D, this.tex.detD); gl.texSubImage2D(gl.TEXTURE_2D, 0, (q & 1) * 2048, (q >> 1) * 2048, gl.RGBA, gl.UNSIGNED_BYTE, img); gl.generateMipmap(gl.TEXTURE_2D); this.dOK[q] = 1; this.dAt[q] = performance.now(); this.dirty = true; this.kick && this.kick(); };
       let img = this.tileImg.get(url);
       if (img && img.complete && img.naturalWidth) put(img);
       else { if (!img) { img = new Image(); img.decoding = 'async'; img.src = url; this.tileImg.set(url, img); if (this.tileImg.size > 8) this.tileImg.delete(this.tileImg.keys().next().value); } img.addEventListener('load', () => put(img), { once: true }); }
@@ -409,6 +417,8 @@ export class CloseView {
     const x = Mx[0] * q[0] + Mx[4] * q[1] + Mx[8] * q[2] + Mx[12], y = Mx[1] * q[0] + Mx[5] * q[1] + Mx[9] * q[2] + Mx[13], w = Mx[3] * q[0] + Mx[7] * q[1] + Mx[11] * q[2] + Mx[15];
     if (w <= 1e-9) return null; return [(x / w * .5 + .5) * this.W, (1 - (y / w * .5 + .5)) * this.H, w];
   }
+  // a world point (z-up, Earth radii, Earth-fixed) to [x, y, seen] on screen, for the app's own overlay
+  pj(v) { return w => { const p = yup(w), q = this.proj(v, p); if (!q) return [0, 0, false]; return [q[0], q[1], !this.occl(v, p) && q[0] > -200 && q[0] < this.W + 200 && q[1] > -200 && q[1] < this.H + 200]; }; }
   occl(v, p) { const d = sub(p, v.eye), L = Math.hypot(...d), u = mul(d, 1 / L), b = dot(v.eye, u), c = dot(v.eye, v.eye) - .998, disc = b * b - c; if (disc < 0) return false; const t = -b - Math.sqrt(disc); return t > 0 && t < L - 1e-6; }
   ray(v, x, y) {
     const a = this.W / this.H, nx = (x / this.W * 2 - 1) * T15 * a, ny = (1 - y / this.H * 2 + this.oy) * T15;
@@ -548,6 +558,7 @@ export class CloseView {
   up(e) {
     if (!this.pts.delete(e.pointerId)) return; const g = this.g; if (!g) return;
     if (g.two) { if (this.pts.size < 2) this.g = null; return; }
+    this.g = null; if (!g.moved && !g.tiltMode && !this.focus && !this.api.launch() && this.vLast && this.api.pick && e.type === 'pointerup') { this.api.pick(e, this.pj(this.vLast)); this.kick(); return; }
     this.g = null; if (!g.moved || g.tiltMode || this.focus || g.hist.length < 2) { this.maybeBack(); return; }
     const a = g.hist[0], b = g.hist[g.hist.length - 1], dt = Math.max(.016, (b[0] - a[0]) / 1000), vl = (b[1] - a[1]) / dt, vt = (b[2] - a[2]) / dt;
     to(this.lon, this.lon.x + vl * .3, vl, .8, 1); to(this.lat, Math.max(-85, Math.min(85, this.lat.x + vt * .3)), vt, .8, 1); this.kick();
@@ -598,7 +609,7 @@ export class CloseView {
   frame(dt, now) {
     this.size();
     // the textures the app has by now
-    this.texSet('elev', this.api.elev, false); if (this.hiImg) this.texSet('elevHi', this.hiImg, false); this.texSet('day', this.api.day && this.api.day(), true); this.texSet('night', this.api.night && this.api.night(), true);
+    this.texSet('elev', this.api.elev, false); if (this.hiImg && !this.tex.elevHi) { this.texSet('elevHi', this.hiImg, false); this.hiAt = performance.now(); } this.texSet('day', this.api.day && this.api.day(), true); this.texSet('night', this.api.night && this.api.night(), true);
     let mv = false;
     if (this.fl) { this.stepFly(dt); mv = true; } else for (const s of [this.lon, this.lat, this.ld, this.tilt, this.head]) mv = spStep(s, dt) || mv;
     const F = this.F = this.flight();
@@ -606,10 +617,11 @@ export class CloseView {
     // fades: in when opened, out when handed back
     if (this.leaving) { this.leaveT += dt; const a = 1 - ease(this.leaveT / .35); this.cv.style.opacity = this.ov.style.opacity = String(a); this.hud.style.opacity = String(a); if (a <= 0) { this.api.done && this.api.done(); return false; } mv = true; }
     else if (this.fadeIn < 1) { this.fadeIn = Math.min(1, this.fadeIn + dt / .35); const a = ease(this.fadeIn); this.cv.style.opacity = this.ov.style.opacity = String(a); this.hud.style.opacity = String(a); mv = true; }
-    const tk = F ? F.t.toFixed(2) : '', mode = this.api.mode(), key = [this.W, this.H, this.lon.x.toFixed(6), this.lat.x.toFixed(6), this.ld.x.toFixed(5), this.tilt.x.toFixed(3), this.head.x.toFixed(3), this.alt.toFixed(9), tk, mode, Math.floor(this.api.now() / 60000), !!this.tex.day, !!this.tex.night].join('|');
-    if (key === this.fkey && !this.dirty) return mv || !!this.g;
+    const tk = F ? F.t.toFixed(2) : '', mode = this.api.mode(), key = [this.W, this.H, this.lon.x.toFixed(6), this.lat.x.toFixed(6), this.ld.x.toFixed(5), this.tilt.x.toFixed(3), this.head.x.toFixed(3), this.alt.toFixed(9), tk, mode, Math.floor(this.api.now() / 1000), !!this.tex.day, !!this.tex.night, this.api.overKey ? this.api.overKey() : ''].join('|');
+    if (key === this.fkey && !this.dirty && !this.ramping) return mv || !!this.g;
     this.fkey = key; this.dirty = false;
-    const v = this.view(); this.render(v, F, mode); this.overlay(v, F, mode); this.readout(v, F);
+    const v = this.view(); this.vLast = v; this.render(v, F, mode); this.overlay(v, F, mode); this.readout(v, F);
+    if (this.api.over && !this.leaving) this.api.over(this.pj(v), this.W, this.H, this.dpr);
     this.api.onChange && this.api.onChange();
     return true;
   }
@@ -628,12 +640,21 @@ export class CloseView {
     const T = (unit, k, name) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, this.tex[k] || this.tex.elev); gl.uniform1i(u[name], unit); };
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tex.elevHi || this.tex.elev); gl.uniform1i(u.uElev, 0); T(1, 'day', 'uDay'); T(2, 'night', 'uNight');
     const dOn = md === 1 && v.altE < .6 && this.dR && this.tex.detD; this.detail(v, md); T(3, dOn ? 'detD' : 'day', 'uDetD');
-    gl.uniform4fv(u.uDR, this.dR || [0, 0, .25, .5]); gl.uniform4fv(u.uDOK, dOn ? this.dOK : [0, 0, 0, 0]);
+    gl.uniform4fv(u.uDR, this.dR || [0, 0, .25, .5]);
+    // each sharper tile fades in over half a second (no pop), the way map engines blend a finer level over a coarser one
+    const nowP = performance.now(), ramp = this.dOK ? this.dOK.map((k, i) => k ? ease(Math.min(1, (nowP - this.dAt[i]) / 520)) : 0) : [0, 0, 0, 0];
+    this.ramping = dOn && ramp.some((r, i) => this.dOK[i] && r < 1); gl.uniform4fv(u.uDOK, dOn ? ramp : [0, 0, 0, 0]);
+    // the 8K relief takes over from the 2K one the same way
+    const hk = this.hiAt ? ease(Math.min(1, (nowP - this.hiAt) / 600)) : 0; if (this.hiAt && hk < 1) this.ramping = true;
+    gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, this.tex.elev); gl.uniform1i(u.uElevLo, 4); gl.uniform1f(u.uHiK, this.tex.elevHi ? hk : 1);
     const eA = this.exag(v.altE), hs = 255 / 248;
     gl.uniform1f(u.uHs, hs); gl.uniform2f(u.uET, 1 / (this.eW || 2048), 1 / (this.eH || 1024)); gl.uniformMatrix4fv(u.uVP, false, v.VP); gl.uniform3fv(u.uEye, v.eye); gl.uniform3fv(u.uSun, sun); gl.uniform3fv(u.uL, Ls);
     gl.uniform1f(u.uDisp, HR * eA); gl.uniform1f(u.uNs, HR * Math.max(eA, 3)); gl.uniform1i(u.uMode, md); gl.uniform1f(u.uHasDay, this.tex.day ? 1 : 0); gl.uniform1f(u.uLights, this.tex.night ? 1 : 0);
     gl.drawElements(gl.TRIANGLES, this.nE, gl.UNSIGNED_INT, 0);
     gl.disable(gl.CULL_FACE);
+    // every catalogued craft, as on the flat globe, hidden behind the planet
+    { const sw = this.api.swarm && this.api.swarm(); if (sw) { if (!this.sw || this.swCat !== sw.cat) { this.sw = makeSwarm(gl, sw.cat) || null; this.swCat = sw.cat; }
+      if (this.sw) { gl.disable(gl.DEPTH_TEST); this.sw.draw({ M: [1, 0, 0, 0, 1, 0, 0, 0, 1], C: [0, 0], VP: [this.cv.width, this.cv.height], R: 1, dpr: this.dpr, PV: v.VP, eye: v.eye, ...sw.o }); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.enable(gl.DEPTH_TEST); gl.useProgram(E.p); } } }
     // the vehicles, each in its own depth range so they stay sharp up close; they fade in as the pearl fades out
     if (F) {
       const env = this.env(md, F.ship.p, sun), Lm = md === 1 ? sun : Ls;
