@@ -43,7 +43,9 @@ export function launchPath(l) {
   const at = t => {
     let th, h, v;
     if (t <= tS) { const a = asc(Math.max(0, t)); th = a.s / R_E; h = a.h; v = a.v; }
-    else { th = sI + nO * (t - tS); h = hI; v = vI; if (tEnt != null && t > tEnt) { const u = Math.min(1, (t - tEnt) / Math.max(60, tEnd - tEnt)); h = hI * (1 - u * u * (3 - 2 * u)) * (1 - .6 * u) + 0; v = vI * (1 - .9 * u); } }
+    else { th = sI + nO * (t - tS); h = hI; v = vI;
+      // entry: the air takes the speed away (it reaches the water slow), so the ground covered grows ever more slowly
+      if (tEnt != null && t > tEnt) { const Dn = Math.max(60, tEnd - tEnt), u = Math.min(1, (t - tEnt) / Dn); h = hI * (1 - u * u * (3 - 2 * u)) * (1 - .6 * u); v = vI * Math.pow(1 - u, 1.6); th = sI + nO * (tEnt - tS) + nO * Dn * (1 - Math.pow(1 - u, 2.6)) / 2.6; } }
     const k = 1 + h / R_E, c = Math.cos(th), s = Math.sin(th), q = [0, 1, 2].map(i => (p0[i] * c + d0[i] * s) * k);
     // the climb is laid out over the turning ground (a rocket starts with the Earth's spin); the orbit turns away from it
     return { p: spin(q, Math.max(0, t - tS)), h, v, dr: th * R_E };
@@ -52,17 +54,35 @@ export function launchPath(l) {
   let booster = null;
   const b = (l.boosters || [])[0], tSep = find(ev, /stage sep|hot.?stag|meco/i, 0);
   if (b && b.landing && b.landing.attempt && tSep != null) {
-    const L = b.landing, tLand = find(ev, /landing|catch|touchdown|splash/i, tSep + 30) ?? tSep + 420;
+    const L = b.landing, tLand = find(ev, /catch|touchdown|splash/i, tSep + 30) ?? find(ev, /landing(?!\s*burn)/i, tSep + 30) ?? find(ev, /landing/i, tSep + 30) ?? tSep + 420;   // the moment it is down, not the burn before
     let gL = null;
     if (L.lat != null && L.lon != null) gL = ecef(L.lat, L.lon);
     else if (/^(RTLS|catch)$/i.test(L.kindAbbr || '') || /^LZ|landing zone|tower|mechazilla|chopstick|\bpad\b/i.test((L.whereAbbr || '') + ' ' + (L.where || ''))) gL = p0;
     else if (L.km) { const k = L.km / R_E; gL = [0, 1, 2].map(i => p0[i] * Math.cos(k) + d0[i] * Math.sin(k)); }
     if (gL) {
       const s0 = at(tSep), g0 = spin(nrm(spin(s0.p, -tSep)), 0); // where it separated, over the ground at that moment (Earth-fixed)
-      const gs = nrm(s0.p), h0 = s0.h, top = Math.max(h0 + 25, 100);
+      const gs = nrm(s0.p), h0 = s0.h, vz0 = at(tSep + .5).h - at(tSep - .5).h;   // km, km/s
+      // its height: a coast up to the top after the boostback, a fall the air slows to about 300 m/s near the ground,
+      // then the landing burn slows it at a steady rate to a stop at the touchdown (or the catch)
+      const tLb = Math.min(tLand - 6, find(ev, /landing burn/i, tSep + 30) ?? tLand - (starship ? 12 : 26)), Tb = tLand - tLb;
+      const tEb = starship ? null : find(ev, /entry burn/i, tSep + 30), hMax = starship ? 2.2 : 3.6;   // km: where the landing burn lights
+      // the fall from the top (seconds after it, at absolute time tA + T): drag-limited, with the entry burn if there is one
+      const sim = (top, tA, upto) => { const g = 9.81, c = g / (230 * 230), out = []; let h = top * 1000, v = 0, T = 0;
+        while (T < 2000) { if (upto == null ? h <= hMax * 1000 : T >= upto) break; out.push(h / 1000); for (let k = 0; k < 2; k++) { const t = tA + T, eb = tEb != null && t >= tEb && t < tEb + 22 ? 28 : 0, a = g - c * Math.exp(-h / 8500) * v * v - eb; v = Math.max(0, v + a * .25); h -= v * .25; T += .25; } }
+        return { T, v, h, out }; };
+      let top = Math.max(h0 + 25, 100), tA = tSep + 60, F = null;
+      for (let it = 0; it < 6; it++) { F = sim(top, tA); tA = tLb - F.T; if (tA < tSep + 25) { top = h0 + (top - h0) * .8; tA = tSep + 25; } }
+      tA = Math.max(tSep + 10, tA); F = sim(top, tA, tLb - tA); const FT = F.out; FT.push(F.h / 1000);
+      const hb = F.h / 1000, vb = Math.min(F.v / 1000, 3 * hb / Tb);   // the state at the landing burn (km, km/s)
+      const hAt = t => {
+        if (t <= tSep) return h0;
+        if (t < tA) { const d = tA - tSep, x = (t - tSep) / d, h1 = x * x * x - 2 * x * x + x, h2 = -2 * x * x * x + 3 * x * x; return h0 * (1 - h2) + top * h2 + vz0 * d * h1; }   // Hermite: leaves at its climb rate, stops at the top
+        if (t < tLb) { const k = (t - tA) / .5, i = Math.max(0, Math.min(FT.length - 2, Math.floor(k))), f = Math.min(1, k - i); return FT[i] * (1 - f) + FT[i + 1] * f; }
+        const x = Math.min(1, (t - tLb) / Tb); return Math.max(0, hb * (2 * x * x * x - 3 * x * x + 1) - vb * Tb * (x * x * x - 2 * x * x + x));   // Hermite: lands at rest
+      };
       // after separation it keeps coasting downrange for a while (its speed is still the stack's), then the boostback turns it home
       const fwd = tau => nrm(at(tSep + 38 * (1 - Math.exp(-Math.max(0, tau) / 24))).p);
-      booster = { tSep, tLand, at: t => { const u = Math.max(0, Math.min(1, (t - tSep) / (tLand - tSep))), w = u < .08 ? 0 : u > .85 ? 1 : (x => x * x * (3 - 2 * x))((u - .08) / .77), gp = slerp(fwd(t - tSep), gL, w), h = (1 - u) * h0 + 4 * u * (1 - u) * (top - h0 * .5) * (1 - u * .2); return { p: gp.map(x => x * (1 + Math.max(0, h) / R_E)), h: Math.max(0, h) }; }, ground: gL, label: L.whereAbbr || L.where || '' };
+      booster = { tSep, tLand, tLb, top, at: t => { const u = Math.max(0, Math.min(1, (t - tSep) / (tLand - tSep))), w = u < .08 ? 0 : u > .85 ? 1 : (x => x * x * (3 - 2 * x))((u - .08) / .77), gp = slerp(fwd(t - tSep), gL, w), h = hAt(t); return { p: gp.map(x => x * (1 + Math.max(0, h) / R_E)), h: Math.max(0, h) }; }, ground: gL, label: L.whereAbbr || L.where || '' };
       void g0; void gs;
     }
   }

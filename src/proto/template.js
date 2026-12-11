@@ -2,6 +2,7 @@
 import { html } from './html.js';
 import { LaunchesTab } from '../launch/LaunchesTab.js';
 import { LaunchDay, Drum } from '../launch/LaunchDay.js';
+import { ReplayPanel } from '../launch/ReplayPanel.js';
 
 export default function template(v) {
   return html`<div class="ap ${v.rootCls}" ref=${v.rootRef} onPointerMove=${v.onMove} onPointerLeave=${v.onLeave} onPointerDown=${v.onDown}>
@@ -201,6 +202,7 @@ ${v.tabOrbit ? html`
 <button class="lens okey" data-lit="1" aria-label=${v.gmKeyLabel} title=${v.gmKeyLabel} aria-expanded=${v.gmenuOpen} onClick=${v.toggleGmenu}><span class="pr spec"></span><span class="gl"><span class="osph mini ${v.gmCurK}" data-lit="1"></span></span></button>
 </div>
 
+${v.rp ? html`<${ReplayPanel} key=${v.rp.key} L=${v.rp.L} dark=${v.darkOn} start=${v.rp.start} onTime=${v.rp.onTime} onExit=${v.rp.onExit} />` : null}
 <div class="olegend mono"><span><i class="lg seam lit"></i>Flown</span><span><i class="lg dots"></i>Next orbit</span><span><i class="lg pearl"></i>Day and night</span></div>
 <div class="mono ohint">${v.gHint}</div>
 </section>
@@ -208,7 +210,7 @@ ${v.tabOrbit ? html`
 <div class="sidein" ref=${v.sideRef}>
 <div class="sunk odet" data-lit="1">
 <div style="display:flex;align-items:center;gap:10px"><span class="seam lit" style="width:4px;height:20px;flex:0 0 auto"></span><div style="min-width:0"><div class="mono">${v.od.kind}</div><div style="font-family:'Red Hat Display',sans-serif;font-weight:600;font-size:24px;line-height:1.15">${v.od.name}</div></div></div>
-${v.od.launch && (v.od.launch.timeline || []).length ? html`<div class="odrum"><${Drum} key=${v.od.launch.id} l=${v.od.launch} dark=${v.darkOn} preview=${true} replay=${true} onTime=${v.od.onTime} /></div>` : null}
+${v.od.launch && (v.od.launch.timeline || []).length ? html`<div class="odrum"><${Drum} key=${v.od.launch.id + ':' + v.rpEpoch} l=${v.od.launch} dark=${v.darkOn} preview=${true} replay=${true} start=${v.od.start} onTime=${v.od.onTime} onReplay=${v.od.onReplay} /></div>` : null}
 <div class="ofacts">${(v.od.facts || []).map((fa) => html`<div><div class="mono">${fa.k}</div><div class="ofv">${fa.v}<span>${fa.u}</span></div></div>`)}</div>
 <div class="mono" style="margin-top:12px;color:var(--ink)">${v.od.over}</div>
 ${v.odMore ? html`<button class="xgo xodm" onClick=${v.odMore.go}>${v.odMore.label} ›</button>` : null}

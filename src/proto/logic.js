@@ -87,7 +87,7 @@ export class Logic extends Component {
     this.offCat = onCatalog(() => { this.OB = null; this.gK = ''; this.forceUpdate(); });
     this.reduce = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
     this.iv = setInterval(() => { if (!document.hidden) this.setState({ now: Date.now() }); }, 1000);
-    this.onKey = e => { this.poke(); if (e.key === 'Escape' && (this.state.about || this.state.snd)) { this.setState({ about: false, snd: false }); return; } if (e.key === 'Escape' && (this.state.more || this.state.ddOpen)) { this.setState({ more: false, ddOpen: false }); return; } if (e.key === 'Escape' && this.state.gmenu) { this.setState({ gmenu: false }); return; } if (e.key === 'Escape' && (this.state.amb || this.state.sheet)) { if (this.state.amb) this.exitAmb(); this.setState({ sheet: false }); return; }
+    this.onKey = e => { this.poke(); if (e.key === 'Escape' && this.state.rpm) { this.exitRp(); return; } if (e.key === 'Escape' && (this.state.about || this.state.snd)) { this.setState({ about: false, snd: false }); return; } if (e.key === 'Escape' && (this.state.more || this.state.ddOpen)) { this.setState({ more: false, ddOpen: false }); return; } if (e.key === 'Escape' && this.state.gmenu) { this.setState({ gmenu: false }); return; } if (e.key === 'Escape' && (this.state.amb || this.state.sheet)) { if (this.state.amb) this.exitAmb(); this.setState({ sheet: false }); return; }
       const typing = e.target && e.target.closest && e.target.closest('input, textarea, select, [contenteditable]'); if (typing || this.state.tab !== 'orbit' || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === 'Escape') this.deselect(); else if ((e.key === '+' || e.key === '=') && this.gv) this.gZoomTo((this.gv.zt || 1) * 1.6); else if (e.key === '-' && this.gv) this.gZoomTo((this.gv.zt || 1) / 1.6); else if (e.key === '0' && this.gv) this.gZoomTo(1); };
     window.addEventListener('keydown', this.onKey);
@@ -136,6 +136,7 @@ export class Logic extends Component {
   }
   componentWillUnmount() { window.removeEventListener('keydown', this.onPalKey, true); window.removeEventListener('pointerdown', this.onPalPress, true); window.removeEventListener('popstate', this.onHist); window.removeEventListener('hashchange', this.onHist); this.offTips && this.offTips(); this.offSnd && this.offSnd(); this.offFirst && this.offFirst(); clearTimeout(this.lto); clearTimeout(this.gTo); window.removeEventListener('resize', this.onDoorResize); this.offIn && this.offIn(); this.offHome && this.offHome(); this.offSt && this.offSt(); this.offLL && this.offLL(); this.offCat && this.offCat(); clearInterval(this.iv); clearTimeout(this.nt); cancelAnimationFrame(this.raf); cancelAnimationFrame(this.lr); cancelAnimationFrame(this.lq); this.gStop(); clearTimeout(this.idT); this.limbTok = -1; window.removeEventListener('keydown', this.onKey); document.removeEventListener('fullscreenchange', this.onFs); if (this.bodyEl) this.bodyEl.removeEventListener('scroll', this.onScroll); try { this.ro && this.ro.disconnect(); this.io && this.io.disconnect(); } catch (e) {} this.releaseWake(); }
   componentDidUpdate(pp) {
+    if (this.state.rpm && ((this.state.tab || 'now') !== 'orbit' || !String(this.state.osel || '').startsWith('L:'))) this.exitRp();
     if (pp.tab !== this.props.tab && this.props.tab && TAB_OF_PROP(this.props.tab) !== this.state.tab) this.setState({ tab: TAB_OF_PROP(this.props.tab) });
     if (pp.scenario !== this.props.scenario) { this.setState({ start: Date.now(), now: Date.now(), sel: null, skyPreview: false, skyLeft: false, movedSeen: false, skyStart: Date.now() }); return; }
     this.mDirty = true; this.kick(); this.queueLimb(); this.paintSky(); this.placeDoor();
@@ -151,8 +152,12 @@ export class Logic extends Component {
   kick() { if (this.lto && this.lloop) { clearTimeout(this.lto); this.lto = 0; this.raf = requestAnimationFrame(this.lloop); } this.gKick(); }
   gKick() { if (this.gTo && this.gLoop) { clearTimeout(this.gTo); this.gTo = 0; this.graf = requestAnimationFrame(this.gLoop); } if (this.closeV && this.closeV.alive) this.closeV.kick(); }
   // a launch chosen on the globe: its planned path (estimated) and the time the drum is showing
-  lpSel() { const id = String(this.state.osel || ''); if (!id.startsWith('L:')) return null; const lv = launchById(id.slice(2)), ar = archived(id.slice(2)), l = lv && ((lv.timeline || []).length || !ar) ? lv : ar || lv; // a past flight without a published plan replays from the archive's typical one if (!l) return null;
+  lpSel() { const id = String(this.state.osel || ''); if (!id.startsWith('L:')) return null; const lv = launchById(id.slice(2)), ar = archived(id.slice(2)), l = lv && ((lv.timeline || []).length || !ar) ? lv : ar || lv; if (!l) return null; // a past flight without a published plan replays from the archive's typical one
     if (!this.lpC || this.lpC.id !== l.id || this.lpC.net !== l.net) this.lpC = { id: l.id, net: l.net, l, P: launchPath(l) }; return this.lpC.P ? this.lpC : null; }
+  // replay mode: the side panel slides away and the replay panel takes the right of the globe
+  enterRp(s) { if (!this.lpSel()) return; this.rpStart = s; this.setState({ rpm: true, follow: true, gTouched: true, gmenu: false }); this.gKick(); }   // follow: the globe keeps the rocket in view
+  exitRp() { if (!this.state.rpm) return; replayIgnitionStop(); this.setState({ rpm: false, rpEpoch: (this.state.rpEpoch || 0) + 1 }); this.gKick(); }
+  lpSetT(s, t0) { const v = Math.abs(s - ((Date.now() - t0) / 1000)) < 1 ? null : s; if ((v == null) !== (this.lpS == null) || (v != null && Math.abs(v - this.lpS) > 1e-3)) { const was = this.lpS; if (v != null && was != null) { const d = v - was; if (d > 0 && d < 2 && was < -3.2 && v >= -3.2) replayIgnition(v); else if (d < 0 || d > 30) replayIgnitionStop(); } else replayIgnitionStop(); this.lpS = v; this.gKick(); } }
   lpTime(L) { const met = (Date.now() - Date.parse(L.l.net)) / 1000; return this.lpS != null ? this.lpS : met; }
   openPath(id, from) {
     if ((this.state.tab || 'now') !== 'orbit') { this.saveTab(); this.setState({ ret: { tab: this.state.tab || 'now', hash: location.hash, scroll: this.scrollSnap(), label: from || this.placeLabel() } }); }
@@ -1122,6 +1127,7 @@ void main() {
       try {
         const api = {
           mode: () => this.gMode(), now: () => Date.now(), elev: this.texImg, day: () => this.img_day, night: () => this.img_night, motion: () => this.motionOn(),
+          panel: () => !!this.state.rpm,
           launch: () => { const L = this.lpSel(); return L ? { P: L.P, l: L.l } : null; }, time: () => { const L = this.lpSel(); return L ? this.lpTime(L) : null; },
           say: t => this.say(t),
           over: (pj, W0, H0, dpr) => this.gDrawOverPJ(pj, W0, H0, dpr),
@@ -1177,8 +1183,9 @@ void main() {
     const key = [W0, H0, this.rootEl.className, Math.round(v.lon * 50 * v.zoom), Math.round(v.lat * 50 * v.zoom), v.zoom.toFixed(4), v.rev.toFixed(3), this.state.osel, this.state.shell, Math.floor(t / 1000), this.lpS == null ? '' : this.lpS.toFixed(2), sweepT < 0 ? -1 : Math.round(sweepT * 600), gm.cur, ga ? tt.toFixed(3) : -1].join('|');
     if (key === this.gK) return busy || ga ? (hand || ga ? 0 : passive) : toSec;
     if (busy && !ga && !hand && now - (this.gLast || 0) < passive - 4) return passive - (now - (this.gLast || 0)); this.gK = key; this.gLast = now;
+    // in a replay the globe is centred in what the replay panel leaves free
     const br = ga && ga.kind === 4 ? .02 * Math.sin(Math.PI * Math.min(1, Math.max(0, (tt - (ga.spread + .22 + ga.dur - .15)) / .6))) : 0;
-    const W = Math.round(W0 * dpr), H = Math.round(H0 * dpr), R0 = baseR * v.zoom * (1 + br), cx0 = W0 / 2, cy0 = H0 * .53, R = R0 * dpr; this.gR = R0; this.gBase = baseR; this.gC = [cx0, cy0];
+    const W = Math.round(W0 * dpr), H = Math.round(H0 * dpr), R0 = baseR * v.zoom * (1 + br), wide = (this.rootEl ? this.rootEl.clientWidth : W0) >= 900, cx0 = this.state.rpm && wide ? (W0 - Math.min(400, W0 - 32) - 32) / 2 : W0 / 2, cy0 = this.state.rpm && !wide ? H0 * .2 : H0 * .53, R = R0 * dpr; this.gR = R0; this.gBase = baseR; this.gC = [cx0, cy0];
     const B = this.gBasis(), dark = gm.cur !== 'ixora';
     const Lv = [-.55, .62, .56], ll = Math.hypot(...Lv), Lw = [0, 1, 2].map(i => (Lv[0] * B.E[i] + Lv[1] * B.N[i] + Lv[2] * B.C[i]) / ll);
     const dd = new Date(t), doy = (t - Date.UTC(dd.getUTCFullYear(), 0, 0)) / 864e5, rr = Math.PI / 180, dec = 23.44 * Math.sin(2 * Math.PI * (284 + doy) / 365) * rr, sLon = -((dd.getUTCHours() + dd.getUTCMinutes() / 60) - 12) * 15 * rr, S = [Math.cos(dec) * Math.cos(sLon), Math.cos(dec) * Math.sin(sLon), Math.sin(dec)];
@@ -1218,6 +1225,7 @@ void main() {
   // what the swarm shows right now: the chosen craft, a focused group or Starlink shell, hidden groups
   swOpts(t, light, show) {
     const so = this.orbObjs().find(o => o.id === this.state.osel);
+    if (this.state.rpm) show = 0;   // a replay shows the flight, not the sky's other traffic
     return { tMs: t, gmst: realGmst(t), light, sel: so && so.cat != null ? so.cat : -1, hov: -1, show, only: (() => { const d = this.groupDefs().find(x => x[0] === (this.state.osel === 'stl' ? 'g:starlink' : this.state.osel)); return d ? d[2] : null; })(), hide: this.hiddenGroups(), shell: this.state.osel === 'stl' ? this.state.shell : -1, lift: this.state.osel === 'stl' && this.state.shell < 0 ? 1.15 : 2, hidIdx: this.orbObjs().filter(o => o.cat != null && this.isHidden(o.id)).map(o => o.cat).slice(0, 4) };
   }
   // the overlay for the tilted globe: the same craft, orbits and wakes, placed by its perspective camera (pj: world point -> [x, y, seen])
@@ -1231,10 +1239,10 @@ void main() {
     const show = Math.max(0, Math.min(1, (rev - .6) / .4)); if (!show) return; g.globalAlpha = show;
     const P = pj || (w => { const x = w[0] * B.E[0] + w[1] * B.E[1] + w[2] * B.E[2], y = w[0] * B.N[0] + w[1] * B.N[1] + w[2] * B.N[2], z = w[0] * B.C[0] + w[1] * B.C[1] + w[2] * B.C[2]; return [cx + x * R, cy - y * R, z >= 0 || x * x + y * y > 1]; });
     const ink = dark ? '236,232,223' : '29,32,33';
-    const OB = this.orbObjs().filter(o => !this.isHidden(o.id)); if (sel && this.isHidden(sel.id)) sel = null;
+    const rpm = !!this.state.rpm, OB = rpm ? [] : this.orbObjs().filter(o => !this.isHidden(o.id)); if (sel && (rpm || this.isHidden(sel.id))) sel = null;
     // Starlink: a faint shell of points
     g.fillStyle = 'rgba(' + ink + ',' + (dark ? .42 : .38) + ')';
-    if (!catalog()) for (const s of this.SL) { const p = P(this.satPos(s, t)); if (p[2]) { g.beginPath(); g.arc(p[0], p[1], .9, 0, 6.283); g.fill(); } }
+    if (!catalog() && !rpm) for (const s of this.SL) { const p = P(this.satPos(s, t)); if (p[2]) { g.beginPath(); g.arc(p[0], p[1], .9, 0, 6.283); g.fill(); } }
     // each station's orbit plane as a hairline loop; hidden where the planet is in front
     for (const o of OB) {
       const on = sel && o.id === sel.id; g.strokeStyle = 'rgba(' + (on ? o.col : ink) + ',' + (on ? .55 : .2) + ')'; g.lineWidth = on ? 1 : .8; g.beginPath(); let pen = false;
@@ -1319,7 +1327,7 @@ void main() {
       passCut: l.status === 'Hold' ? 'amb' : dtS < 0 && dtS > -P.tEnd - 60 ? 'lit' : 'pearl', passT: dtS > 0 ? 'Liftoff in ' + this.inStr(dtS) + '.' : dtS > -P.tEnd ? 'In flight.' : done ? ({ Success: 'Flew successfully', Failure: 'Failed', 'Partial Failure': 'Partial failure' })[l.status] + ' · ' + when + '.' : 'Flight plan complete.',
       passD: dtS > -P.tEnd ? 'Drag the drum to move the rocket along its path, or play the plan.' : 'Press play on the drum to replay the flight, or drag it.',
       passAct: l.archived ? (vp ? () => this.navGo({ tab: 'explore', path: vp }, 'In orbit') : null) : () => { try { history.replaceState(null, '', '#launch/' + l.id); } catch (e) {} this.setState({ tab: 'launches' }); }, passBtn: l.archived ? rk : 'Details',
-      onTime: s => { const v = Math.abs(s - ((Date.now() - t0) / 1000)) < 1 ? null : s; if ((v == null) !== (this.lpS == null) || (v != null && Math.abs(v - this.lpS) > 1e-3)) { const was = this.lpS; if (v != null && was != null) { const d = v - was; if (d > 0 && d < 2 && was < -3.2 && v >= -3.2) replayIgnition(v); else if (d < 0 || d > 30) replayIgnitionStop(); } else replayIgnitionStop(); this.lpS = v; this.gKick(); } } };
+      onTime: s => { if (!this.state.rpm) this.lpSetT(s, t0); }, rpTime: s => this.lpSetT(s, t0), onReplay: s => this.enterRp(s), start: this.lpS == null ? null : this.lpS };
   }
   poke() { if (!this.state.amb) return; if (this.state.idle) this.setState({ idle: false }); clearTimeout(this.idT); this.idT = setTimeout(() => { if (this.state.amb) this.setState({ idle: true }); }, 2600); }
   drawLimb() {
@@ -1588,7 +1596,7 @@ void main() {
     if (st.passAlert && (sc !== 'Live' || LP)) watchRows.push({ tag: 'Alert on', name: 'ISS pass · tonight', when: this.p2(pt.getHours()) + ':' + this.p2(pt.getMinutes()) + ' · rises ' + Lb.r + ' · ' + Lb.he + '° high', cut: 'pearl', tagColor: okC, alerts: '1 alert · 5 min', pick: () => this.setState({ skyPreview: true, skyLeft: false, skyStart: Date.now(), sel: null }) });
     // ---------- In orbit ----------
     const tab = st.tab || 'now', tabOrbit = tab === 'orbit', tabLaunches = tab === 'launches', tabExplore = tab === 'explore';
-    let od = null, orows = [];
+    let rp = null, od = null, orows = [];
     if (tabOrbit) {
       const OB = this.orbObjs(), tn = Date.now(), deg = Math.PI / 180, ll = o => { const p = this.satPos(o, tn), la = Math.asin(p[2] / Math.hypot(...p)) / deg, lo = Math.atan2(p[1], p[0]) / deg; return Math.abs(la).toFixed(0) + '°' + (la >= 0 ? 'N' : 'S') + ' ' + Math.abs(lo).toFixed(0) + '°' + (lo >= 0 ? 'E' : 'W'); };
       const spd = o => o.spd || Math.round(Math.sqrt(398600.4 / (6371 + o.alt)) * 3600 / 100) * 100, pt0 = new Date(st.start + passOff * 1000), ptx = this.p2(pt0.getHours()) + ':' + this.p2(pt0.getMinutes());
@@ -1605,7 +1613,7 @@ void main() {
       }
       if (o && !PASS[o.id]) PASS[o.id] = ['', o.kind + (o.norad ? ' · NORAD ' + o.norad : ''), o.cospar ? '· launch ID ' + o.cospar : '', null];
       const LPs = this.lpSel();
-      if (LPs) od = this.lpOd(LPs);
+      if (LPs) { od = this.lpOd(LPs); if (st.rpm) rp = { L: LPs, start: this.rpStart, onTime: od.rpTime, onExit: this.exitRpFn || (this.exitRpFn = () => this.exitRp()), key: LPs.l.id + ':' + (st.rpEpoch || 0) }; }
       else if (o) od = { name: o.name, kind: o.kind + (o.crew ? ' · ' + o.crew + ' aboard' : ' · uncrewed'), facts: [{ k: 'Height', v: o.alt, u: 'km' }, { k: 'Speed', v: spd(o).toLocaleString('en'), u: 'km/h' }, { k: 'Once round', v: o.P.toFixed(1), u: 'min' }, { k: 'Orbit tilt', v: o.inc.toFixed(1), u: '°' }], over: 'Now over ' + ll(o), hasChips: o.chips.length > 0, chips: o.chips, chipTitle: o.chipTitle || '', passCut: PASS[o.id][0], passT: PASS[o.id][1], passD: PASS[o.id][2], passBtn: PASS[o.id][4] || 'Tonight', passAct: PASS[o.id][3] };
       else if (st.osel === 'none') {
         const crew = OB.filter(x => x.crew).length, nG = this.groupDefs().filter(d => { const g2 = this.groupStats(d[2]); return g2 && g2.n; }).length;
@@ -1651,7 +1659,7 @@ void main() {
       installOn: /[?&]install\b/.test(location.search) && canInstall() && !isInstalled(), doInstall: () => install(),
       slUp: 'Starlink · ' + (catalog() ? (catalog().counts.starlink || 0).toLocaleString('en') : '7,600+') + ' up',
       oq: st.oq || '', oqRows, oqNone: !!st.oq && !oqRows.length, oqOn: !!catalog(), oqPh: catalog() ? 'Search ' + catalog().n.toLocaleString('en') + ' satellites' : 'Loading satellites…', oqIn: e => this.setState({ oq: e.currentTarget.value }), oqKey: e => { if (e.key === 'Enter' && oqHits.length) this.pickCat(oqHits[0]); if (e.key === 'Escape') this.setState({ oq: '' }); },
-      rootCls: (dark ? 'dk' : '') + (sky ? ' sky' : '') + (ambient ? ' ambient' : '') + (ambient && st.idle ? ' idle' : ''), idleCls: st.amb && st.idle ? 'idle' : '', poke: () => this.poke(), decoRef: n => { if (!n || n === this.decoEl) return; this.topoSig = ''; this.decoEl = n; }, rootRef: n => { this.rootEl = n; },
+      rootCls: (dark ? 'dk' : '') + (sky ? ' sky' : '') + (ambient ? ' ambient' : '') + (ambient && st.idle ? ' idle' : '') + (st.rpm ? ' rpm' : ''), idleCls: st.amb && st.idle ? 'idle' : '', poke: () => this.poke(), decoRef: n => { if (!n || n === this.decoEl) return; this.topoSig = ''; this.decoEl = n; }, rootRef: n => { this.rootEl = n; },
       ambientOn: st.amb, enterAmbient: () => this.enterAmb(), exitAmbient: () => this.exitAmb(),
       banner, ev, sel: !!selEv, heroLabel: sky ? 'ISS pass' : 'Next launch',
       sndHero: { id: ev.id, status, rem, t0: tms, live, sky, up, watched: String(ev.id).startsWith('ll:') && !!readWatch()[ev.id.slice(3)], next: heroIsNext },
@@ -1680,7 +1688,7 @@ void main() {
       openPath: (id, from) => this.openPath(id, from),
       ldPath: () => { const w = readWatch(), L = allLaunches().find(x => w[x.id] && launchDayOn(x)); if (L) this.openPath(L.id); },
       ldHide: () => { const w = readWatch(), L = allLaunches().find(x => w[x.id] && launchDayOn(x)); if (L) this.setState({ ldOff: L.id }); },
-      tabNow: !tabOrbit && !tabLaunches && !tabExplore, tabOrbit, tabLaunches, tabExplore, sayFn: this.sayFn || (this.sayFn = t => this.say(t)), darkOn: !!this.props.dark, od: od || { facts: [], chips: [] }, orows, oUtc: this.p2(new Date().getUTCHours()) + ':' + this.p2(new Date().getUTCMinutes()),
+      tabNow: !tabOrbit && !tabLaunches && !tabExplore, tabOrbit, tabLaunches, tabExplore, sayFn: this.sayFn || (this.sayFn = t => this.say(t)), darkOn: !!this.props.dark, od: od || { facts: [], chips: [] }, rp, rpEpoch: st.rpEpoch || 0, orows, oUtc: this.p2(new Date().getUTCHours()) + ':' + this.p2(new Date().getUTCMinutes()),
       gRef: n => { if (!n || n === this.gEl) return; this.gStop(); this.gEl = n; this.gStart(); }, ovRef: n => { if (n) this.ovEl = n; },
       gDown: e => { const v = this.gv; if (!v) return; if (e.pointerType === 'mouse' && (e.shiftKey || e.button === 2)) { e.preventDefault(); this.openClose({ grab: e }); return; } const P = this.gPts || (this.gPts = new Map()); const [x, y] = this.gPt(e); P.set(e.pointerId, { x, y }); v.touch = performance.now(); v.fly = false; try { e.currentTarget.setPointerCapture(e.pointerId); } catch (x2) {} if (st.follow || !st.gTouched) this.setState({ follow: false, gTouched: true });
         if (P.size >= 2) { const [a, b] = [...P.values()], mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2; v.drag = null; v.pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, z0: v.zoom || 1, p: this.gUnproj(mx, my), moved: false }; }
