@@ -4,15 +4,22 @@ import { catalog, onCatalog, ecef, facts, swarmAt, gmst as realGmst, GROUP_LABEL
 import { makeSwarm } from '../sky/swarm';
 import { launchDayOn } from '../launch/LaunchDay.js';
 import { launchPath } from '../launch/path.js';
-import { liveEvents, nextOf, onLaunches, allLaunches, readWatch, onWatch, watch as watchLaunch, unwatch as unwatchLaunch, setWatch, launchById } from '../sky/launches';
+import { liveEvents, nextOf, onLaunches, allLaunches, launchesAt, readWatch, onWatch, watch as watchLaunch, unwatch as unwatchLaunch, setWatch, launchById } from '../sky/launches';
 import { getHome, onHome, askHome, nextVisible, nextAny, compass as cmp16, fists as fistsOf } from '../sky/passes';
 import { station, dockedLine, onStations } from '../sky/stations';
 import { indexOfNorad } from '../sky/catalog';
-import { canInstall, onInstallable, install, isInstalled } from '../app-update';
+import { canInstall, onInstallable, install, isInstalled, appBuild } from '../app-update';
 import { themePref, setTheme } from '../theme';
 import { globeSand, globeSandSteer, globeSandStop } from '../sound/sand';
 import { settings as sndS, setSettings as sndSet, onSound, onFirstSound, preview as sndPreview, haptic, uiSound } from '../sound/engine';
 import { setHome } from '../sky/passes';
+import { setNavHandler, setPaletteHandler, setHash, tabFromHash, emitRoute, explorePath } from '../nav.js';
+import { P as exP } from '../explore/links.js';
+import { titleOf as launchTitle } from '../launch/LaunchesTab.js';
+import { installTips } from '../tips.js';
+const TAB_OF_PROP = t => { t = String(t || ''); return t.startsWith('In orbit') ? 'orbit' : t.startsWith('Launches') ? 'launches' : t.startsWith('Explore') ? 'explore' : 'now'; };
+const ROOT_HASH = { now: '', launches: '#launches', orbit: '#orbit', explore: '#explore' };
+const SCROLLERS = ['.body', '.side .sidein', '.lmain', '.lside', '.xwrap'];
 
 export const DEFAULTS = {
   "scenario": "ISS pass in 4 min (Sky mode)",
@@ -63,7 +70,7 @@ export class Logic extends Component {
     this.state = { now: Date.now(), start: Date.now(), watched: {}, lead: 0, leadFrom: 0, leadN: 0, sel: null, note: '', sheet: false, passAlert: true, skyPreview: false, skyLeft: false, movedSeen: false, amb: false, helpOpen: !seen, sub: false, pad: null, texOn: false, skyStart: Date.now(), barNow: 0, idle: false };
     try { this.state.hide = JSON.parse(localStorage.getItem('apogee.hide') || '{}') || {}; } catch (e) { this.state.hide = {}; }
     this.state.shell = -1;
-    this.state.tab = String(this.props.tab || '').startsWith('In orbit') ? 'orbit' : String(this.props.tab || '').startsWith('Launches') ? 'launches' : 'now'; this.state.osel = 'iss'; this.state.gmenu = false; try { const gm0 = localStorage.getItem('apogee.globe'); this.state.gmode = ['ixora', 'earth', 'graphite'].includes(gm0) ? gm0 : null; } catch (e) { this.state.gmode = null; } this.state.follow = false; this.state.gTouched = false;
+    this.state.tab = TAB_OF_PROP(this.props.tab); this.stacks = {}; this.lazy = {}; this.state.osel = 'iss'; this.state.gmenu = false; try { const gm0 = localStorage.getItem('apogee.globe'); this.state.gmode = ['ixora', 'earth', 'graphite'].includes(gm0) ? gm0 : null; } catch (e) { this.state.gmode = null; } this.state.follow = false; this.state.gTouched = false;
     this.prevDigits = '';
     // the one light: the system, then the pointer (a tap places it), then rest at the top left, breathing on a 10 s cycle
     this.L = { x: 60, y: 40 }; this.T = { x: 60, y: 40 }; this.lz = 330; this.inside = false; this.lastPointer = -1e9; this.placed = null; this.t = 0;
@@ -73,16 +80,33 @@ export class Logic extends Component {
     this.offLL = onLaunches(() => this.forceUpdate()); this.offSnd = onSound(() => this.forceUpdate()); this.offFirst = onFirstSound(() => setTimeout(() => this.say('Sounds on. Change them in More \u2192 Sound.'), 400));
     this.offWW = onWatch(() => this.forceUpdate());
     this.offHome = onHome(() => { this.pg = null; this.pgK = null; this.forceUpdate(); });
-    this.onDoorResize = () => { this.rootEl && this.rootEl.querySelectorAll('.xhead, .xbar').forEach(b => { b._dx = null; }); this.placeDoor(); }; window.addEventListener('resize', this.onDoorResize); requestAnimationFrame(() => this.placeDoor());
+    this.onDoorResize = () => { this.rootEl && this.rootEl.querySelectorAll('.xhead, .xbar').forEach(b => { b._dx = null; }); this.placeDoor(); requestAnimationFrame(() => this.placeDoor()); }; window.addEventListener('resize', this.onDoorResize); requestAnimationFrame(() => this.placeDoor());
     this.offIn = onInstallable(() => this.forceUpdate());
     this.offSt = onStations(() => { this.OB = null; this.forceUpdate(); });
     this.offCat = onCatalog(() => { this.OB = null; this.gK = ''; this.forceUpdate(); });
     this.reduce = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
     this.iv = setInterval(() => { if (!document.hidden) this.setState({ now: Date.now() }); }, 1000);
-    this.onKey = e => { this.poke(); if (e.key === 'Escape' && (this.state.more || this.state.ddOpen)) { this.setState({ more: false, ddOpen: false }); return; } if (e.key === 'Escape' && this.state.gmenu) { this.setState({ gmenu: false }); return; } if (e.key === 'Escape' && (this.state.amb || this.state.sheet)) { if (this.state.amb) this.exitAmb(); this.setState({ sheet: false }); return; }
+    this.onKey = e => { this.poke(); if (e.key === 'Escape' && (this.state.about || this.state.snd)) { this.setState({ about: false, snd: false }); return; } if (e.key === 'Escape' && (this.state.more || this.state.ddOpen)) { this.setState({ more: false, ddOpen: false }); return; } if (e.key === 'Escape' && this.state.gmenu) { this.setState({ gmenu: false }); return; } if (e.key === 'Escape' && (this.state.amb || this.state.sheet)) { if (this.state.amb) this.exitAmb(); this.setState({ sheet: false }); return; }
       const typing = e.target && e.target.closest && e.target.closest('input, textarea, select, [contenteditable]'); if (typing || this.state.tab !== 'orbit' || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === 'Escape') this.deselect(); else if ((e.key === '+' || e.key === '=') && this.gv) this.gZoomTo((this.gv.zt || 1) * 1.6); else if (e.key === '-' && this.gv) this.gZoomTo((this.gv.zt || 1) / 1.6); else if (e.key === '0' && this.gv) this.gZoomTo(1); };
     window.addEventListener('keydown', this.onKey);
+    setNavHandler((to, from) => this.navGo(to, from));
+    setPaletteHandler(scope => this.openPal(scope));
+    // Ctrl/⌘ K (anywhere) and / (when not typing) open search
+    this.onPalKey = e => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); if (this.state.pal) this.setState({ pal: false }); else this.openPal('all'); return; }
+      const typing = e.target && e.target.closest && e.target.closest('input, textarea, select, [contenteditable]');
+      if (e.key === '/' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && !this.state.pal) { e.preventDefault(); this.openPal('all'); }
+    };
+    window.addEventListener('keydown', this.onPalKey, true);
+    // the browser's Back and Forward move between tabs too
+    this.onHist = () => { const t = tabFromHash() || 'now'; if (t !== this.state.tab) this.setState({ tab: t, ret: this.state.ret && this.state.ret.tab === t ? null : this.state.ret }); };
+    window.addEventListener('popstate', this.onHist); window.addEventListener('hashchange', this.onHist);
+    this.offTips = installTips(this.rootEl);
+    // Explore and search load after first paint, when the app is idle (or at once when asked for), so startup stays light
+    const idle = window.requestIdleCallback || (f => setTimeout(f, 1200));
+    idle(() => { this.loadExplore(); this.loadSearch(); }, { timeout: 4000 });
+    if (this.state.tab === 'explore') this.loadExplore();
     this.onFs = () => { if (!document.fullscreenElement && this.state.amb) this.exitAmb(); };
     document.addEventListener('fullscreenchange', this.onFs);
     this.onScroll = () => { this.mDirty = true; this.kick(); };
@@ -106,9 +130,9 @@ export class Logic extends Component {
     };
     this.lloop = loop; this.raf = requestAnimationFrame(loop);
   }
-  componentWillUnmount() { this.offSnd && this.offSnd(); this.offFirst && this.offFirst(); clearTimeout(this.lto); clearTimeout(this.gTo); window.removeEventListener('resize', this.onDoorResize); this.offIn && this.offIn(); this.offHome && this.offHome(); this.offSt && this.offSt(); this.offLL && this.offLL(); this.offCat && this.offCat(); clearInterval(this.iv); clearTimeout(this.nt); cancelAnimationFrame(this.raf); cancelAnimationFrame(this.lr); cancelAnimationFrame(this.lq); this.gStop(); clearTimeout(this.idT); this.limbTok = -1; window.removeEventListener('keydown', this.onKey); document.removeEventListener('fullscreenchange', this.onFs); if (this.bodyEl) this.bodyEl.removeEventListener('scroll', this.onScroll); try { this.ro && this.ro.disconnect(); this.io && this.io.disconnect(); } catch (e) {} this.releaseWake(); }
+  componentWillUnmount() { window.removeEventListener('keydown', this.onPalKey, true); window.removeEventListener('popstate', this.onHist); window.removeEventListener('hashchange', this.onHist); this.offTips && this.offTips(); this.offSnd && this.offSnd(); this.offFirst && this.offFirst(); clearTimeout(this.lto); clearTimeout(this.gTo); window.removeEventListener('resize', this.onDoorResize); this.offIn && this.offIn(); this.offHome && this.offHome(); this.offSt && this.offSt(); this.offLL && this.offLL(); this.offCat && this.offCat(); clearInterval(this.iv); clearTimeout(this.nt); cancelAnimationFrame(this.raf); cancelAnimationFrame(this.lr); cancelAnimationFrame(this.lq); this.gStop(); clearTimeout(this.idT); this.limbTok = -1; window.removeEventListener('keydown', this.onKey); document.removeEventListener('fullscreenchange', this.onFs); if (this.bodyEl) this.bodyEl.removeEventListener('scroll', this.onScroll); try { this.ro && this.ro.disconnect(); this.io && this.io.disconnect(); } catch (e) {} this.releaseWake(); }
   componentDidUpdate(pp) {
-    if (pp.tab !== this.props.tab && this.props.tab) this.setState({ tab: String(this.props.tab).startsWith('In orbit') ? 'orbit' : String(this.props.tab).startsWith('Launches') ? 'launches' : 'now' });
+    if (pp.tab !== this.props.tab && this.props.tab && TAB_OF_PROP(this.props.tab) !== this.state.tab) this.setState({ tab: TAB_OF_PROP(this.props.tab) });
     if (pp.scenario !== this.props.scenario) { this.setState({ start: Date.now(), now: Date.now(), sel: null, skyPreview: false, skyLeft: false, movedSeen: false, skyStart: Date.now() }); return; }
     this.mDirty = true; this.kick(); this.queueLimb(); this.paintSky(); this.placeDoor();
     const el = this.cdEl; if (!el || !el.querySelectorAll) return;
@@ -126,7 +150,94 @@ export class Logic extends Component {
   lpSel() { const id = String(this.state.osel || ''); if (!id.startsWith('L:')) return null; const l = launchById(id.slice(2)); if (!l) return null;
     if (!this.lpC || this.lpC.id !== l.id || this.lpC.net !== l.net) this.lpC = { id: l.id, net: l.net, l, P: launchPath(l) }; return this.lpC.P ? this.lpC : null; }
   lpTime(L) { const met = (Date.now() - Date.parse(L.l.net)) / 1000; return this.lpS != null ? this.lpS : met; }
-  openPath(id) { this.lpS = null; this.setState({ tab: 'orbit', osel: 'L:' + id, follow: false, ddOpen: false }); try { if (/^#launch/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search); } catch (e) {} this.lpFly = true; if (this.bodyEl) this.bodyEl.scrollTop = 0; try { scrollTo(0, 0); } catch (e) {} this.gKick(); }
+  openPath(id, from) {
+    if ((this.state.tab || 'now') !== 'orbit') { this.saveTab(); this.setState({ ret: { tab: this.state.tab || 'now', hash: location.hash, scroll: this.scrollSnap(), label: from || this.placeLabel() } }); }
+    this.lpS = null; this.setState({ tab: 'orbit', osel: 'L:' + id, follow: false, ddOpen: false }); setHash('#orbit'); this.lpFly = true; this.scrollTop(); this.gKick();
+  }
+  // ---- moving around: tabs remember their place, jumps across tabs remember the way back ----
+  scrollSnap() { const out = {}, r = this.rootEl; if (!r) return out; for (const sel of SCROLLERS) { const el = r.querySelector(sel); if (el && el.scrollTop) out[sel] = el.scrollTop; } return out; }
+  restoreScroll(snap) { const go = () => { const r = this.rootEl; if (!r) return; for (const sel of SCROLLERS) { const el = r.querySelector(sel); if (el) el.scrollTop = (snap && snap[sel]) || 0; } }; requestAnimationFrame(() => { go(); requestAnimationFrame(go); setTimeout(go, 120); }); }
+  scrollTop(smooth) { const r = this.rootEl; if (!r) return; for (const sel of SCROLLERS) { const el = r.querySelector(sel); if (el && el.scrollTop) { if (smooth && this.motionOn()) el.scrollTo({ top: 0, behavior: 'smooth' }); else el.scrollTop = 0; } } }
+  saveTab() { const t = this.state.tab || 'now'; this.stacks[t] = { hash: location.hash, scroll: this.scrollSnap() }; }
+  placeLabel() {
+    const t = this.state.tab || 'now', h = location.hash;
+    if (t === 'launches') { const m = h.match(/^#launch\/([\w-]+)/), l = m && launchById(m[1]); return l ? launchTitle(l) : 'Launches'; }
+    if (t === 'explore') { const m = h.match(/^#explore\/([a-z]+)\/(.+)$/), o = m && this.lazy.model && this.lazy.model.get(m[1], decodeURIComponent(m[2])); return o ? (o.short || o.name) : 'Explore'; }
+    if (t === 'orbit') { const o = this.orbObjs().find(x => x.id === this.state.osel); return o ? o.name : 'In orbit'; }
+    return 'Now';
+  }
+  // a tab key: another tab opens where you left it; the same tab again goes back to its start and its top
+  tabGo(id) {
+    const cur = this.state.tab || 'now';
+    if (id === cur) {
+      const root = ROOT_HASH[id], here = location.hash;
+      if ((id === 'launches' && /^#launch\//.test(here)) || (id === 'explore' && here !== '#explore' && /^#explore/.test(here))) { setHash(root); try { dispatchEvent(new HashChangeEvent('hashchange')); } catch (e) {} emitRoute(); this.stacks[id] = null; }
+      if (id === 'now' && this.state.sel) this.setState({ sel: null });
+      this.scrollTop(true); return;
+    }
+    this.saveTab(); if (id === 'explore') this.loadExplore();
+    const s = this.stacks[id];
+    setHash(s ? s.hash : ROOT_HASH[id]);
+    this.setState({ tab: id, ret: null, more: false });
+    if (s) this.restoreScroll(s.scroll); else this.restoreScroll(null);
+  }
+  // go() from anywhere: a launch, an Explore page, a craft on the globe
+  navGo(to, from) {
+    const cur = this.state.tab || 'now', dest = to.tab || cur, cross = dest !== cur;
+    const ret = cross ? { tab: cur, hash: location.hash, scroll: this.scrollSnap(), label: from || this.placeLabel() } : this.state.ret;
+    if (cross) this.saveTab();
+    if (dest === 'explore') this.loadExplore();
+    if (dest === 'launches') { setHash(to.launch ? '#launch/' + to.launch : '#launches', !cross); if (!cross) try { dispatchEvent(new HashChangeEvent('hashchange')); } catch (e) {} }
+    else if (dest === 'explore') { setHash(explorePath(to.path || ''), true); if (!cross) emitRoute(); }
+    else if (dest === 'orbit') { setHash('#orbit'); }
+    else setHash('');
+    if (dest === 'orbit' && to.osel && String(to.osel).startsWith('L:')) { this.setState({ ret }); return this.openPath(to.osel.slice(2), from); }
+    const patch = { tab: dest, ret, more: false, pal: false };
+    if (dest === 'orbit' && to.osel) { Object.assign(patch, { osel: to.osel, follow: false, ddOpen: false }); if (this.gv) { this.gv.fly = !(to.osel === 'stl' || String(to.osel).startsWith('g:')); this.gv.touch = performance.now(); } }
+    if (dest === 'now' && to.sel !== undefined) patch.sel = to.sel;
+    this.setState(patch, () => { if (dest === 'orbit' && to.cat != null) this.pickCat(to.cat); this.gKick(); });
+    if (cross || dest === 'explore') this.restoreScroll(null);
+  }
+  backRet() {
+    const r = this.state.ret; if (!r) return;
+    this.saveTab(); setHash(r.hash || ROOT_HASH[r.tab]);
+    this.setState({ tab: r.tab, ret: null });
+    if (r.tab === 'launches') try { dispatchEvent(new HashChangeEvent('hashchange')); } catch (e) {}
+    if (r.tab === 'explore') emitRoute();
+    this.restoreScroll(r.scroll);
+  }
+  loadExplore() {
+    if (!this.lazyP) this.lazyP = {};
+    return this.lazyP.ex || (this.lazyP.ex = Promise.all([import('../explore/Explore.js'), import('../explore/model.js')]).then(([v, m]) => { this.lazy.Explore = v.Explore; this.lazy.model = m; this.forceUpdate(); }).catch(() => { this.lazyP.ex = null; }));
+  }
+  loadSearch() {
+    if (!this.lazyP) this.lazyP = {};
+    return this.lazyP.s || (this.lazyP.s = Promise.all([import('../search/Palette.js'), import('../search/engine.js')]).then(([v, e]) => { this.lazy.Palette = v.Palette; this.lazy.engine = e; this.forceUpdate(); }).catch(() => { this.lazyP.s = null; }));
+  }
+  openPal(scope) {
+    if (!this.lazy.engine) { this.setState({ pal: true, palScope: scope || 'all', more: false }); this.loadSearch().then(() => { if (this.state.pal) this.openPal(scope); }); return; }
+    const setAppRecords = this.lazy.engine.setAppRecords;
+    const tp = themePref(), home = getHome();
+    // pages and settings the palette can reach; everything else it indexes itself
+    setAppRecords([
+      ['Now', 'Page · next launch, this week, tonight over home', 'ic-clock', () => this.tabGo('now'), 'home countdown'],
+      ['Launches', 'Page · the schedule for every provider', 'ic-calendar', () => this.tabGo('launches'), 'schedule upcoming'],
+      ['Watching', 'Launches · the launches you watch', 'ic-bell', () => { try { sessionStorage.setItem('apogee.lview', 'watch'); } catch (e) {} this.navGo({ tab: 'launches' }); }, 'watch list alerts'],
+      ['Results', 'Launches · how recent launches went', 'ic-check', () => { try { sessionStorage.setItem('apogee.lview', 'res'); } catch (e) {} this.navGo({ tab: 'launches' }); }, 'past outcomes history'],
+      ['Put a schedule in your calendar', 'Launches · subscribe to a calendar that moves', 'ic-calendar', () => { try { sessionStorage.setItem('apogee.lsheet', 'feeds'); } catch (e) {} this.navGo({ tab: 'launches' }); }, 'ics google apple outlook subscribe feed'],
+      ['In orbit', 'Page · the globe and everything on it', 'ic-globe', () => this.tabGo('orbit'), 'globe satellites map'],
+      ['Explore', 'Page · vehicles, stations, missions, companies', 'ic-explore', () => this.tabGo('explore'), 'catalogue'],
+      ['Light mode', 'Appearance' + (tp === 'light' ? ' · on' : ''), 'ic-sun', () => setTheme('light'), 'theme day bright'],
+      ['Dark mode', 'Appearance' + (tp === 'dark' ? ' · on' : ''), 'ic-moon', () => setTheme('dark'), 'theme night black'],
+      ['Match system', 'Appearance' + (tp === 'auto' ? ' · on' : ''), 'ic-auto', () => setTheme('auto'), 'theme auto automatic'],
+      ['Sound', 'Settings · levels, kinds of sound, haptics', 'ic-sound', () => this.setState({ snd: true }), 'audio volume mute haptics vibration'],
+      [home ? 'Forget home location' : 'Set home location', 'Settings · for passes over you', 'ic-pin', () => { if (home) setHome(null); else askHome(); }, 'location passes'],
+      ['Ambient view', 'Full screen, the countdown and the globe', 'ic-ambient', () => this.enterAmb(), 'fullscreen tv kiosk'],
+      ['About & sources', 'Where the data comes from, shortcuts, version', 'ic-info', () => this.setState({ about: true }), 'credits data licence help keyboard shortcuts'],
+      ...(canInstall() && !isInstalled() ? [['Install Apogee', 'Its own window, updates itself', 'ic-down', () => install(), 'app pwa']] : []),
+    ].map(([title, sub, icon, run, kw]) => ({ group: 'settings', kind: 'action', title, sub, icon, run, w: 3, keys: [[title, 1], [sub, 0.35], [kw || '', 0.5]] })));
+    this.setState({ pal: true, palScope: scope || 'all', more: false });
+  }
   soundVals() {
     const st = this.state, S = sndS(), set = p => sndSet(p);
     const rows = [['on', 'Sound', 'Everything Apogee plays', null], ['ui', 'Interface', 'Keys, switches and detents. Quiet, and it follows your phone\u2019s silent switch.', 'ui'],
@@ -567,13 +678,17 @@ export class Logic extends Component {
     const root = this.rootEl; if (!root) return;
     root.querySelectorAll('.xhead, .xbar').forEach(box => {
       const b = box.querySelector('button[aria-current="page"]'); if (!b || !b.offsetWidth) return;
-      const r0 = box.getBoundingClientRect(), r = b.getBoundingClientRect(), dx = Math.round(r.left - r0.left), dw = Math.round(r.width), up = box.classList.contains('xbar');
+      const r0 = box.getBoundingClientRect(), r = b.getBoundingClientRect(), up = box.classList.contains('xbar');
+      // the rail (tablets, phones on their side) stands upright: its doorway opens sideways into the page
+      const vert = up && r0.height > r0.width * 1.5;
+      const dx = Math.round(r.left - r0.left), dw = Math.round(vert ? r0.right - r.left : r.width), dy = Math.round(r.top - r0.top);
       const was = box._dx, idx = [...b.parentNode.querySelectorAll('button')].filter(x => x.closest('.xhead, .xbar') === box).indexOf(b);
-      if (was === dx && box._dw === dw) return;
-      const jump = box._idx == null ? 0 : Math.abs(idx - box._idx), dur = was == null || !this.motionOn() ? 0 : Math.min(.42, .18 + .12 * jump);
+      if (was === dx && box._dw === dw && box._dy === dy && box._vert === vert) return;
+      const jump = box._idx == null ? 0 : Math.abs(idx - box._idx), dur = was == null || box._vert !== vert || !this.motionOn() ? 0 : Math.min(.42, .18 + .12 * jump);
       box.style.setProperty('--ddur', dur + 's'); box.style.setProperty('--dx', dx + 'px'); box.style.setProperty('--dw', dw + 'px');
-      box.style.setProperty('--dy', up ? '0px' : Math.round(r.top - r0.top) + 'px'); box.style.setProperty('--dh', Math.round(up ? r.bottom - r0.top : r0.bottom - r.top) + 'px');
-      box._dx = dx; box._dw = dw; box._idx = idx;
+      box.style.setProperty('--dy', vert ? dy + 'px' : up ? '0px' : dy + 'px'); box.style.setProperty('--dh', Math.round(vert ? r.height : up ? r.bottom - r0.top : r0.bottom - r.top) + 'px');
+      box._dx = dx; box._dw = dw; box._dy = dy; box._idx = idx; box._vert = vert;
+      if (vert) return;
       // the prism that falls from this doorway lives under the page content, so it is placed against the content area
       const pr = root.querySelector(up ? '.dwb' : '.dwt'), area = pr && pr.parentNode.getBoundingClientRect();
       if (pr) { pr.style.setProperty('--ddur', dur + 's'); pr.style.setProperty('--px', Math.round(r.left - area.left) + 'px'); pr.style.setProperty('--pw', dw + 'px'); }
@@ -1413,23 +1528,23 @@ void main() {
       const eid = 'll:' + L.id, e = E.find(x => x.id === eid), d = new Date(L.net), ws = WS[L.id] || {}, wd = st.watched[eid] || {}, n = 1 + (wd.moved ? 1 : 0) + (wd.hold ? 1 : 0), firm = L.prec === 'SEC' || L.prec === 'MIN' || L.prec === 'HR';
       const moved = ws.calNet && ws.calNet !== L.net, nm = (/unknown|tbd/i.test(L.mission || '') ? (L.providerAbbr || '') : (L.mission || L.name)), rk = String(L.rocket || '').replace(/\s+Block\s*\d+$/i, '');
       return { tag: moved ? 'Moved' : L.status === 'Hold' ? 'Hold' : ws.cal ? 'In calendar' : 'Watching', name: rk + ' · ' + nm, when: this.dayStr(d) + (firm ? ' · ' + this.p2(d.getHours()) + ':' + this.p2(d.getMinutes()) : ' · NET') + ' · ' + (String(L.site || '').split(',')[0]), cut: e && e.id === ev.id ? cut : '', tagColor: moved || L.status === 'Hold' ? (this.props.dark ? '#f0b45a' : '#7a5200') : okC, alerts: n + (n === 1 ? ' alert' : ' alerts') + ' · ' + leadTxt,
-        pick: () => { if (e) this.setState({ sel: e.id, skyPreview: false }); else { try { history.replaceState(null, '', '#launch/' + L.id); } catch (x) {} this.setState({ tab: 'launches' }); } } };
+        pick: () => { if (e) this.setState({ sel: e.id, skyPreview: false }); else this.navGo({ tab: 'launches', launch: L.id }, 'Now'); } };
     });
     if (st.passAlert && (sc !== 'Live' || LP)) watchRows.push({ tag: 'Alert on', name: 'ISS pass · tonight', when: this.p2(pt.getHours()) + ':' + this.p2(pt.getMinutes()) + ' · rises ' + Lb.r + ' · ' + Lb.he + '° high', cut: 'pearl', tagColor: okC, alerts: '1 alert · 5 min', pick: () => this.setState({ skyPreview: true, skyLeft: false, skyStart: Date.now(), sel: null }) });
     // ---------- In orbit ----------
-    const tab = st.tab || 'now', tabOrbit = tab === 'orbit', tabLaunches = tab === 'launches';
+    const tab = st.tab || 'now', tabOrbit = tab === 'orbit', tabLaunches = tab === 'launches', tabExplore = tab === 'explore';
     let od = null, orows = [];
     if (tabOrbit) {
       const OB = this.orbObjs(), tn = Date.now(), deg = Math.PI / 180, ll = o => { const p = this.satPos(o, tn), la = Math.asin(p[2] / Math.hypot(...p)) / deg, lo = Math.atan2(p[1], p[0]) / deg; return Math.abs(la).toFixed(0) + '°' + (la >= 0 ? 'N' : 'S') + ' ' + Math.abs(lo).toFixed(0) + '°' + (lo >= 0 ? 'E' : 'W'); };
       const spd = o => o.spd || Math.round(Math.sqrt(398600.4 / (6371 + o.alt)) * 3600 / 100) * 100, pt0 = new Date(st.start + passOff * 1000), ptx = this.p2(pt0.getHours()) + ':' + this.p2(pt0.getMinutes());
-      const PASS = { iss: ['lit', 'Visible tonight', 'at ' + ptx + ', up to 64° in the SSW.', () => this.setState({ tab: 'now' })], css: ['pearl', 'Next visible Fri,', 'at 18:05, up to 32° in the SW.', null], hst: ['', 'Not visible from home.', 'Its orbit stays south of about 33° north.', null] };
+      const PASS = { iss: ['lit', 'Visible tonight', 'at ' + ptx + ', up to 64° in the SSW.', () => this.navGo({ tab: 'now' })], css: ['pearl', 'Next visible Fri,', 'at 18:05, up to 32° in the SW.', null], hst: ['', 'Not visible from home.', 'Its orbit stays south of about 33° north.', null] };
       const o = OB.find(x => x.id === st.osel), cat = catalog(), nSL = cat ? (cat.counts.starlink || 0).toLocaleString('en') : '7,600+';
       if (o && o.cat != null) {
         const hm2 = ms => { const d = new Date(ms), tod = new Date().toDateString() === d.toDateString() || (ms - Date.now() < 18 * 3600e3 && d.getHours() < 6); return (tod ? '' : d.toLocaleDateString('en', { weekday: 'short' }) + ' ') + this.p2(d.getHours()) + ':' + this.p2(d.getMinutes()); };
         if (!home) PASS[o.id] = ['', 'Where is home?', 'Set it to see when it crosses your sky.', () => askHome(), 'Set home'];
         else {
           const nv = nextVisible(o.cat), na = nv ? null : nextAny(o.cat);
-          if (nv) { const soon = nv.rise - Date.now() < 20 * 3600e3, fi = fistsOf(nv.maxEl); PASS[o.id] = [soon ? 'lit' : 'pearl', (soon ? 'Visible ' : 'Next visible ') + hm2(nv.rise) + ',', 'up to ' + Math.round(nv.maxEl) + '° in the ' + cmp16(nv.maxAz) + '.', o.id === 'iss' && soon ? () => this.setState({ tab: 'now' }) : null, 'Tonight'];
+          if (nv) { const soon = nv.rise - Date.now() < 20 * 3600e3, fi = fistsOf(nv.maxEl); PASS[o.id] = [soon ? 'lit' : 'pearl', (soon ? 'Visible ' : 'Next visible ') + hm2(nv.rise) + ',', 'up to ' + Math.round(nv.maxEl) + '° in the ' + cmp16(nv.maxAz) + '.', o.id === 'iss' && soon ? () => this.navGo({ tab: 'now' }) : null, 'Tonight'];
           } else PASS[o.id] = ['', 'Not visible in the next 4 days.', na ? 'It crosses at ' + hm2(na.rise) + ', in daylight or Earth’s shadow.' : 'It never climbs above 10° from home.', null];
         }
       }
@@ -1460,15 +1575,21 @@ void main() {
       const lRows = soonL.map(x => { const dtS = (Date.parse(x.net) - Date.now()) / 1000, id = 'L:' + x.id; return { name: x.mission || x.rocket, sub: 'Launch · ' + (x.rocket || '').replace(/ Block \d+$/, '') + (wl[x.id] ? ' · watching' : ''), alt: dtS > 0 ? 'T−' + this.inStr(dtS) : 'T+' + this.inStr(-dtS), pos: 'path', dot: 'x', on: st.osel === id ? 'true' : 'false', cls: st.osel === id ? 'sunk' : 'raised', pick: () => this.openPath(x.id) }; });
       orows = lRows.concat(OB.map(x => ({ name: x.name, sub: x.crew ? x.crew + ' aboard · ' + x.chips.length + ' docked' : x.kind, alt: x.alt + ' km', pos: ll(x), dot: x.dot, on: st.osel === x.id ? 'true' : 'false', cls: (st.osel === x.id ? 'sunk' : 'raised') + (this.isHidden(x.id) ? ' ohid' : ''), pick: pick(x.id), ...eye(x.id, x.name) }))
         .concat([{ name: 'Starlink', sub: nSL + ' in orbit · all drawn', alt: (() => { const g2 = this.groupStats(['starlink']); return g2 ? g2.lo + '–' + g2.hi + ' km' : '340–570 km'; })(), pos: cat ? 'live' : 'sample shown', dot: 's', on: st.osel === 'stl' ? 'true' : 'false', cls: (st.osel === 'stl' ? 'sunk' : 'raised') + (this.isHidden('g:starlink') ? ' ohid' : ''), pick: pick('stl'), ...eye('g:starlink', 'Starlink') }, ...gRows,
-          ...(() => { const ssE = live0 ? nextOf(/starship/i, st.start) : E[0]; return ssE ? [{ name: 'Starship', sub: 'Not in orbit · next flight', alt: '—', pos: 'in ' + this.inStr(ssE.off - el), dot: 'x', on: 'false', cls: 'raised', pick: () => this.setState({ tab: 'now', sel: live0 ? (ssE.id === E[0].id ? null : ssE.id) : null }) }] : []; })()]));
+          ...(() => { const ssE = live0 ? nextOf(/starship/i, st.start) : E[0]; return ssE ? [{ name: 'Starship', sub: 'Not in orbit · next flight', alt: '—', pos: 'in ' + this.inStr(ssE.off - el), dot: 'x', on: 'false', cls: 'raised', pick: () => this.navGo({ tab: 'explore', path: 'vehicle/starship' }) }] : []; })()]));
     }
     const oqHits = tabOrbit && st.oq ? find(st.oq, 12) : [];
     const oqRows = oqHits.map(k => { const c = catalog(); return { name: this.catObj(k).name, sub: (GROUP_LABEL[c.groups[c.group[k]]] || 'Satellite') + ' · NORAD ' + c.norad[k], pick: () => this.pickCat(k) }; });
-    const tabs = [['now', 'Now', 'ic-clock'], ['launches', 'Launches', 'ic-calendar'], ['orbit', 'In orbit', 'ic-globe'], ['fleet', 'Fleet', 'ic-rocket']].map(([id, label, ic]) => ({ label, ic, cur: id === (st.tab || 'now') ? 'page' : 'false', weight: id === (st.tab || 'now') ? 600 : 400, seam: id === (st.tab || 'now') ? 'seam lit' : '', seamLit: id === (st.tab || 'now') ? 'lit' : '', go: () => { if (id === 'now' || id === 'orbit' || id === 'launches') { this.setState({ tab: id }); if (this.bodyEl) this.bodyEl.scrollTop = 0; try { if (id !== 'launches' && /^#launch/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search); } catch (e) {} } else this.say(label + ' isn’t part of this prototype yet'); } }));
+    const tabs = [['now', 'Now', 'ic-clock'], ['launches', 'Launches', 'ic-calendar'], ['orbit', 'In orbit', 'ic-globe'], ['explore', 'Explore', 'ic-explore']].map(([id, label, ic]) => ({ label, ic, cur: id === (st.tab || 'now') ? 'page' : 'false', weight: id === (st.tab || 'now') ? 600 : 400, seam: id === (st.tab || 'now') ? 'seam lit' : '', seamLit: id === (st.tab || 'now') ? 'lit' : '', go: () => this.tabGo(id) }));
     const perm = (() => { try { return Notification.permission; } catch (e) { return 'unsupported'; } })();
     const tp = themePref(), home2 = getHome();
     const themeRows = [['light', 'Light', 'ic-sun'], ['dark', 'Dark', 'ic-moon'], ['auto', 'Match system', 'ic-auto']].map(([id, label, ic]) => ({ label, ic, on: tp === id ? 'true' : 'false', cls: tp === id ? 'on' : '', pick: () => { setTheme(id); this.setState({ more: false }); } }));
     return {
+      ret: st.ret ? { label: st.ret.label, back: () => this.backRet() } : null,
+      Pal: this.lazy.Palette || null, ExploreC: this.lazy.Explore || null, palOpen: !!st.pal, palScope: st.palScope || 'all', closePal: () => this.setState({ pal: false }), openOrbitSearch: () => this.openPal('orbit'),
+      aboutOpen: !!st.about, openAbout: () => this.setState({ about: true, more: false }), closeAbout: () => this.setState({ about: false }), ambFromMenu: () => { this.setState({ more: false }); this.enterAmb(); },
+      aboutData: !st.about ? null : (() => { const la = launchesAt(), c = catalog(), t = ms => new Date(ms).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); return { launches: la ? 'checked ' + t(Date.parse(la)) : 'not loaded yet', orbits: c ? c.n.toLocaleString('en') + ' craft · elements from ' + t(Date.parse(c.at)) : 'not loaded yet', build: appBuild() || 'this version', mac: /Mac|iPhone|iPad/.test(navigator.platform || '') }; })(),
+      nav: { launches: () => this.navGo({ tab: 'launches' }, 'Now'), watching: () => { try { sessionStorage.setItem('apogee.lview', 'watch'); } catch (e) {} this.navGo({ tab: 'launches' }, 'Now'); }, orbit: () => this.navGo({ tab: 'orbit', osel: 'iss' }, 'Now'), globe: () => this.navGo({ tab: 'orbit', osel: 'none' }, 'Now'), iss: () => this.navGo({ tab: 'explore', path: 'station/iss' }, 'Now'), css: () => this.navGo({ tab: 'explore', path: 'station/tiangong' }, 'Now'), starlink: () => this.navGo({ tab: 'explore', path: 'mission/starlink' }, 'Now') },
+      odMore: (() => { if (!tabOrbit) return null; const id = String(st.osel || ''); if (id.startsWith('L:')) { const L = launchById(id.slice(2)); return L ? { label: 'Mission page', go: () => this.navGo({ tab: 'launches', launch: L.id }, 'In orbit') } : null; } const p = exP.stationByOsel(id); return p ? { label: 'About ' + exP.oselLabel(id), go: () => this.navGo({ tab: 'explore', path: p }, 'In orbit') } : null; })(),
       moreOpen: !!st.more, toggleMore: () => { const open = !st.more; this.setState({ more: open }); if (open) { const off = ev => { if (ev.target.closest && ev.target.closest('.xmenu, .xmore')) return; document.removeEventListener('pointerdown', off, true); this.setState({ more: false }); }; setTimeout(() => document.addEventListener('pointerdown', off, true), 0); } },
       themeRows, homeLabel: home2 ? 'Forget home location' : 'Set home location', homeSub: home2 ? 'Passes stop until you set it again' : 'For passes over you', homeAct: () => { if (home2) setHome(null); else askHome(); this.setState({ more: false }); },
       menuInstall: canInstall() && !isInstalled(), menuInstallAct: () => { install(); this.setState({ more: false }); },
@@ -1487,7 +1608,7 @@ void main() {
       primaryLabel: sky ? 'Done' : isWebcast ? 'Webcast' : w ? 'Watching · ' + nOn + ' alerts' : 'Watch',
       primaryAct: () => { if (sky) return this.setState({ skyLeft: true, skyPreview: false }); if (isWebcast) { const L = String(ev.id).startsWith('ll:') && launchById(ev.id.slice(3)), v = L && (L.vids || [])[0]; return v ? open(v.url, '_blank', 'noopener') : this.say('No webcast link yet'); } if (!w) { const L = String(ev.id).startsWith('ll:') && launchById(ev.id.slice(3)); if (L) watchLaunch(L); else return this.say('Live data hasn\u2019t loaded yet'); } this.setState({ sheet: true }); },
       watchNote: isWebcast || sky ? '' : w ? 'In your calendar · alerts ' + leadL[st.lead] + ' before' : '', noteColor: dark ? '#8ff7bf' : '#157a47',
-      onDetails: () => this.say('The mission page comes next'), onSearch: () => this.say('Search grows into the command palette (not in this prototype)'),
+      onDetails: () => { if (String(ev.id).startsWith('ll:')) this.navGo({ tab: 'launches', launch: ev.id.slice(3) }, 'Now'); else this.navGo({ tab: 'launches' }, 'Now'); }, onSearch: () => this.openPal('all'),
       backToNext: () => this.setState({ sel: null }),
       fzRef: this.fzRef || (this.fzRef = n => { if (n === this.fzEl) return; this.fzEl = n; try { this.fzRO && this.fzRO.disconnect(); if (n) { this.fzRO = new ResizeObserver(es => { const h = Math.round(es[0].contentRect.height); if (Math.abs(h - (this.fzH || 0)) > 4) { this.fzH = h; this.forceUpdate(); } }); this.fzRO.observe(n); } } catch (e) {} }),
       gauge, fuseHidden: 'false', fuseTop: sky ? 'Rises' : 'Liftoff', fuseTopLower: sky ? 'the moment it rises' : 'liftoff', sparkTop, fuseTag, marks,
@@ -1500,11 +1621,11 @@ void main() {
       limbRef: n => { if (!n || n === this.limbEl) return; this.limbSig = ''; this.limbSite = ''; this.limbEl = n; }, scanRef: n => { this.scanEl = n; }, pinX, pinY, padLabelTop, padLabel,
       // launch day: a launch you watch takes over Now from 2 h before liftoff until an hour after (Hide for now puts Now back)
       ld: (() => { const w = readWatch(); return allLaunches().filter(L => w[L.id] && launchDayOn(L) && st.ldOff !== L.id).sort((a, b) => Date.parse(a.net) - Date.parse(b.net))[0] || null; })(),
-      ldOpen: () => { const w = readWatch(), L = allLaunches().find(x => w[x.id] && launchDayOn(x)); if (L) { try { history.replaceState(null, '', '#launch/' + L.id); } catch (e) {} } this.setState({ tab: 'launches' }); },
-      openPath: id => this.openPath(id),
+      ldOpen: () => { const w = readWatch(), L = allLaunches().find(x => w[x.id] && launchDayOn(x)); this.navGo({ tab: 'launches', launch: L ? L.id : null }, 'Now'); },
+      openPath: (id, from) => this.openPath(id, from),
       ldPath: () => { const w = readWatch(), L = allLaunches().find(x => w[x.id] && launchDayOn(x)); if (L) this.openPath(L.id); },
       ldHide: () => { const w = readWatch(), L = allLaunches().find(x => w[x.id] && launchDayOn(x)); if (L) this.setState({ ldOff: L.id }); },
-      tabNow: !tabOrbit && !tabLaunches, tabOrbit, tabLaunches, sayFn: this.sayFn || (this.sayFn = t => this.say(t)), darkOn: !!this.props.dark, od: od || { facts: [], chips: [] }, orows, oUtc: this.p2(new Date().getUTCHours()) + ':' + this.p2(new Date().getUTCMinutes()),
+      tabNow: !tabOrbit && !tabLaunches && !tabExplore, tabOrbit, tabLaunches, tabExplore, sayFn: this.sayFn || (this.sayFn = t => this.say(t)), darkOn: !!this.props.dark, od: od || { facts: [], chips: [] }, orows, oUtc: this.p2(new Date().getUTCHours()) + ':' + this.p2(new Date().getUTCMinutes()),
       gRef: n => { if (!n || n === this.gEl) return; this.gStop(); this.gEl = n; this.gStart(); }, ovRef: n => { if (n) this.ovEl = n; },
       gDown: e => { const v = this.gv; if (!v) return; const P = this.gPts || (this.gPts = new Map()); const [x, y] = this.gPt(e); P.set(e.pointerId, { x, y }); v.touch = performance.now(); v.fly = false; try { e.currentTarget.setPointerCapture(e.pointerId); } catch (x2) {} if (st.follow || !st.gTouched) this.setState({ follow: false, gTouched: true });
         if (P.size >= 2) { const [a, b] = [...P.values()], mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2; v.drag = null; v.pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, z0: v.zoom || 1, p: this.gUnproj(mx, my), moved: false }; }
@@ -1546,7 +1667,7 @@ void main() {
       onMove: e => { this.poke(); this.kick(); if (e.pointerType === 'touch' || !this.rootEl) return; this.inside = true; this.placed = null; this.lastPointer = performance.now(); this.T = this.rel(e); }, onLeave: () => { this.inside = false; this.lastPointer = performance.now(); this.kick(); }, onDown: e => { this.poke(); this.kick(); if (this.state.gmenu && !(e.target && e.target.closest && e.target.closest('.omenu'))) this.setState({ gmenu: false }); if (e.pointerType === 'touch' && this.rootEl) { this.placed = this.rel(e); this.lastPointer = performance.now(); } },
       sheetOpen: st.sheet && !sky, closeSheet: () => this.setState({ sheet: false }), alertRows,
       unwatch: () => { if (String(ev.id).startsWith('ll:')) unwatchLaunch(ev.id.slice(3)); this.setState({ sheet: false }); },
-      subLabel: 'Calendar…', subscribe: () => { if (String(ev.id).startsWith('ll:')) { try { sessionStorage.setItem('apogee.openCal', ev.id.slice(3)); history.replaceState(null, '', '#launch/' + ev.id.slice(3)); } catch (e) {} } this.setState({ sheet: false, tab: 'launches' }); },
+      subLabel: 'Calendar…', subscribe: () => { const id = String(ev.id).startsWith('ll:') ? ev.id.slice(3) : null; if (id) { try { sessionStorage.setItem('apogee.openCal', id); } catch (e) {} } this.setState({ sheet: false }); this.navGo({ tab: 'launches', launch: id }, 'Now'); },
       notifDesc: perm === 'granted' ? 'Allowed. Alerts show while Apogee is open.' : perm === 'denied' ? 'Blocked in this browser’s settings.' : perm === 'unsupported' ? 'Not supported here; the calendar covers it.' : 'Alerts while Apogee is open in a tab.',
       notifLabel: perm === 'granted' ? 'Allowed' : 'Allow', allowNotif: async () => { try { await Notification.requestPermission(); } catch (e) {} this.forceUpdate(); }
     };
