@@ -1,4 +1,5 @@
-import { Plumes, Trails, ENGINES } from './plume';
+import { Starbase } from './starbase';
+import { Plumes, Trails, Puffs, ENGINES } from './plume';
 import { Imagery, IMAGERY_GLSL, EOX } from './imagery';
 import { makeSwarm } from '../sky/swarm';
 // The close view: the In orbit globe seen through a real camera, so it can tilt toward the horizon, turn, and come
@@ -208,10 +209,11 @@ void main(){
 const HALO_VS = HEAD + `const vec2 P[3] = vec2[3](vec2(-1.,-1.), vec2(3.,-1.), vec2(-1.,3.));
 out vec2 vQ; void main(){ vQ = P[gl_VertexID]; gl_Position = vec4(P[gl_VertexID], 0., 1.); }`;
 const HALO_FS = HEAD + `
-in vec2 vQ; out vec4 o; uniform mat4 uIVP; uniform vec3 uEye, uSun, uL; uniform int uMode;
+in vec2 vQ; out vec4 o; uniform vec3 uXA, uYA, uZA; uniform vec3 uFv; uniform vec3 uEye, uSun, uL; uniform int uMode;
 vec3 irid(float t){ return .55+.45*cos(6.2831853*(vec3(0.,.33,.67)+t)); }
 void main(){
-  vec4 w = uIVP*vec4(vQ, 1., 1.); vec3 dir = normalize(w.xyz/w.w);
+  // the ray through this pixel, straight from the camera's axes (no matrix inverse: it loses precision close to the ground)
+  vec3 dir = normalize(uXA*(vQ.x*uFv.x) + uYA*((vQ.y + uFv.z)*uFv.y) - uZA);
   float t = -dot(uEye, dir); vec3 q = uEye + dir*max(t,0.); float b = length(q);
   vec3 up = normalize(uEye); float ea = length(uEye) - 1., thick = 1. - smoothstep(12., 70., ea*6371.);
   vec4 sky = vec4(0.);
@@ -449,22 +451,36 @@ export class CloseView {
     const fr = (at, s, retro) => {
       const p = pos(at, s), up = nrm(p); let Y;
       if (s <= .3) Y = up; else { const q = pos(at, s + 1), d = sub(q, p); Y = Math.hypot(...d) < 1e-12 ? up : nrm(retro ? mul(d, -1) : d); }
+      // a launch rises straight for its first seconds, then pitches over gently
+      if (!retro && s < 40) { const k = ease((s - 8) / 32); Y = nrm(add(mul(up, 1 - k), mul(Y, k))); }
       let Z = sub(up, mul(Y, dot(up, Y))); if (Math.hypot(...Z) < 1e-6) { const F = frame(...toLL(p)); Z = F.N; } Z = nrm(Z);
       return { p, X: cross(Y, Z), Y, Z };
     };
     const stacked = tSep == null || t < tSep;
     let ship, boost = null;
+    // the pad: Starbase's tower and mount when the flight is a Starship one (local +Z: from the tower out to the mount)
+    const padW = yup(P.pad), padU = nrm(padW), pF = frame(...toLL(padW)), pad = P.starship ? { p: mul(padU, 1), X: cross(padU, pF.E), Y: padU, Z: pF.E } : null;
+    const MT = 27.6, CATCH = 36.5;   // metres: the stack stands on the mount; a caught booster's base hangs this high
+    const catchAt = pad && P.booster && P.booster.ground && Math.hypot(...sub(yup(P.booster.ground), padW)) * RE_KM < 3 ? P.booster.tLand : null;
     // how hard each ring of engines pushes: Super Heavy [centre 3, middle 10, outer 20]; Starship [3 sea-level, 3 vacuum]
     const ramp = (x, a, d = .6) => Math.max(0, Math.min(1, (x - a) / d));
-    if (stacked) { const B = fr(P.at, t), on = t < (tSep ?? 1e9) ? 1 : 0; boost = { ...B, thr: [ramp(t, -3.1) * on, ramp(t, -2.7) * on, ramp(t, -2.3) * on] }; ship = { ...B, p: add(B.p, mul(B.Y, STACK * M)), thr: [0, 0] }; }
+    if (stacked) { const B = fr(P.at, t), on = t < (tSep ?? 1e9) ? 1 : 0; if (pad) { const hm = P.at(Math.max(0, t)).h * 1000; B.p = add(B.p, mul(nrm(B.p), MT * (1 - ease(hm / 600)) * M)); } boost = { ...B, thr: [ramp(t, -3.1) * on, ramp(t, -2.7) * on, ramp(t, -2.3) * on] }; ship = { ...B, p: add(B.p, mul(B.Y, STACK * M)), thr: [0, 0] }; }
     else {
       ship = { ...fr(P.at, t), thr: t < tSeco ? [ramp(t, tSep - .4, .5), ramp(t, tSep - .2, .6)] : [0, 0] };
+      // hot staging: the ship lights while still on the booster, then pulls away (about 0.6 g more than the booster);
+      // its offset from its plotted path starts at the stack's height and hands over to the path in 30 s
+      { const tau = t - tSep; ship.p = add(ship.p, mul(ship.Y, STACK * (1 - ease(tau / 60)) * M)); }
       if (P.booster) {
         const bt = Math.min(t, P.booster.tLand), u = (bt - tSep) / Math.max(1, P.booster.tLand - tSep), B0 = fr(P.booster.at, bt, true);
         // the flip after separation, then engines first, and upright for the last part of the descent
         const up = nrm(B0.p), flip = ease((bt - tSep) / 18), last = ease((u - .78) / .2);
         let Y = nrm(add(mul(ship.Y, 1 - flip), mul(B0.Y, flip))); Y = nrm(add(mul(Y, 1 - last), mul(up, last)));
         let Z = sub(up, mul(Y, dot(up, Y))); if (Math.hypot(...Z) < 1e-6) Z = frame(...toLL(B0.p)).N; Z = nrm(Z);
+        // just after separation the booster still rides the stack's path, falling behind the accelerating ship
+        // (about 10 m/s² between them), then its own arc home takes over
+        { const tau = bt - tSep, tc = tSep + Math.max(0, tau - tau * tau / 460), fol = yup(P.at(tc).p), k = ease((tau - 8) / 40); if (k < 1) B0.p = add(mul(fol, 1 - k), mul(B0.p, k)); }
+        // a tower catch: the last 30 s steer onto the mount's axis, down to the chopsticks
+        if (catchAt != null && bt > catchAt - 30) { const k = ease((bt - (catchAt - 30)) / 30), hb = P.booster.at(bt).h * 1000, tgt = add(padW, mul(padU, (CATCH + hb) * M)); B0.p = add(mul(B0.p, 1 - k), mul(tgt, k)); }
         // hot staging on the 3 centre engines; boostback on 13; the landing burn starts on 13 and finishes on 3
         let thr = [0, 0, 0];
         if (bt < tSep + 4) thr = [1, 0, 0];
@@ -474,7 +490,8 @@ export class CloseView {
         boost = { p: B0.p, X: cross(Y, Z), Y, Z, thr };
       } else if (t < tSep + 40) { const B0 = fr(P.at, tSep); boost = { ...B0, p: add(B0.p, mul(nrm(B0.p), -(t - tSep) * .03 / RE_KM)), thr: [0, 0, 0], fade: 1 - (t - tSep) / 40 }; }
     }
-    return { P, t, ship, boost, stacked, tSep, km: { h: P.at(Math.max(0, t)).h, v: P.at(Math.max(0, t)).v } };
+    const arms = { open: catchAt == null ? 1 : 1 - ease((t - (catchAt - 3)) / 2.7), dy: 0 };
+    return { P, t, ship, boost, stacked, tSep, pad, arms, catchAt, km: { h: P.at(Math.max(0, t)).h, v: P.at(Math.max(0, t)).v } };
   }
   tgtPos() { const f = this.F || this.flight(); if (!f) return null; const T = this.target === 'booster' && f.boost ? f.boost : f.ship; return T.p; }
   // ---------------- fly-to (van Wijk & Nuij): zoom out, travel, zoom in ----------------
@@ -620,7 +637,7 @@ export class CloseView {
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     // halo
     gl.disable(gl.DEPTH_TEST); gl.useProgram(this.pH.p); gl.bindVertexArray(null); const h = this.pH.u;
-    gl.uniformMatrix4fv(h.uIVP, false, inv4(v.VP)); gl.uniform3fv(h.uEye, v.eye); gl.uniform3fv(h.uSun, sun); gl.uniform3fv(h.uL, Ls); gl.uniform1i(h.uMode, md); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.uniform3fv(h.uXA, v.xA); gl.uniform3fv(h.uYA, v.yA); gl.uniform3fv(h.uZA, v.zA); gl.uniform3fv(h.uFv, [T15 * this.W / this.H, T15, this.oy]); gl.uniform3fv(h.uEye, v.eye); gl.uniform3fv(h.uSun, sun); gl.uniform3fv(h.uL, Ls); gl.uniform1i(h.uMode, md); if (!(this.dbg && this.dbg.noHalo)) gl.drawArrays(gl.TRIANGLES, 0, 3);
     // planet
     gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.frontFace(gl.CCW);
     const E = this.pE, u = E.u; gl.useProgram(E.p); gl.bindVertexArray(this.vaoE);
@@ -629,7 +646,12 @@ export class CloseView {
     // streamed imagery (Earth only): sharper levels fade in over coarser ones as they arrive
     const nowP = performance.now(); this.ramping = false;
     if (md === 1 && !this.img && !this.imgOff) { try { this.img = new Imagery(gl, (navigator.deviceMemory || 8) < 4 || Math.min(this.W, this.H) < 500 ? 5 : 8); this.img.onLoad = () => { this.dirty = true; this.kick(); }; } catch (e) { this.imgOff = true; } }
-    if (this.img) { const pxDeg = Math.exp(this.ld.x) * 2 * T15 / this.H / D2R; this.ramping = this.img.update(this.lon.x, this.lat.x, pxDeg, md === 1 && this.tex.day); this.img.bind(gl, u, 5, 6); } else gl.uniform1i(u.uLvN, 0);
+    if (this.img) { const pxDeg = Math.exp(this.ld.x) * 2 * T15 / this.H / D2R; this.ramping = this.img.update(this.lon.x, this.lat.x, pxDeg, md === 1 && this.tex.day); this.img.bind(gl, u, 5, 6); } else {
+      // no imagery: the array sampler still needs an array texture on its own unit, or the draw is refused
+      if (!this.tex.dummyA) { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA8, 1, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); this.tex.dummyA = t; }
+      gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tex.dummyA); gl.uniform1i(u.uImg, 5);
+      gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, this.tex.elev); gl.uniform1i(u.uRdy, 6); gl.uniform1i(u.uLvN, 0);
+    }
     this.credit(md === 1 && this.img && this.img.n > 0);
     // the 8K relief takes over from the 2K one the same way
     const hk = this.hiAt ? ease(Math.min(1, (nowP - this.hiAt) / 600)) : 0; if (this.hiAt && hk < 1) this.ramping = true;
@@ -637,18 +659,18 @@ export class CloseView {
     const eA = this.exag(v.altE), hs = 255 / 248;
     gl.uniform1f(u.uHs, hs); gl.uniform2f(u.uET, 1 / (this.eW || 2048), 1 / (this.eH || 1024)); gl.uniformMatrix4fv(u.uVP, false, v.VP); gl.uniform3fv(u.uEye, v.eye); gl.uniform3fv(u.uSun, sun); gl.uniform3fv(u.uL, Ls);
     gl.uniform1f(u.uDisp, HR * eA); gl.uniform1f(u.uNs, HR * Math.max(eA, 3)); gl.uniform1i(u.uMode, md); gl.uniform1f(u.uHasDay, this.tex.day ? 1 : 0); gl.uniform1f(u.uLights, this.tex.night ? 1 : 0);
-    gl.drawElements(gl.TRIANGLES, this.nE, gl.UNSIGNED_INT, 0);
+    if (!(this.dbg && this.dbg.noPlanet)) gl.drawElements(gl.TRIANGLES, this.nE, gl.UNSIGNED_INT, 0);
     gl.disable(gl.CULL_FACE);
     // every catalogued craft, as on the flat globe, hidden behind the planet
-    { const sw = this.api.swarm && this.api.swarm(); if (sw) { if (!this.sw || this.swCat !== sw.cat) { this.sw = makeSwarm(gl, sw.cat) || null; this.swCat = sw.cat; }
+    { const sw = !(this.dbg && this.dbg.noSwarm) && this.api.swarm && this.api.swarm(); if (sw) { if (!this.sw || this.swCat !== sw.cat) { this.sw = makeSwarm(gl, sw.cat) || null; this.swCat = sw.cat; }
       if (this.sw) { gl.disable(gl.DEPTH_TEST); this.sw.draw({ M: [1, 0, 0, 0, 1, 0, 0, 0, 1], C: [0, 0], VP: [this.cv.width, this.cv.height], R: 1, dpr: this.dpr, PV: v.VP, eye: v.eye, ...sw.o }); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.enable(gl.DEPTH_TEST); gl.useProgram(E.p); } } }
     // the vehicles, each in its own depth range so they stay sharp up close; they fade in as the pearl fades out
     if (F) {
       const env = this.env(md, F.ship.p, sun), Lm = md === 1 ? sun : Ls;
-      const draw = (mesh, S, a, extra) => {
+      const draw = (mesh, S, a, extra, PSg) => {
         if (a < .01 || this.occl(v, S.p)) return;
-        const dS = Math.hypot(...sub(S.p, v.eye)), PS = m4(persp(30 * D2R, this.W / this.H, Math.max(1e-11, dS * .01), dS * 60, this.oy), v.V);
-        gl.clear(gl.DEPTH_BUFFER_BIT); const w = this.pM.u; gl.useProgram(this.pM.p); gl.bindVertexArray(mesh.vao);
+        const dS = Math.hypot(...sub(S.p, v.eye)), PS = PSg || m4(persp(30 * D2R, this.W / this.H, Math.max(1e-11, dS * .01), dS * 60, this.oy), v.V);
+        if (!PSg) gl.clear(gl.DEPTH_BUFFER_BIT); const w = this.pM.u; gl.useProgram(this.pM.p); gl.bindVertexArray(mesh.vao);
         gl.uniformMatrix4fv(w.uVP, false, PS); gl.uniform3fv(w.uO, sub(S.p, v.eye)); gl.uniform3fv(w.uX, S.X); gl.uniform3fv(w.uY, S.Y); gl.uniform3fv(w.uZ, S.Z); gl.uniform1f(w.uS, M);
         gl.uniform3fv(w.uLs, Lm); gl.uniform3fv(w.uV, nrm(sub(v.eye, S.p))); gl.uniform3fv(w.uUp, nrm(S.p)); gl.uniform1f(w.uA, a); gl.uniform3fv(w.uF, Ls);
         gl.uniform3fv(w.uSky, env[0]); gl.uniform3fv(w.uHor, env[1]); gl.uniform3fv(w.uGnd, env[2]); gl.uniform3fv(w.uLc, env[3]); gl.uniform1f(w.uPl, extra ? extra.len : 1); gl.uniform1f(w.uBoost, extra && extra.boost ? 1 : 0);
@@ -659,16 +681,35 @@ export class CloseView {
       this.fadeS = 1 - Math.min(1, Math.max(0, (Math.hypot(...sub(v.eye, F.ship.p)) * RE_KM - .9) / 3.2));
       this.fadeB = F.boost ? (1 - Math.min(1, Math.max(0, (Math.hypot(...sub(v.eye, F.boost.p)) * RE_KM - 1.2) / 4))) * (F.boost.fade ?? 1) : 0;
       this.trail(v, F, md, sun);
-      const plume = (cfg, S, a) => {
+      const plume = (cfg, S, a, PSg) => {
         if (a < .01 || !S.thr || !S.thr.some(x => x > 0) || this.occl(v, S.p)) return;
         if (!this.plumes && !this.plOff) { try { this.plumes = new Plumes(gl); } catch (e) { console.warn(e); this.plOff = true; } } if (!this.plumes) return;
-        const dS = Math.hypot(...sub(S.p, v.eye)), PS = m4(persp(30 * D2R, this.W / this.H, Math.max(1e-11, dS * .01), dS * 60, this.oy), v.V), d = mul(sub(v.eye, S.p), 1 / M);
+        const dS = Math.hypot(...sub(S.p, v.eye)), PS = PSg || m4(persp(30 * D2R, this.W / this.H, Math.max(1e-11, dS * .01), dS * 60, this.oy), v.V), d = mul(sub(v.eye, S.p), 1 / M);
         const h = Math.max(0, (Math.hypot(...S.p) - 1) * RE_KM);
-        this.plumes.draw(cfg, { thr: S.thr.map(x => x * a), air: Math.exp(-h / 7), t: this.api.now() / 1000, gain: md === 1 ? 1 : .85 }, { VP: PS, O: sub(S.p, v.eye), X: S.X, Y: S.Y, Z: S.Z, S: M, cam: [dot(d, S.X), dot(d, S.Y), dot(d, S.Z)] });
+        this.plumes.draw(cfg, { thr: S.thr.map(x => x * a), air: Math.exp(-h / 7), t: this.api.now() / 1000, gain: md === 1 ? 1 : .85, over: md === 0 }, { VP: PS, O: sub(S.p, v.eye), X: S.X, Y: S.Y, Z: S.Z, S: M, cam: [dot(d, S.X), dot(d, S.Y), dot(d, S.Z)] });
         gl.useProgram(this.pM.p);
       };
-      if (F.boost) { draw(this.mBo, F.boost, this.fadeB, { boost: 1, len: 70 }); plume(ENGINES.superHeavy, F.boost, this.fadeB); }
-      draw(this.mSh, F.ship, this.fadeS, { len: 30 }); plume(ENGINES.starship, F.ship, this.fadeS);
+      // things near each other share one depth range, so a booster sits properly in the tower's arms
+      const dist = p => Math.hypot(...sub(p, v.eye)), near = (a, b) => Math.hypot(...sub(a, b)) * RE_KM < 5;
+      const padOn = F.pad && dist(F.pad.p) * RE_KM < 40 && !this.occl(v, add(F.pad.p, mul(F.pad.Y, 60 * M)));
+      if (padOn && !this.sb && !this.sbOff) { this.sb = new Starbase(gl); this.sb.load().then(() => { this.dirty = true; this.kick(); }, e => { console.warn(e); this.sbOff = true; this.sb = null; }); }
+      const groupPS = pts => { let dn = 1e9, df = 0; for (const p of pts) { const d = dist(p); dn = Math.min(dn, d); df = Math.max(df, d); } const pad2 = 260 * M; return m4(persp(30 * D2R, this.W / this.H, Math.max(1e-11, Math.max(dn - pad2, dn * .02, .5 * M)), (df + pad2) * 1.6, this.oy), v.V); };
+      const bNear = F.boost && padOn && near(F.boost.p, F.pad.p), sNear = F.boost && near(F.ship.p, F.boost.p);
+      const g = [padOn && F.pad.p, bNear && F.boost.p, bNear && sNear && F.ship.p].filter(Boolean);
+      const PSg = g.length ? groupPS(g) : null; if (PSg) gl.clear(gl.DEPTH_BUFFER_BIT);
+      if (padOn && this.sb && this.sb.ready) {
+        const env2 = this.env(md, F.pad.p, sun), aP = 1 - Math.min(1, Math.max(0, (dist(F.pad.p) * RE_KM - 6) / 10));
+        this.sb.draw({ VP: PSg, O: sub(F.pad.p, v.eye), X: F.pad.X, Y: F.pad.Y, Z: F.pad.Z, S: M }, { Ls: md === 1 ? sun : Ls, Up: F.pad.Y, env: env2, a: aP, mode: md }, F.arms);
+        gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.enable(gl.DEPTH_TEST);
+      }
+      if (F.boost) { draw(this.mBo, F.boost, this.fadeB, { boost: 1, len: 70 }, bNear ? PSg : null); plume(ENGINES.superHeavy, F.boost, this.fadeB, bNear ? PSg : null); }
+      const sIn = bNear && sNear; draw(this.mSh, F.ship, this.fadeS, { len: 30 }, sIn ? PSg : null); plume(ENGINES.starship, F.ship, this.fadeS, sIn ? PSg : null);
+      // the cloud at the pad, after the vehicles so it can veil them (drawn far to near)
+      if (padOn && PSg && F.t > -3 && F.t < 110) {
+        if (!this.puffs && !this.pfOff) { try { this.puffs = new Puffs(gl); } catch (e) { console.warn(e); this.pfOff = true; } }
+        if (this.puffs) { const e2 = this.env(md, F.pad.p, sun), lit = md === 0 ? [.98, .97, .95] : md === 2 ? [.6, .62, .64] : e2[3].map(x => x * .92), shade = lit.map(x => x * (md === 0 ? .74 : .5));
+          gl.enable(gl.DEPTH_TEST); this.puffs.draw(F.t, { p: sub(F.pad.p, v.eye), X: F.pad.X, Y: F.pad.Y, Z: F.pad.Z }, M, PSg, v.xA, v.yA, lit, shade); }
+      }
     }
     gl.bindVertexArray(null); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
   }
@@ -701,6 +742,7 @@ export class CloseView {
   overlay(v, F, mode) {
     const c = this.c2, dpr = this.dpr, W = this.W, H = this.H, dark = mode !== 'ixora'; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
     if (!F) return;
+    if (F.catchAt != null && F.boost && F.t > F.catchAt - 40 && F.t < F.catchAt + 12) this.catchCard(c, F, W, H, dark);
     const S = p => (this.occl(v, p) ? null : this.proj(v, p)), ink = dark ? 'rgba(236,232,223,' : 'rgba(29,32,33,', green = dark ? 'rgba(143,247,191,' : 'rgba(21,122,71,';
     const path = (at, t0, t1, now, col) => {
       const n = 220; let pen = false, last = null; c.lineCap = 'round'; c.lineJoin = 'round';
@@ -715,6 +757,32 @@ export class CloseView {
     if (F.P.booster) path(F.P.booster.at, F.P.booster.tSep, F.P.booster.tLand, F.t, green);
     const pearl = (p, a) => { if (a < .02) return; const q = S(p); if (!q) return; c.globalAlpha = a; c.beginPath(); c.arc(q[0], q[1], 6, 0, Math.PI * 2); c.fillStyle = dark ? '#ece8df' : '#ffffff'; c.fill(); c.lineWidth = 1.5; c.strokeStyle = green + '1)'; c.stroke(); c.globalAlpha = 1; };
     pearl(F.ship.p, 1 - this.fadeS); if (F.boost && !F.stacked) pearl(F.boost.p, (1 - this.fadeB) * (F.boost.fade ?? 1));
+  }
+  // the catch, drawn as a card: the tower from above, the arms swinging shut, the booster closing on the mount's axis
+  catchCard(c, F, W, H, dark) {
+    const w = Math.min(232, W - 28), h = 196, x0 = W - w - 14, y0 = H - h - 14, ink = dark ? 'rgba(236,232,223,' : 'rgba(29,32,33,', green = dark ? '#8ff7bf' : '#157a47';
+    const pad = F.pad, B = F.boost, rel = sub(B.p, pad.p), hM = dot(rel, pad.Y) / M, off = [dot(rel, pad.X) / M, dot(rel, pad.Z) / M], dH = Math.hypot(...off);
+    const armY = 101, over = hM - 36.5, open = F.arms.open, caught = F.t >= F.catchAt;
+    c.save(); c.globalAlpha = Math.min(1, (F.t - (F.catchAt - 40)) / 2, (F.catchAt + 12 - F.t) / 2);
+    // the card: frosted, a hairline, the grain is the page's
+    c.fillStyle = dark ? 'rgba(18,20,21,.62)' : 'rgba(246,244,239,.7)'; c.strokeStyle = ink + '.18)'; c.lineWidth = 1;
+    c.beginPath(); c.roundRect(x0, y0, w, h, 16); c.fill(); c.stroke();
+    c.font = '500 10px "Red Hat Mono", monospace'; c.fillStyle = ink + '.6)'; c.fillText('CATCH · CHOPSTICKS', x0 + 14, y0 + 20);
+    // the plan view: tower on the left, mount axis in the middle
+    const cx = x0 + 70, cy = y0 + 96, sc = 1.25;   // px per metre
+    c.strokeStyle = ink + '.35)'; c.setLineDash([2, 3]); c.beginPath(); c.arc(cx, cy, 4.5 * sc + 2, 0, 7); c.stroke(); c.setLineDash([]);
+    c.fillStyle = ink + '.5)'; c.fillRect(cx - 33 * sc - 10, cy - 10, 12, 20);   // the tower
+    const arm = (sg) => { const a = sg * .55 * open, hx = cx - 33 * sc + 2, hy = cy + sg * 8, L = 44 * sc; c.strokeStyle = caught ? green : ink + '.85)'; c.lineWidth = 3; c.lineCap = 'round'; c.beginPath(); c.moveTo(hx, hy); c.lineTo(hx + Math.cos(a) * L, hy + Math.sin(a) * L); c.stroke(); };
+    arm(-1); arm(1);
+    const bx = cx + Math.max(-60, Math.min(60, off[1] * sc)), by = cy + Math.max(-60, Math.min(60, off[0] * sc));
+    c.beginPath(); c.arc(bx, by, 4.5 * sc, 0, 7); c.fillStyle = dark ? '#ece8df' : '#ffffff'; c.fill(); c.lineWidth = 1.5; c.strokeStyle = green; c.stroke();
+    // read-outs
+    const R = (k, val, y) => { c.font = '500 9px "Red Hat Mono", monospace'; c.fillStyle = ink + '.5)'; c.fillText(k, x0 + 142, y); c.font = '600 13px "Red Hat Mono", monospace'; c.fillStyle = ink + '.92)'; c.fillText(val, x0 + 142, y + 15); };
+    R('ABOVE ARMS', (caught ? 0 : Math.round(over)) + ' M', y0 + 46); R('OFF AXIS', Math.round(dH) + ' M', y0 + 82); R('ARMS', Math.round((1 - open) * 100) + '% SHUT', y0 + 118);
+    // the steps
+    const steps = [['BURN', F.t > F.catchAt - 25], ['OVER ARMS', over < 60 || caught], ['CAUGHT', caught]];
+    steps.forEach(([t, on], i) => { const y = y0 + 166 + 0 * i, x = x0 + 14 + i * ((w - 28) / 3); c.beginPath(); c.arc(x + 4, y - 4, 3.5, 0, 7); c.fillStyle = on ? green : 'transparent'; c.fill(); c.strokeStyle = on ? green : ink + '.4)'; c.lineWidth = 1.2; c.stroke(); c.font = '500 8.5px "Red Hat Mono", monospace'; c.fillStyle = ink + (on ? '.9)' : '.45)'); c.fillText(t, x + 12, y - 1); });
+    c.restore();
   }
   readout(v, F) {
     if (!this.readEl) return;

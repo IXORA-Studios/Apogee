@@ -24,7 +24,7 @@ void main(){ vec3 l = mix(uBoxMin, uBoxMax, aP); vLoc = l; vec3 w = uO + (uX*l.x
 const FS = HEAD + `
 in vec3 vLoc; out vec4 o;
 uniform vec3 uCam, uBoxMin, uBoxMax; uniform vec4 uRing[4]; uniform vec4 uRing2[4]; uniform int uNR;
-uniform float uP, uT, uGain, uAll, uSteps; uniform int uProp;
+uniform float uP, uT, uGain, uAll, uSteps, uOver; uniform int uProp;
 float h13(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7)))*43758.5453); }
 float vn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3. - 2.*f);
   return mix(mix(mix(h13(i), h13(i + vec3(1,0,0)), f.x), mix(h13(i + vec3(0,1,0)), h13(i + vec3(1,1,0)), f.x), f.y),
@@ -77,7 +77,9 @@ void main(){
     acc += heat(clamp(hk, 0., 1.), air)*e*dt;
   }
   vec3 col = 1. - exp(-acc*uGain);
-  o = vec4(col, 0.);   // additive: light only
+  // on a dark sky the gas only adds light; on the pale IXORA page it has to cover, so it gets an alpha (and a little more colour)
+  if (uOver > .5) { float a = clamp(max(col.r, max(col.g, col.b))*1.15, 0., 1.); vec3 sat = mix(vec3(dot(col, vec3(.3,.55,.15))), col, 1.25); o = vec4(clamp(sat, 0., 1.)*a, a); }
+  else o = vec4(col, 0.);   // additive: light only
 }`;
 
 export class Plumes {
@@ -114,8 +116,8 @@ export class Plumes {
     const R1 = new Float32Array(16), R2 = new Float32Array(16);
     cfg.rings.slice(0, 4).forEach((r, k) => { R1.set([r.n, r.r, r.exit, r.a], k * 4); R2.set([st.thr[k] || 0, 0, r.vac ? 1 : 0, 0], k * 4); });
     gl.uniform4fv(u['uRing[0]'], R1); gl.uniform4fv(u['uRing2[0]'], R2); gl.uniform1i(u.uNR, Math.min(4, cfg.rings.length));
-    gl.uniform1f(u.uP, air); gl.uniform1f(u.uT, st.t % 1000); gl.uniform1f(u.uGain, st.gain ?? 1); gl.uniform1f(u.uAll, 1); gl.uniform1f(u.uSteps, this.lowPower ? 20 : 34); gl.uniform1i(u.uProp, PROP[cfg.prop] ?? 0);
-    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false); gl.disable(gl.CULL_FACE);
+    gl.uniform1f(u.uOver, st.over ? 1 : 0); gl.uniform1f(u.uP, air); gl.uniform1f(u.uT, st.t % 1000); gl.uniform1f(u.uGain, st.gain ?? 1); gl.uniform1f(u.uAll, 1); gl.uniform1f(u.uSteps, this.lowPower ? 20 : 34); gl.uniform1i(u.uProp, PROP[cfg.prop] ?? 0);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, st.over ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE); gl.depthMask(false); gl.disable(gl.CULL_FACE);
     gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0);
     gl.depthMask(true); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.bindVertexArray(null);
   }
@@ -163,6 +165,61 @@ export class Trails {
     gl.uniformMatrix4fv(this.u.uVP, false, VP); gl.uniform3fv(this.u.uLit, lit); gl.uniform3fv(this.u.uShade, shade);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, pts.length * 2);
+    gl.depthMask(true); gl.bindVertexArray(null);
+  }
+}
+
+// ---------------- the cloud at the pad: steam and dust thrown out at ignition ----------------
+const PVS = HEAD + `
+in vec4 aC; in vec2 aE; uniform mat4 uVP; uniform vec3 uR, uU; out vec2 vQ; out float vA; out float vS;
+void main(){
+  vec2 q = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1))*2. - 1.; vQ = q; vA = aE.x; vS = aE.y;
+  gl_Position = uVP*vec4(aC.xyz + (uR*q.x + uU*q.y)*aC.w, 1.);
+}`;
+const PFS = HEAD + `
+in vec2 vQ; in float vA; in float vS; out vec4 o; uniform vec3 uLit, uShade;
+float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7)))*43758.5453); }
+float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3. - 2.*f); return mix(mix(h(i), h(i + vec2(1,0)), f.x), mix(h(i + vec2(0,1)), h(i + vec2(1,1)), f.x), f.y); }
+void main(){
+  float n = vn(vQ*2.3 + vS*17.)*.6 + vn(vQ*5.1 - vS*9.)*.4, d = length(vQ) + (n - .5)*.45;
+  float a = vA*(1. - smoothstep(.35, 1., d)); if (a < .002) discard;
+  vec3 c = mix(uShade, uLit, clamp(.55 + vQ.y*.35 + (n - .5)*.5, 0., 1.));
+  o = vec4(c*a, a);
+}`;
+export class Puffs {
+  constructor(gl) {
+    this.gl = gl;
+    const sh = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); return x; };
+    const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, PVS)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, PFS)); gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+    const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i); u[a.name] = gl.getUniformLocation(p, a.name); }
+    this.p = p; this.u = u; this.vao = gl.createVertexArray(); this.buf = gl.createBuffer();
+    gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
+    const l0 = gl.getAttribLocation(p, 'aC'), l1 = gl.getAttribLocation(p, 'aE');
+    gl.enableVertexAttribArray(l0); gl.vertexAttribPointer(l0, 4, gl.FLOAT, false, 24, 0); gl.vertexAttribDivisor(l0, 1);
+    gl.enableVertexAttribArray(l1); gl.vertexAttribPointer(l1, 2, gl.FLOAT, false, 24, 16); gl.vertexAttribDivisor(l1, 1);
+    gl.bindVertexArray(null);
+    // each puff's fate, fixed: direction, start, speed, size
+    const rnd = (i, k) => { const x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
+    this.P = Array.from({ length: 90 }, (_, i) => { const col = i < 18; return { a: i * 2.39996 + rnd(i, 1) * .6, t0: -2.6 + rnd(i, 2) * (col ? 9 : 6), v: col ? 4 + rnd(i, 3) * 6 : 22 + rnd(i, 3) * 40, rise: col ? 9 + rnd(i, 4) * 6 : 2 + rnd(i, 4) * 3, r0: 7 + rnd(i, 5) * 6, s: rnd(i, 6) }; });
+  }
+  /** t: flight time (s); pad: { p (eye-relative origin), X, Y, Z }; M: metres to world; VP; cam axes R, U; light colours */
+  draw(t, pad, M, VP, R, U, lit, shade) {
+    const gl = this.gl, rows = [];
+    for (const q of this.P) {
+      const age = t - q.t0; if (age <= 0 || age > 110) continue;
+      const out = q.v * 7 * (1 - Math.exp(-age / 7)), up = q.rise * Math.pow(age, .8) + 6, r = q.r0 + 9 * Math.sqrt(age);
+      const a = Math.min(1, age / 1.2) * (1 - age / 110) * .75; if (a < .01) continue;
+      const lx = Math.cos(q.a) * out, lz = Math.sin(q.a) * out + 6, w = [0, 1, 2].map(k => pad.p[k] + (pad.X[k] * lx + pad.Y[k] * up + pad.Z[k] * lz) * M);
+      rows.push([w[0], w[1], w[2], r * M, a, q.s, Math.hypot(...w)]);
+    }
+    if (!rows.length) return;
+    rows.sort((x, y) => y[6] - x[6]);   // far first
+    const D = new Float32Array(rows.length * 6); rows.forEach((r, i) => D.set(r.slice(0, 6), i * 6));
+    gl.useProgram(this.p); gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.buf); gl.bufferData(gl.ARRAY_BUFFER, D, gl.DYNAMIC_DRAW);
+    gl.uniformMatrix4fv(this.u.uVP, false, VP); gl.uniform3fv(this.u.uR, R); gl.uniform3fv(this.u.uU, U); gl.uniform3fv(this.u.uLit, lit); gl.uniform3fv(this.u.uShade, shade);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, rows.length);
     gl.depthMask(true); gl.bindVertexArray(null);
   }
 }
