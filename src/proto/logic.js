@@ -746,7 +746,7 @@ export class Logic extends Component {
   }
   hiddenGroups() { const h = this.state.hide || {}; return this.groupDefs().filter(d => h[d[0]]).flatMap(d => d[2]); }
   // a tap on the globe picks the nearest craft within reach of the finger
-  pickAt(e) {
+  pickAt(e, pj) {
     const cat = catalog(), el = this.gEl, v = this.gv; if (!cat || !el || !v) return true;
     const rc = el.getBoundingClientRect(), x0 = e.clientX - rc.left, y0 = e.clientY - rc.top, W0 = rc.width, H0 = rc.height;
     const R0 = this.gR || 150, cx = W0 / 2, cy = H0 * .53, B = this.gBasis(), P = this.swBuf = swarmAt(Date.now(), this.swBuf);
@@ -754,6 +754,7 @@ export class Logic extends Component {
     for (let k = 0; k < cat.n; k++) {
       if (hg.includes(cat.group[k])) continue;
       const a = P[k * 3], b = P[k * 3 + 1], c = P[k * 3 + 2];
+      if (pj) { const q = pj([a, b, c]); if (!q[2]) continue; const dx = q[0] - x0, dy = q[1] - y0, d = dx * dx + dy * dy; if (d < bd || (d < bd * 1.5 && cat.group[k] === 0)) { bd = d; best = k; } continue; }
       const x = a * B.E[0] + b * B.E[1] + c * B.E[2], y = a * B.N[0] + b * B.N[1] + c * B.N[2], z = a * B.C[0] + b * B.C[1] + c * B.C[2];
       if (z < 0 && x * x + y * y < 1) continue;
       const dx = cx + x * R0 - x0, dy = cy - y * R0 - y0, d = dx * dx + dy * dy;
@@ -1122,6 +1123,10 @@ void main() {
           mode: () => this.gMode(), now: () => Date.now(), elev: this.texImg, day: () => this.img_day, night: () => this.img_night, motion: () => this.motionOn(),
           launch: () => { const L = this.lpSel(); return L ? { P: L.P, l: L.l } : null; }, time: () => { const L = this.lpSel(); return L ? this.lpTime(L) : null; },
           say: t => this.say(t),
+          over: (pj, W0, H0, dpr) => this.gDrawOverPJ(pj, W0, H0, dpr),
+          pick: (e, pj) => { if (!this.pickAt(e, pj)) this.deselect(); },
+          overKey: () => [this.state.osel, this.state.shell, this.rootEl.className, (this.hiddenGroups() || []).join(',')].join('|'),
+          swarm: () => { const cat = catalog(); return cat ? { cat, o: this.swOpts(Date.now(), !this.rootEl.classList.contains('dk'), 1) } : null; },
           onLeave: s2 => { st.classList.remove('gc-on'); v.lon = s2.lon; v.lat = s2.lat; v.zoom = v.zt = Math.max(1, Math.min(6, s2.R / (this.gBase || s2.R))); v.za = null; v.fly = false; v.touch = performance.now(); this.closeOn = false; this.setState({ closeOn: false }); this.gK = ''; this.gKick(); },
           done: () => { if (this.closeV) { this.closeV.dispose(); this.closeV = null; } },
         };
@@ -1189,7 +1194,7 @@ void main() {
       gl.uniform1f(G.U.swL, (sweepT < 0 ? 0 : sweepT * 2 * Math.PI - Math.PI)); gl.uniform1f(G.U.swA, sweepT < 0 ? 0 : 1); gl.uniform2f(G.U.C, cx0 * dpr, (H0 - cy0) * dpr); gl.drawArrays(gl.TRIANGLES, 0, 3);
       { const cat = catalog(); if (cat && (G.sw !== false || G.swCat !== cat)) { if (!G.sw || G.swCat !== cat) { G.sw = makeSwarm(gl, cat) || false; G.swCat = cat; }
         if (G.sw) { const so = this.orbObjs().find(o => o.id === this.state.osel), T3 = ga ? ga.spread + .22 + ga.dur : 0;
-          G.sw.draw({ M: [...B.E, ...B.N, ...B.C], C: [cx0 * dpr, (H0 - cy0) * dpr], VP: [W, H], R, dpr, tMs: t, gmst: realGmst(t), light: !!lightPg, sel: so && so.cat != null ? so.cat : -1, hov: -1, show: ga ? Math.max(0, Math.min(1, (tt - T3) / .6)) : 1, only: (() => { const d = this.groupDefs().find(x => x[0] === (this.state.osel === 'stl' ? 'g:starlink' : this.state.osel)); return d ? d[2] : null; })(), hide: this.hiddenGroups(), shell: this.state.osel === 'stl' ? this.state.shell : -1, lift: this.state.osel === 'stl' && this.state.shell < 0 ? 1.15 : 2, hidIdx: this.orbObjs().filter(o => o.cat != null && this.isHidden(o.id)).map(o => o.cat).slice(0, 4) });
+          G.sw.draw({ M: [...B.E, ...B.N, ...B.C], C: [cx0 * dpr, (H0 - cy0) * dpr], VP: [W, H], R, dpr, ...this.swOpts(t, !!lightPg, ga ? Math.max(0, Math.min(1, (tt - T3) / .6)) : 1) });
           gl.useProgram(G.pr); } } }
       if (ga && G.P) {
         const P = G.P, Ax = [0, 1, 2].map(i => B.N[i] * Math.cos(.42) + B.E[i] * Math.sin(.42));
@@ -1205,14 +1210,24 @@ void main() {
       const S2 = Math.round(R * 2), sig = [S2, Math.round(v.lon * 4), Math.round(v.lat * 4), dark].join('|');
       if (sig !== this.gCpuSig) { this.gCpuSig = sig; const px = this.limbPx(this.tex, this.TW, this.TH, S2, S2, { lat: v.lat, lon: v.lon, t, dark, rF: .5, top: 0, padY: .5, relief: 9, s: dpr }).px; if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } const x = cv.getContext('2d'); x.clearRect(0, 0, W, H); const tmp = document.createElement('canvas'); tmp.width = S2; tmp.height = S2; tmp.getContext('2d').putImageData(new ImageData(px, S2, S2), 0, 0); x.drawImage(tmp, Math.round(cx0 * dpr - S2 / 2), Math.round(cy0 * dpr - S2 / 2)); }
     }
-    this.gDrawOver(ov, W0, H0, dpr, cx0, cy0, R0, B, t, sel, dark, ga && ga.kind === 0 ? .6 + .4 * Math.max(0, Math.min(1, (tt - ga.spread - ga.dur) / .5)) : 1);
+    if (!this.closeOn) this.gDrawOver(ov, W0, H0, dpr, cx0, cy0, R0, B, t, sel, dark, ga && ga.kind === 0 ? .6 + .4 * Math.max(0, Math.min(1, (tt - ga.spread - ga.dur) / .5)) : 1);
     return hand || ga ? 0 : busy ? passive : toSec;
   }
-  gDrawOver(ov, W0, H0, dpr, cx, cy, R, B, t, sel, dark, rev) {
+  // what the swarm shows right now: the chosen craft, a focused group or Starlink shell, hidden groups
+  swOpts(t, light, show) {
+    const so = this.orbObjs().find(o => o.id === this.state.osel);
+    return { tMs: t, gmst: realGmst(t), light, sel: so && so.cat != null ? so.cat : -1, hov: -1, show, only: (() => { const d = this.groupDefs().find(x => x[0] === (this.state.osel === 'stl' ? 'g:starlink' : this.state.osel)); return d ? d[2] : null; })(), hide: this.hiddenGroups(), shell: this.state.osel === 'stl' ? this.state.shell : -1, lift: this.state.osel === 'stl' && this.state.shell < 0 ? 1.15 : 2, hidIdx: this.orbObjs().filter(o => o.cat != null && this.isHidden(o.id)).map(o => o.cat).slice(0, 4) };
+  }
+  // the overlay for the tilted globe: the same craft, orbits and wakes, placed by its perspective camera (pj: world point -> [x, y, seen])
+  gDrawOverPJ(pj, W0, H0, dpr) {
+    const ov = this.ovEl; if (!ov) return; const t = Date.now(), sel = this.orbObjs().find(o => o.id === this.state.osel), dark = (this.gm ? this.gm.cur : this.gMode()) !== 'ixora';
+    this.gDrawOver(ov, W0, H0, dpr, 0, 0, 1, null, t, sel, dark, 1, pj);
+  }
+  gDrawOver(ov, W0, H0, dpr, cx, cy, R, B, t, sel, dark, rev, pj) {
     const W = Math.round(W0 * dpr), H = Math.round(H0 * dpr); if (ov.width !== W || ov.height !== H) { ov.width = W; ov.height = H; }
     const g = ov.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H); g.setTransform(dpr, 0, 0, dpr, 0, 0);
     const show = Math.max(0, Math.min(1, (rev - .6) / .4)); if (!show) return; g.globalAlpha = show;
-    const P = w => { const x = w[0] * B.E[0] + w[1] * B.E[1] + w[2] * B.E[2], y = w[0] * B.N[0] + w[1] * B.N[1] + w[2] * B.N[2], z = w[0] * B.C[0] + w[1] * B.C[1] + w[2] * B.C[2]; return [cx + x * R, cy - y * R, z >= 0 || x * x + y * y > 1]; };
+    const P = pj || (w => { const x = w[0] * B.E[0] + w[1] * B.E[1] + w[2] * B.E[2], y = w[0] * B.N[0] + w[1] * B.N[1] + w[2] * B.N[2], z = w[0] * B.C[0] + w[1] * B.C[1] + w[2] * B.C[2]; return [cx + x * R, cy - y * R, z >= 0 || x * x + y * y > 1]; });
     const ink = dark ? '236,232,223' : '29,32,33';
     const OB = this.orbObjs().filter(o => !this.isHidden(o.id)); if (sel && this.isHidden(sel.id)) sel = null;
     // Starlink: a faint shell of points
@@ -1243,7 +1258,7 @@ void main() {
       const w = this.satPos(sel, t), hw = Math.hypot(...w), gp = P(w.map(x => x / hw)), cp = P(w);
       if (cp[2] && gp[2]) { g.strokeStyle = 'rgba(' + sel.col + ',.6)'; g.lineWidth = 1; g.setLineDash([2, 3]); g.beginPath(); g.moveTo(cp[0], cp[1]); g.lineTo(gp[0], gp[1]); g.stroke(); g.setLineDash([]); g.fillStyle = 'rgba(' + sel.col + ',.9)'; g.beginPath(); g.arc(gp[0], gp[1], 1.6, 0, 6.283); g.fill(); }
     }
-    { const LP = this.lpSel(); if (LP) this.gDrawLaunch(g, P, LP, ink, dark, t); }
+    { const LP = this.lpSel(); if (LP && !pj) this.gDrawLaunch(g, P, LP, ink, dark, t); }
     // the craft: pearl beads with a charge of their own colour; the chosen one larger, with its name
     for (const o of OB) {
       const p = P(this.satPos(o, t)); if (!p[2]) continue; const on = sel && o.id === sel.id, r0 = on ? 5.5 : 3.6;
