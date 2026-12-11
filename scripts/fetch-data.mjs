@@ -5,11 +5,12 @@
 //   launch-history.json  how each launch's T-0 has moved, observed hour by hour (kept between runs by the Actions cache)
 //   ../cal/*.ics   subscription calendars (every launch, SpaceX, Starship, China, crewed …) that move when launches move
 //   stations.json  who is aboard each crewed station and what is docked (Launch Library 2)
+//   fleet.json     every booster's flights and landings, and every active rocket's record (Launch Library 2, twice a day)
 // CelesTrak asks for at most one download per update cycle (about 2 hours), and Launch Library
 // allows 15 calls an hour without a key, so this runs only in the scheduled deploy, never in a browser.
 // `node scripts/fetch-data.mjs --fixture` writes made-up but realistic data for working offline.
 import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
-import { packLaunch, updateHistory, FAMILIES } from '../src/launch/pack.mjs';
+import { packLaunch, updateHistory, FAMILIES, dur } from '../src/launch/pack.mjs';
 import { feedFor, eventTimes } from '../src/launch/ics.mjs';
 
 const OUT = new URL('../public/data/', import.meta.url);
@@ -68,6 +69,23 @@ function packStations([st, ex]) {
 }
 
 const LL = 'https://ll.thespacedevs.com/2.3.0';
+const num = x => (x == null || x === '' || isNaN(Number(x)) ? null : Number(x));
+const name = x => (x && typeof x === 'object' ? x.name ?? null : x ?? null);
+
+// Explore's fleet: boosters (most-flown first) and the record of every active rocket. Two calls, twice a day.
+function packFleet([ln, cf]) {
+  return { v: 1, at: new Date().toISOString(), src: 'Launch Library 2 (The Space Devs)',
+    boosters: (ln.results || []).filter(b => b.serial_number).map(b => ({
+      serial: b.serial_number, config: b.launcher_config?.name ?? b.launcher_config?.full_name ?? null, status: name(b.status),
+      flights: num(b.flights), landings: num(b.successful_landings), landAttempts: num(b.attempted_landings),
+      first: b.first_launch_date ?? null, last: b.last_launch_date ?? null, fastest: dur(b.fastest_turnaround), proven: b.flight_proven ?? null,
+      details: b.details ? String(b.details).slice(0, 240) : null })),
+    configs: (cf.results || []).map(c => ({
+      name: c.name ?? null, full: c.full_name ?? null, family: (c.families || []).map(f => f.name)[0] ?? null, maker: c.manufacturer?.name ?? null,
+      maiden: c.maiden_flight ?? null, launches: num(c.total_launch_count), ok: num(c.successful_launches), failed: num(c.failed_launches), streak: num(c.consecutive_successful_launches),
+      pending: num(c.pending_launches), landings: num(c.successful_landings), landAttempts: num(c.attempted_landings), leo: num(c.leo_capacity), gto: num(c.gto_capacity),
+      height: num(c.length), diameter: num(c.diameter), reusable: c.reusable ?? null, active: c.active ?? null })).filter(c => c.name) };
+}
 const readJSON = (file, dflt) => { try { return JSON.parse(readFileSync(new URL(file, OUT))); } catch { return dflt; } };
 
 // Four calls an hour (soonest 40 in full, the next 100 in brief, the last 30 in full), well inside the 15 Launch Library allows.
@@ -146,6 +164,19 @@ function fixture() {
     { id: 4, name: 'International Space Station', crew: 7, expeditions: ['Expedition 75'], docked: [{ port: 'Rassvet nadir', craft: { name: 'Progress MS-36', kind: 'Progress-MS' } }, { port: 'Unity nadir', craft: { name: 'Cygnus CRS NG-25', kind: 'Cygnus XL' } }, { port: 'Harmony forward', craft: { name: 'Crew Dragon Endeavour', kind: 'Crew Dragon' } }, { port: 'Rassvet', craft: { name: 'Soyuz MS-29', kind: 'Soyuz MS' } }], people: [] },
     { id: 18, name: 'Tiangong space station', crew: 6, expeditions: ['Shenzhou 23', 'Shenzhou 24'], docked: [{ port: 'Tianhe aft', craft: { name: 'Tianzhou-10', kind: 'Tianzhou' } }, { port: 'Tianhe forward', craft: { name: 'Shenzhou 24', kind: 'Shenzhou' } }], people: [] },
   ] }));
+  const B = (serial, config, flights, landings, first, last, fastest, status = 'Active') => ({ serial_number: serial, launcher_config: { name: config }, status: { name: status }, flights, successful_landings: landings, attempted_landings: landings, first_launch_date: first, last_launch_date: last, fastest_turnaround: fastest, flight_proven: flights > 1 });
+  const C = (name, maker, launches, ok, streak, maiden, extra = {}) => ({ name, full_name: name, manufacturer: { name: maker }, total_launch_count: launches, successful_launches: ok, failed_launches: launches - ok, consecutive_successful_launches: streak, maiden_flight: maiden, active: true, ...extra });
+  writeFileSync(new URL('fleet.json', OUT), JSON.stringify(packFleet([{ results: [
+    B('B1067', 'Falcon 9', 32, 32, '2021-06-04', '2026-11-29', 'P9DT3H'), B('B1071', 'Falcon 9', 30, 30, '2021-11-22', '2026-12-01', 'P21DT5H'), B('B1077', 'Falcon 9', 25, 25, '2023-06-05', '2026-12-09', 'P13DT6H'),
+    B('B1080', 'Falcon 9', 23, 23, '2023-05-21', '2026-11-20', 'P10DT14H'), B('B1088', 'Falcon 9', 8, 8, '2024-11-05', '2026-11-02', 'P18DT2H'), B('B1093', 'Falcon 9', 6, 6, '2025-06-01', '2026-12-03', 'P25DT1H'),
+    B('B1097', 'Falcon 9', 14, 14, '2025-02-01', '2026-11-25', 'P16DT8H'), B('B1101', 'Falcon 9', 2, 2, '2026-04-01', '2026-10-10', 'P60DT0H'),
+    B('B18', 'Starship', 1, 1, '2026-09-28', '2026-09-28', null), B('B19', 'Starship', 1, 1, '2026-07-24', '2026-07-24', null), B('GS1-SN002', 'New Glenn', 2, 1, '2025-11-13', '2026-06-01', null),
+  ] }, { results: [
+    C('Falcon 9', 'SpaceX', 612, 609, 420, '2010-06-04', { reusable: true, successful_landings: 540, attempted_landings: 552, leo_capacity: 22800, length: 70 }),
+    C('Starship', 'SpaceX', 14, 9, 5, '2023-04-20', { reusable: true, length: 123 }), C('New Glenn', 'Blue Origin', 4, 4, 4, '2025-01-16', { reusable: true, length: 98, leo_capacity: 45000 }),
+    C('Long March 2D', 'China Aerospace Science and Technology Corporation', 98, 97, 60, '1992-08-09', { length: 41 }), C('Long March 3B/E', 'China Aerospace Science and Technology Corporation', 110, 108, 40, '2007-05-13'),
+    C('Electron', 'Rocket Lab', 80, 75, 30, '2017-05-25', { length: 18, leo_capacity: 300 }), C('Vulcan VC4S', 'United Launch Alliance', 9, 9, 9, '2024-01-08'),
+  ] }])));
   console.log(`fixture: ${omm.length} satellites`);
 }
 
@@ -231,6 +262,9 @@ else {
   // launches every run (three an hour: 3 calls each); crews change rarely, so stations once an hour (2 calls)
   if (fresh('stations.json', 55)) console.log('stations.json: still fresh, skipped');
   else await build('stations.json', ['https://ll.thespacedevs.com/2.3.0/space_stations/?status=1&mode=detailed', 'https://ll.thespacedevs.com/2.3.0/expeditions/?is_active=true&mode=detailed&limit=20'], packStations);
+  // boosters and rocket records change slowly: twice a day (2 calls), keeping the hour's total under Launch Library's 15
+  if (fresh('fleet.json', 715)) console.log('fleet.json: still fresh, skipped');
+  else await build('fleet.json', [`${LL}/launchers/?is_placeholder=false&ordering=-flights&limit=100&mode=normal`, `${LL}/launcher_configurations/?active=true&limit=100&mode=detailed`], packFleet);
   await launches();
 }
 feeds();

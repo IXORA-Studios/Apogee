@@ -40,3 +40,13 @@ export async function install() {
   return r && r.outcome === 'accepted';
 }
 export const isInstalled = () => matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: window-controls-overlay)').matches || (navigator as any).standalone === true;
+
+// the build id, for About (fetched once, when About first opens)
+let build = '', buildAsked = false;
+export function appBuild(): string {
+  if (!buildAsked) {
+    buildAsked = true;
+    fetch('version.json', { cache: 'no-cache' }).then(r => (r.ok ? r.json() : null)).then(d => { if (d && d.build) { build = String(d.build) + (d.at ? ' · ' + new Date(d.at).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : ''); listeners.forEach(f => f()); } }).catch(() => {});
+  }
+  return build;
+}

@@ -14,6 +14,11 @@ import { FAMILIES } from './pack.mjs';
 import { eventTitle, eventSummary, eventTimes, eventLocation, vevent, calendar, googleTemplate, shortRocket, plainMission, SITE } from './ics.mjs';
 import { Drum, launchDayOn } from './LaunchDay.js';
 import { gcalAvailable, gcalPut, gcalDelete, gcalHasToken } from './gcal.js';
+import { go } from '../nav.js';
+import { P as XP } from '../explore/links.js';
+
+// a name that opens its Explore page (rocket, provider, pad, booster, station, programme)
+const xl = (path, label, from) => (path ? html`<a class="xlink" href=${'#explore/' + path} onClick=${e => { e.preventDefault(); e.stopPropagation(); go({ tab: 'explore', path }, from); }}>${label}</a>` : label);
 
 const p2 = n => String(n).padStart(2, '0');
 const FAM = Object.fromEntries(FAMILIES);
@@ -107,7 +112,8 @@ export class LaunchesTab extends Component {
   constructor(p) {
     super(p);
     const h = (location.hash.match(/^#launch\/([\w-]+)/) || [])[1] || null;
-    this.state = { view: 'up', fam: 'all', q: '', sel: h, open: !!h, sheet: null, wide: true, tick: 0, gbusy: false, home: getHome(), feedOpen: null, notify: (() => { try { return Notification.permission === 'granted' && localStorage.getItem('apogee.notify') === '1'; } catch (e) { return false; } })() };
+    let v0 = 'up', sh0 = null; try { v0 = sessionStorage.getItem('apogee.lview') || 'up'; sessionStorage.removeItem('apogee.lview'); if (sessionStorage.getItem('apogee.lsheet') === 'feeds') sh0 = { kind: 'feeds' }; sessionStorage.removeItem('apogee.lsheet'); } catch (e) { /* fine */ }
+    this.state = { view: v0, fam: 'all', q: '', sel: h, open: !!h && v0 === 'up', sheet: sh0, wide: true, tick: 0, gbusy: false, home: getHome(), feedOpen: null, notify: (() => { try { return Notification.permission === 'granted' && localStorage.getItem('apogee.notify') === '1'; } catch (e) { return false; } })() };
   }
   componentDidMount() {
     try { if (!/^#launch/.test(location.hash)) history.replaceState(null, '', '#launches'); } catch (e) { /* fine */ }
@@ -223,7 +229,7 @@ export class LaunchesTab extends Component {
       <div class="lsub" role="tablist" aria-label="Schedule">
         ${views.map(([k, label, n]) => html`<button role="tab" aria-selected=${st.view === k ? 'true' : 'false'} class="lsubb ${st.view === k ? 'on' : ''}" onClick=${() => this.setState({ view: k, fam: 'all' })}>${label}<span class="lsubn">${n}</span><span class="seam ${st.view === k ? 'lit' : ''} lsubs" aria-hidden="true"></span></button>`)}
       </div>
-      <label class="sunk osearch" data-lit="1"><svg width="20" height="20" aria-hidden="true"><use href="#ic-search"></use></svg><input type="search" placeholder="Search missions, rockets, pads" aria-label="Search launches" value=${st.q} onInput=${e => this.setState({ q: e.currentTarget.value })} />${st.q ? html`<button class="lclr" aria-label="Clear search" onClick=${() => this.setState({ q: '' })}><svg width="16" height="16" aria-hidden="true"><use href="#ic-close"></use></svg></button>` : null}</label>
+      <label class="sunk osearch" data-lit="1"><svg width="20" height="20" aria-hidden="true"><use href="#ic-search"></use></svg><input type="search" placeholder="Filter this list" aria-label="Filter the launches in this list" value=${st.q} onInput=${e => this.setState({ q: e.currentTarget.value })} />${st.q ? html`<button class="lclr" aria-label="Clear search" onClick=${() => this.setState({ q: '' })}><svg width="16" height="16" aria-hidden="true"><use href="#ic-close"></use></svg></button>` : null}</label>
       ${fams.length > 1 ? html`<div class="lchips" role="group" aria-label="Show launches by">
         <button class="lchip ${st.fam === 'all' ? 'sunk on' : 'raised'}" data-lit="1" aria-pressed=${st.fam === 'all' ? 'true' : 'false'} onClick=${() => this.setState({ fam: 'all' })}>${st.fam === 'all' ? html`<span class="seam lit lchs"></span>` : null}All</button>
         ${fams.map(([k, n]) => html`<button class="lchip ${st.fam === k ? 'sunk on' : 'raised'}" data-lit="1" aria-pressed=${st.fam === k ? 'true' : 'false'} onClick=${() => this.setState({ fam: st.fam === k ? 'all' : k })}>${st.fam === k ? html`<span class="seam lit lchs"></span>` : null}${n}<span class="lchn">${famCounts[k]}</span></button>`)}
@@ -234,7 +240,6 @@ export class LaunchesTab extends Component {
         ${groups.length ? groups.map(g => html`<div class="mono lday">${g.label}</div>${g.items.map(l => this.renderRow(l, now, w))}`) : this.empty()}
       </div>
       <button class="raised key lfeedk" data-lit="1" onClick=${() => this.setState({ sheet: { kind: 'feeds' } })}><svg width="18" height="18" aria-hidden="true"><use href="#ic-calendar"></use></svg>Put a schedule in your calendar</button>
-      <div class="mono lsrc">Launches: Launch Library 2 · The Space Devs${at ? html` · checked ${fmtT(Date.parse(at))}` : null}</div>
     </section>`;
   }
   empty() {
@@ -265,9 +270,9 @@ export class LaunchesTab extends Component {
     const b = (l.boosters || []);
     return html`<section class="lmain" ref=${n => (this.mainEl = n)} aria-label=${'Launch: ' + eventTitle(l)}>
       ${!st.wide ? html`<button class="lback" onClick=${() => this.back()} aria-label="Back to the schedule"><svg width="18" height="18" aria-hidden="true" style="transform:rotate(90deg)"><use href="#ic-chev"></use></svg>Schedule</button>` : null}
-      <div class="mono" style="display:flex;align-items:center;gap:8px"><svg width="16" height="16" aria-hidden="true"><use href="#${glyphOf(l)}"></use></svg>${[l.providerAbbr && l.providerAbbr.length <= 6 ? l.providerAbbr : l.provider, shortRocket(l.rocket)].filter(Boolean).join(' · ')}</div>
+      <div class="mono" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><svg width="16" height="16" aria-hidden="true"><use href="#${glyphOf(l)}"></use></svg>${xl(XP.company(l), l.providerAbbr && l.providerAbbr.length <= 6 ? l.providerAbbr : l.provider, titleOf(l))}${l.rocket ? ' · ' : ''}${l.rocket ? xl(XP.vehicle(l), shortRocket(l.rocket), titleOf(l)) : null}</div>
       <h1 class="lh1">${titleOf(l)}</h1>
-      <div class="lsite">${[plainMission(l) ? l.provider : shortRocket(l.rocket), [l.pad, shortSite(l)].filter(Boolean).join(', ')].filter(Boolean).join(' · ')}</div>
+      <div class="lsite">${plainMission(l) ? xl(XP.company(l), l.provider, titleOf(l)) : xl(XP.vehicle(l), shortRocket(l.rocket), titleOf(l))}${l.pad || shortSite(l) ? ' · ' : ''}${xl(XP.pad(l), [l.pad, shortSite(l)].filter(Boolean).join(', '), titleOf(l))}</div>
       <div class="lstat"><span class="seam ${s.cut}" style="width:4px;height:16px;flex:0 0 auto"></span><span class="mono" style="color:var(--ink);font-weight:500">${s.word}</span><span class="lstd">${DONE.has(l.status) ? (l.statusName || '') : l.status === 'In Flight' ? 'Lifted off ' + fmtT(t) : l.status === 'Hold' ? (l.statusName || 'On hold') : [l.statusName && l.statusName.toLowerCase() !== s.word.toLowerCase() ? l.statusName : '', wh.small].filter(Boolean).join(' · ')}${live && now - live < 10 * 60e3 ? ' · checked live ' + span((now - live) / 1000) + ' ago' : ''}</span></div>
       <div class="lclock">${clock}</div>
       ${launchDayOn(l, now) && (l.timeline || []).length ? html`<div class="mono" style="margin:16px 0 8px">Launch day · drag the drum to look ahead</div><${Drum} l=${l} dark=${this.props.dark} />` : null}
@@ -275,7 +280,7 @@ export class LaunchesTab extends Component {
         ${DONE.has(l.status) ? null : html`<span class=${w ? 'pfloor' : ''}><button class="raised key" data-lit="1" aria-pressed=${w ? 'true' : 'false'} onClick=${() => this.toggleWatch(l)}><svg width="18" height="18" aria-hidden="true" style="margin:-3px 6px -3px -4px;vertical-align:middle"><use href="#ic-bell"></use></svg>${w ? 'Watching' : 'Watch'}</button></span>`}
         ${w && !DONE.has(l.status) ? html`<button class="raised key lsec" data-lit="1" onClick=${() => this.setState({ sheet: { kind: 'cal', id: l.id } })}><svg width="18" height="18" aria-hidden="true"><use href="#ic-calendar"></use></svg>${w.cal ? 'In your calendar' : 'Add to calendar'}</button>` : null}
         ${vid ? html`<a class="raised key lsec" data-lit="1" href=${vid.url} target="_blank" rel="noopener"><svg width="18" height="18" aria-hidden="true"><use href="#ic-play"></use></svg>${vid.live || l.live ? 'Watch live' : vid.start && Date.parse(vid.start) > now ? 'Webcast · ' + fmtT(Date.parse(vid.start)) : 'Webcast'}</a>` : null}
-        ${this.props.openPath && l.lat != null ? html`<button class="raised key lsec" data-lit="1" onClick=${() => this.props.openPath(l.id)}><svg width="18" height="18" aria-hidden="true"><use href="#ic-globe"></use></svg>Path on the globe</button>` : null}
+        ${this.props.openPath && l.lat != null ? html`<button class="raised key lsec" data-lit="1" onClick=${() => this.props.openPath(l.id, titleOf(l))}><svg width="18" height="18" aria-hidden="true"><use href="#ic-globe"></use></svg>Path on the globe</button>` : null}
         <button class="lens" data-lit="1" aria-label="Share this launch" title="Share" onClick=${() => this.share(l)}><span class="pr spec"></span><span class="gl"><svg class="hi" width="20" height="20" aria-hidden="true"><use href="#ic-share"></use></svg><svg class="ink" width="20" height="20" aria-hidden="true"><use href="#ic-share"></use></svg></span></button>
       </div>
       ${tm || !VAGUE.has(l.prec) ? html`<div class="sunk ltimes" data-lit="1">
@@ -289,9 +294,9 @@ export class LaunchesTab extends Component {
       ${this.vehicle(l, b)}
       ${l.missionDesc && l.missionDesc !== 'Details TBD.' || l.orbitName || (l.customers || []).length ? html`<div class="lblock"><div class="mono lbh">Mission</div>
         ${l.missionDesc && l.missionDesc !== 'Details TBD.' ? html`<p class="lp">${l.missionDesc}</p>` : null}
-        <div class="lkv">${l.orbitName && l.orbitName !== 'Unknown' ? html`<div><span class="mono">Orbit</span><span>${l.orbitName}</span></div>` : null}${l.missionType && l.missionType !== 'Unknown' ? html`<div><span class="mono">Kind</span><span>${l.missionType}</span></div>` : null}${(l.customers || []).length ? html`<div><span class="mono">For</span><span>${l.customers.join(', ')}</span></div>` : null}${(l.program || []).length ? html`<div><span class="mono">Programme</span><span>${l.program.join(', ')}</span></div>` : null}</div></div>` : null}
+        <div class="lkv">${l.orbitName && l.orbitName !== 'Unknown' ? html`<div><span class="mono">Orbit</span><span>${l.orbitName}</span></div>` : null}${l.missionType && l.missionType !== 'Unknown' ? html`<div><span class="mono">Kind</span><span>${l.missionType}</span></div>` : null}${(l.customers || []).length ? html`<div><span class="mono">For</span><span>${l.customers.join(', ')}</span></div>` : null}${(l.program || []).length ? html`<div><span class="mono">Programme</span><span>${l.program.map((pr, i) => html`${i ? ', ' : ''}${xl(XP.program(pr), pr, titleOf(l))}`)}</span></div>` : null}</div></div>` : null}
       <div class="lblock"><div class="mono lbh">Pad</div>
-        <div class="lkv"><div><span class="mono">Pad</span><span>${l.pad || '—'}</span></div><div><span class="mono">Site</span><span>${l.site || '—'}</span></div>
+        <div class="lkv"><div><span class="mono">Pad</span><span>${l.pad ? xl(XP.pad(l), l.pad, titleOf(l)) : '—'}</span></div><div><span class="mono">Site</span><span>${l.site || '—'}</span></div>
         ${l.counts ? html`<div><span class="mono">This year</span><span>${l.counts.padYear ? `The pad’s ${ord(l.counts.padYear)} launch · ` : ''}${l.counts.orbitalYear ? `${ord(l.counts.orbitalYear)} orbital attempt worldwide` : ''}</span></div>` : null}
         ${l.padTurnaround ? html`<div><span class="mono">Turnaround</span><span>${span(l.padTurnaround)} since the pad last flew</span></div>` : null}</div>
         ${db ? html`<div class="sunk lhome" data-lit="1"><span class="seam ${db.km < 900 ? 'lit' : 'pearl'}" style="width:4px;height:30px;flex:0 0 auto"></span><span><b>${Math.round(db.km).toLocaleString()} km from home</b>, to the ${db.dir}. ${db.km < 120 ? 'Close enough to hear it and see it climb.' : db.km < 900 && !DONE.has(l.status) ? `If it’s clear you may see it rise low in the ${db.dir}${sunPad != null && sunPad < -6 ? ', bright against the night sky' : ''}.` : 'Too far to see from home: watch the webcast.'}</span></div>`
@@ -300,7 +305,6 @@ export class LaunchesTab extends Component {
       </div>
       ${(l.updates || []).length ? html`<div class="lblock"><div class="mono lbh">Latest note</div>${l.updates.slice(0, 2).map(u => html`<div class="lnote"><p class="lp">${u.text}</p><div class="mono">${fmtD(Date.parse(u.t))}${u.by ? ' · ' + u.by : ''} · Launch Library${u.url ? html` · <a href=${u.url} target="_blank" rel="noopener">source</a>` : null}</div></div>`)}</div>` : null}
       ${(l.vids || []).length + (l.links || []).length ? html`<div class="lblock"><div class="mono lbh">Links</div><div class="llinks">${[...(l.vids || []).map(v => ({ ...v, k: 'ic-play' })), ...(l.links || []).map(v => ({ ...v, k: 'ic-ext' }))].map(v => html`<a class="raised row llink" data-lit="1" href=${v.url} target="_blank" rel="noopener"><svg width="18" height="18" aria-hidden="true"><use href="#${v.k}"></use></svg><span class="lmid"><span class="lt">${v.title || v.who || 'Link'}</span><span class="ls">${[v.who, v.type].filter(Boolean).join(' · ')}</span></span><svg width="16" height="16" aria-hidden="true"><use href="#ic-ext"></use></svg></a>`)}</div></div>` : null}
-      <div class="mono lsrc">Data: Launch Library 2 (The Space Devs) · updated ${l.updated ? fmtD(Date.parse(l.updated)) + ' ' + fmtT(Date.parse(l.updated)) : '—'}</div>
     </section>`;
   }
 
@@ -332,10 +336,10 @@ export class LaunchesTab extends Component {
     const rs = l.rocketStats, sc = l.spacecraft || [];
     if (!b.length && !rs && !sc.length && !(l.crew || []).length) return null;
     return html`<div class="lblock"><div class="mono lbh">Vehicle</div>
-      ${b.map(x => html`<div class="sunk lboost" data-lit="1"><span class="lbs">${x.serial || 'Booster'}</span><span class="lmid"><span class="lt">${x.flight ? `${ord(x.flight)} flight` : 'Booster'}${x.turnaround ? ` · ${span(x.turnaround)} since its last` : ''}</span><span class="ls">${landingWords(x, l)}</span></span></div>`)}
-      ${sc.map(x => html`<div class="sunk lboost" data-lit="1"><span class="lbs">${x.kind || 'Craft'}</span><span class="lmid"><span class="lt">${x.name || x.kind}</span><span class="ls">${x.dest ? 'To ' + x.dest : ''}</span></span></div>`)}
+      ${b.map(x => html`<div class="sunk lboost" data-lit="1"><span class="lbs">${x.serial ? xl(XP.booster(x.serial), x.serial, titleOf(l)) : 'Booster'}</span><span class="lmid"><span class="lt">${x.flight ? `${ord(x.flight)} flight` : 'Booster'}${x.turnaround ? ` · ${span(x.turnaround)} since its last` : ''}</span><span class="ls">${landingWords(x, l)}</span></span></div>`)}
+      ${sc.map(x => html`<div class="sunk lboost" data-lit="1"><span class="lbs">${x.kind || 'Craft'}</span><span class="lmid"><span class="lt">${x.name || x.kind}</span><span class="ls">${x.dest ? html`To ${xl(XP.station(x.dest), x.dest, titleOf(l))}` : ''}</span></span></div>`)}
       ${(l.crew || []).length ? html`<div class="lkv"><div><span class="mono">Crew</span><span>${l.crew.map(c => c.name + (c.role ? ` (${c.role})` : '')).join(', ')}</span></div></div>` : null}
-      ${rs ? html`<div class="lkv"><div><span class="mono">Rocket</span><span>${shortRocket(l.rocket)}: ${rs.launches ? `${rs.launches} launches, ${rs.ok} successful` : ''}${rs.streak ? ` · ${rs.streak} in a row` : ''}${rs.landings ? ` · ${rs.landings} landings` : ''}</span></div></div>` : null}
+      ${rs ? html`<div class="lkv"><div><span class="mono">Rocket</span><span>${xl(XP.vehicle(l), shortRocket(l.rocket), titleOf(l))}: ${rs.launches ? `${rs.launches} launches, ${rs.ok} successful` : ''}${rs.streak ? ` · ${rs.streak} in a row` : ''}${rs.landings ? ` · ${rs.landings} landings` : ''}</span></div></div>` : null}
     </div>`;
   }
 

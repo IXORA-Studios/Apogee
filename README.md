@@ -5,7 +5,16 @@ Launches and everything in orbit, live. A space tracker by IXORA.
 ## What's here
 
 - **Now**: the next launch as a countdown (the fuse), the week ahead and what's overhead tonight.
+- **Launches**: one schedule for every provider, a mission page for each launch, Watch with calendar alerts.
 - **In orbit**: every active satellite on the globe, moved on the GPU. Tap one, or search by name or NORAD number, to fly to it and see its orbit.
+- **Explore**: vehicles (with the booster fleet and records), stations (crewed now, on the way, retired, on one timeline), missions and science (Artemis, constellations, deep space with live signal delay, Mars, observatories, Earth & Sun) and companies. Every rocket, booster, pad, station, programme and provider named anywhere in the app links to its page. Written content is in `src/explore/catalog.js`; how Launch Library names map to pages is in `src/explore/links.js`.
+
+## Getting around
+
+- **Search** (the lens, Ctrl/⌘ K or /) finds launches, all ~16,000 satellites, Explore pages, crew, pads, boosters and settings, with scope chips and typo tolerance (`src/search/engine.js`). It loads after first paint.
+- **Navigation adapts to the screen**: a bottom bar on phones, a rail down the left from 600 px and on phones held sideways, doorway tabs in the header from 900 px.
+- **Each tab remembers its place**; tapping the tab you're on goes back to its start and its top. A jump across tabs (a rocket from a mission page, a station from the globe) puts a "‹ back" chip in the header.
+- **More** holds Appearance, Sound, Home location, Ambient view (on phones), Install and About & sources.
 
 ## Sound
 
@@ -27,6 +36,8 @@ A scheduled GitHub Action rebuilds the site every hour with fresh data:
 - Launches, station crews and docked vehicles: [Launch Library 2](https://thespacedevs.com/llapi) by The Space Devs, every hour. In the last two hours before a launch the app also asks Launch Library directly every 5 minutes, so holds and slips show quickly.
 - Orbits refresh every 2 hours, CelesTrak's own update cycle.
 - Passes over home: worked out in the browser with SGP4 from the user's location (asked once, rounded to about 1 km, kept on the device). Visible means the craft is sunlit while the sky is dark (Sun 6° or more below the horizon).
+
+- Fleet (boosters and every active rocket's record): Launch Library 2, twice a day (`fleet.json`, two calls).
 
 Browsers never call these sources directly, which keeps Apogee within CelesTrak's one-download-per-update rule and Launch Library's free rate limit.
 

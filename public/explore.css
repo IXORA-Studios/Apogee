@@ -1,0 +1,172 @@
+/* Explore, search, the rail, the way back and tooltips. IXORA grammar as everywhere: raised = press, sunk = chosen,
+   flush = content; seams carry state (lit = live, pearl = confirmed, amb = hold, rose = failure); green only for live. */
+
+/* ---------------- Explore ---------------- */
+.body>.xwrap{flex:1 1 auto;min-height:0;min-width:0}
+.xwrap{position:relative;box-sizing:border-box;scrollbar-width:thin;scrollbar-color:rgba(36,48,44,.22) transparent}
+.dk .xwrap{scrollbar-color:rgba(236,232,223,.18) transparent}
+.xhub,.xpmain{padding:14px 20px 32px;box-sizing:border-box;min-width:0}
+.xhub{max-width:1180px;margin:0 auto}
+.xsearch{display:flex;align-items:center;gap:10px;width:100%;cursor:pointer;text-align:left;font:inherit;font-size:15px;color:var(--q);border:0;margin:16px 0 6px;box-sizing:border-box}
+.xsearch span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.xshelf{margin-top:26px}
+.xsh{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.xshg{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;flex:none;color:var(--ink2)}
+.xsht{font-family:'Red Hat Display',sans-serif;font-weight:600;font-size:19px;line-height:1.2}
+.xgo{flex:none;border:0;background:none;font:inherit;font-size:13px;font-weight:600;color:var(--ink);cursor:pointer;min-height:40px;padding:0 4px;white-space:nowrap;border-radius:10px}
+.xgo:hover{text-decoration:underline;text-underline-offset:4px}
+.xgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:10px}
+.xcard{display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:12px 14px;border-radius:18px;text-align:left;min-height:136px;width:100%;box-sizing:border-box;min-width:0}
+.xcg{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;margin-bottom:7px;color:var(--ink2);flex:none}
+.xct{font-weight:600;font-size:15px;line-height:1.2;overflow-wrap:anywhere}
+.xcs{font-size:12.5px;color:var(--ink2);line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.xcb{margin-top:auto;padding-top:8px;display:flex;align-items:center;gap:6px;font-size:10.5px;letter-spacing:.08em;color:var(--ink)}
+.xcb .seam{width:3px;height:12px;flex:none}
+.xrec,.xfacts{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:12px;border-radius:18px;padding:14px 16px;margin:8px 0 12px}
+.xfv{font-family:'Red Hat Display',sans-serif;font-weight:500;font-size:20px;font-variant-numeric:tabular-nums;margin-top:2px;line-height:1.2;overflow-wrap:anywhere}
+.xfv span{font-size:12px;color:var(--ink2);margin-left:4px;font-family:'Red Hat Text',sans-serif;font-weight:400}
+.xpanel{border-radius:18px;padding:14px 16px;margin:8px 0 14px}
+.xbh{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.xpanel>.xbh{margin-bottom:10px}
+.xlink{color:inherit;text-decoration:underline;text-decoration-color:rgba(93,99,102,.45);text-underline-offset:3px;text-decoration-thickness:1px;border-radius:4px}
+.xlink:hover{text-decoration-color:currentColor}
+.mono .xlink{text-decoration-color:rgba(93,99,102,.35)}
+.xmut{color:var(--ink2)}
+.xnote{font-size:10.5px;letter-spacing:.08em;margin-top:8px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.xnote2{margin-top:10px;color:var(--ink2);font-size:13px}
+.xkey{display:inline-block;width:14px;height:3px;border-radius:2px;background:var(--ink2);margin-left:6px}
+.xkey.pearl{background:linear-gradient(90deg,#b8a6e0,#7fd1ae)}
+.xabout{margin-top:16px;color:var(--ink)}
+.xrel{display:flex;flex-wrap:wrap;gap:8px}
+.xrel .lchip svg{flex:none;color:var(--ink2)}
+.xeye{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.xbrand{display:none}
+.xpage.branded .xbrand{display:block;width:4px;height:14px;border-radius:2px;background:var(--brand);box-shadow:0 0 0 1px rgba(255,255,255,.4)}
+.xpage.branded .xpmain::before{content:"";display:block;height:3px;margin:-14px -20px 12px;background:linear-gradient(90deg,var(--brand),transparent 70%);opacity:.55}
+.xsech{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 0 2px;min-height:40px}
+.xname{display:inline-flex;align-items:center;gap:8px;border:0;background:none;font:inherit;font-weight:600;font-size:15px;color:var(--ink);padding:0;cursor:pointer;min-height:24px;text-align:left}
+.xname:hover{text-decoration:underline;text-underline-offset:3px}
+.xodm{margin-top:4px;padding:0}
+.xbst{width:100%;text-align:left;cursor:pointer;font:inherit;color:var(--ink);box-sizing:border-box}
+.xfleet{display:flex;flex-direction:column}
+.xabk .mono{flex:0 0 108px}
+
+/* the station timeline */
+.xtl{--xtl-n:96px;position:relative;padding-top:20px}
+.xtl-ax{position:absolute;left:var(--xtl-n);right:0;top:0;height:16px;font-size:10px;letter-spacing:.04em}
+.xtl-ax span{position:absolute;transform:translateX(-50%);color:var(--q)}
+.xtl-r{display:flex;align-items:center;width:100%;border:0;background:none;font:inherit;color:var(--ink);padding:3px 0;cursor:pointer;text-align:left;min-height:26px;border-radius:8px}
+.xtl-r:hover .xtl-n{text-decoration:underline;text-underline-offset:3px}
+.xtl-n{flex:0 0 var(--xtl-n);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:8px;box-sizing:border-box}
+.xtl-t{position:relative;flex:1;height:8px;border-radius:4px;background:rgba(36,48,44,.08)}
+.dk .xtl-t{background:rgba(255,255,255,.06)}
+.xtl-b{position:absolute;top:1px;height:6px;border-radius:3px;min-width:4px;background:var(--q);opacity:.55}
+.xtl-b.crewed{background:#3fe08a;opacity:1;box-shadow:0 0 6px rgba(63,224,138,.55)}
+.xtl-b.coming{background:repeating-linear-gradient(90deg,#b8a6e0 0 4px,transparent 4px 7px);opacity:1}
+.xtl-b.plan{background:repeating-linear-gradient(90deg,#3fe08a 0 3px,transparent 3px 6px);opacity:.7;box-shadow:none}
+.xtl-now{position:absolute;top:16px;bottom:0;width:1.5px;background:var(--ink);opacity:.5;pointer-events:none}
+
+/* the signal-delay ladder and design-life bars */
+.xlad-r{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;font:inherit;color:var(--ink);padding:5px 0;cursor:pointer;text-align:left;min-height:32px;border-radius:8px}
+.xlad-r:hover .xlad-n{text-decoration:underline;text-underline-offset:3px}
+.xlad-n{flex:0 0 104px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.xlad-t{position:relative;flex:1;height:8px;min-width:40px}
+.xlad-b,.xlad-p{position:absolute;left:0;top:2px;height:4px}
+.xlad-p{top:0;height:2px;opacity:.9}
+.xlad-v{flex:0 0 96px;text-align:right;font-size:11px;letter-spacing:.04em;text-transform:none;color:var(--ink)}
+
+/* Starship flights */
+.xss{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.xssf{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 9px;border-radius:14px;font-family:'Red Hat Mono',monospace;font-size:11px;background:var(--well);box-shadow:inset 0 1px 3px rgba(36,48,44,.18)}
+.dk .xssf{box-shadow:inset 0 1px 3px rgba(0,0,0,.5)}
+.xssf i{font-style:normal;font-weight:700}
+.xssf.ok i{color:#157a47}.dk .xssf.ok i{color:#8ff7bf}
+.xssf.part i{color:#7a5200}.dk .xssf.part i{color:#f0b45a}
+.xssf.fail i{color:#a3243a}.dk .xssf.fail i{color:#ff8fa3}
+
+/* object pages: one column on phones; a blade for "Coming up" and "Related" on wide screens */
+.xpside{display:none}
+@container (min-width:900px){
+  .body>.xwrap{height:100%;overflow-y:auto}
+  .xhub{padding:18px 48px 40px}
+  .xpage{display:grid;grid-template-columns:minmax(0,1fr) 400px;align-items:start;min-height:100%}
+  .xpmain{padding:18px 48px 40px}
+  .xpage.branded .xpmain::before{margin:-18px -48px 16px}
+  .xpside{display:block;position:sticky;top:10px;margin:10px 26px 16px 0;border-radius:26px;background:var(--blade);padding:6px 20px 24px;box-shadow:inset 0 1px 0 rgba(255,255,255,.6),4px 6px 22px -8px rgba(36,48,44,.25);max-height:calc(100% - 26px);overflow-y:auto;box-sizing:border-box}
+  .dk .xpside{box-shadow:inset 0 1px 0 rgba(255,255,255,.05),4px 6px 22px -8px rgba(0,0,0,.5)}
+  .xpside .lblock:first-child{margin-top:14px}
+  .xnarrow{display:none}
+  .xgrid{grid-template-columns:repeat(auto-fill,minmax(176px,1fr))}
+}
+
+/* ---------------- search palette ---------------- */
+.pal-veil{position:absolute;inset:0;z-index:40;background:rgba(20,22,23,.32)}
+.pal{position:absolute;z-index:41;left:0;right:0;top:0;bottom:0;display:flex;flex-direction:column;box-sizing:border-box;padding:10px 14px 0;border-radius:0}
+.pal>*{position:relative}
+.pal-top{display:flex;align-items:center;gap:8px}
+.pal-field{flex:1;display:flex;align-items:center;gap:10px;height:50px;padding:0 10px 0 14px;border-radius:18px;color:var(--q);min-width:0}
+.pal-field:focus-within{box-shadow:0 0 0 2px rgba(63,224,138,.45)}
+.pal-field input{flex:1;min-width:0;border:0;background:none;font:inherit;font-size:16px;color:var(--ink);outline:none}
+.pal-field input::placeholder{color:var(--q)}
+.pal-field input::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none}
+.pal-clr{border:0;background:none;color:var(--q);cursor:pointer;width:36px;height:36px;display:grid;place-items:center;flex:none}
+.pal-cancel{border:0;background:none;font:inherit;font-size:15px;font-weight:600;color:var(--ink);cursor:pointer;min-height:44px;padding:0 6px}
+.pal-scopes{display:flex;gap:6px;overflow-x:auto;padding:10px 2px 8px;margin:0 -2px;scrollbar-width:none;flex:none}
+.pal-scopes::-webkit-scrollbar{display:none}
+.pal-list{flex:1;min-height:0;overflow-y:auto;padding:0 2px 16px;scrollbar-width:thin}
+.pal-gh{display:flex;align-items:center;justify-content:space-between;padding:12px 6px 6px;min-height:28px}
+.pal-more{border:0;background:none;font:inherit;font-family:'Red Hat Text',sans-serif;font-size:12.5px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--ink);cursor:pointer;min-height:32px;padding:0 4px}
+.pal-o{display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 10px;border-radius:14px;cursor:pointer}
+.pal-ic{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;flex:none;color:var(--ink2);background:var(--well)}
+.pal-o.sunk .pal-ic{background:none}
+.pal-hit{font-weight:700;color:var(--ink);background:linear-gradient(transparent 62%,rgba(63,224,138,.32) 62%)}
+.pal-enter{font-size:14px;color:var(--q);flex:none;padding-right:4px}
+.pal-foot{display:none;gap:16px;padding:10px 6px 12px;font-size:10px;letter-spacing:.08em;border-top:1px solid rgba(36,48,44,.1);flex:none}
+.dk .pal-foot{border-color:rgba(255,255,255,.08)}
+.pal-ms{margin-left:auto}
+.vh{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (min-width:600px){
+  .pal{left:50%;right:auto;top:clamp(16px,10vh,96px);bottom:auto;width:min(640px,calc(100% - 32px));max-height:min(620px,calc(100% - 2 * clamp(16px,10vh,96px)));transform:translateX(-50%);border-radius:24px;padding:12px 14px 0}
+  .pal-cancel{display:none}
+  .pal-foot{display:flex}
+}
+
+/* ---------------- the way back (header) ---------------- */
+.xret{display:inline-flex;align-items:center;gap:4px;height:36px;padding:0 12px 0 8px;border-radius:18px;font-size:13px;font-weight:600;max-width:min(240px,46vw);align-self:center;margin-left:6px}
+.xret span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+@media (max-width:599.98px){
+  .xhead.hasret .wm{display:none}
+  .xret{margin-left:-4px;max-width:calc(100vw - 170px)}
+}
+
+/* ---------------- tooltips ---------------- */
+.xtip{position:absolute;left:0;top:0;z-index:60;pointer-events:none;padding:6px 10px;border-radius:10px;font-size:12px;font-weight:500;white-space:nowrap;opacity:0;transition:opacity .14s cubic-bezier(.45,.05,.35,1)}
+.xtip.on{opacity:1}
+
+/* ---------------- header on phones: ambient lives in More ---------------- */
+.xphone{display:none!important}
+@media (max-width:599.98px){
+  .xambk{display:none!important}
+  .xphone{display:flex!important}
+}
+
+/* ---------------- adaptive navigation ----------------
+   Phones (under 600 px): the bar along the bottom, where the thumb is.
+   Tablets and narrow windows (600–899 px), and phones on their side: a rail down the left, so the page keeps its height.
+   Wide windows (900 px and up): the doorway tabs in the header, as before. */
+@media (min-width:600px) and (max-width:899.98px), (max-width:899.98px) and (max-height:499.98px) and (orientation:landscape){
+  .ap>nav.xbar{position:absolute;left:0;top:60px;bottom:0;width:88px;height:auto!important;flex-direction:column;justify-content:flex-start!important;gap:4px;padding:14px 0 12px 8px!important;border-radius:0 22px 22px 0!important;z-index:5}
+  .ap>nav.xbar>button{flex:0 0 auto!important;min-height:64px!important;width:100%;padding:8px 8px 6px 0!important;justify-content:center}
+  .ap>nav.xbar .dsl,.ap>nav.xbar .dsr{display:none!important}
+  .ap>nav.xbar .dw{top:var(--dy,-999px)!important;left:var(--dx,-999px)!important;width:var(--dw,0)!important;height:var(--dh,0)!important;bottom:auto!important;border-radius:18px 0 0 18px!important;transition:top var(--ddur,.3s) cubic-bezier(.45,.05,.35,1),height var(--ddur,.3s) cubic-bezier(.45,.05,.35,1)}
+  .ap>nav.xbar .dwg{left:auto!important;right:-16px;top:-30%!important;bottom:-30%!important;width:40px;height:auto!important;background:radial-gradient(60% 50% at 30% 50%,rgba(63,224,138,.42),rgba(63,224,138,.14) 50%,rgba(63,224,138,0))}
+  .ap .dwb,.ap .dwt{display:none!important}
+  .ap>.xcontent{margin-left:88px}
+  .ap>.xbanner{margin-left:108px!important}
+  .ap.ambient>.xcontent{margin-left:0}
+}
+@media (max-width:899.98px) and (max-height:499.98px) and (orientation:landscape){
+  .ap{min-height:0!important}
+  .ap>nav.xbar>button{min-height:52px!important}
+  .ap>nav.xbar{gap:0;padding-top:6px!important}
+}
