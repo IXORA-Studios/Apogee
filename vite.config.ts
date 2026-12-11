@@ -19,8 +19,12 @@ function serviceWorker(): Plugin {
       const shell = files.filter(f => !f.startsWith('data/') && !f.startsWith('sound/launch/') && !f.startsWith('sound/sting/') && f !== 'sw.js').sort();
       const h = createHash('sha256'); shell.forEach(f => h.update(f).update(readFileSync(join(dist, f))));
       const build = h.digest('hex').slice(0, 12);
+      // every file's own content hash, so a new worker keeps what it already has and downloads only what changed
+      const vers: Record<string, string> = {};
+      files.filter(f => !f.startsWith('data/') && !f.startsWith('cal/') && !['sw.js', 'index.html', 'version.json'].includes(f))
+        .forEach(f => { vers[f] = createHash('sha256').update(readFileSync(join(dist, f))).digest('hex').slice(0, 10); });
       const src = readFileSync(fileURLToPath(new URL('./src/sw-template.js', import.meta.url)), 'utf8')
-        .replace('__BUILD__', build).replace('__SHELL__', JSON.stringify(['./', ...shell.filter(f => f !== 'index.html')]));
+        .replace('__BUILD__', build).replace('__SHELL__', JSON.stringify(['./', ...shell.filter(f => f !== 'index.html')])).replace('__VERS__', JSON.stringify(vers));
       writeFileSync(join(dist, 'sw.js'), src);
       // the manifest's address changes with every build, so no cache anywhere can hand an old one to the installer
       const ix = join(dist, 'index.html'); writeFileSync(ix, readFileSync(ix, 'utf8').replace('href="manifest.webmanifest"', `href="manifest.webmanifest?v=${build}"`));

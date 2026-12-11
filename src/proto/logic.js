@@ -97,7 +97,7 @@ export class Logic extends Component {
     // low-power devices (few cores, little memory, data saver, a low battery off the charger) get calmer, slower passive motion
     this.eco = (() => { try { const n = navigator; return (n.hardwareConcurrency || 8) <= 4 || (n.deviceMemory || 8) <= 4 || !!(n.connection && n.connection.saveData); } catch (e) { return false; } })();
     try { navigator.getBattery && navigator.getBattery().then(b => { const f = () => { this.ecoBat = !b.charging && b.level <= .2; }; f(); b.addEventListener('levelchange', f); b.addEventListener('chargingchange', f); }); } catch (e) {}
-    // the light only runs as fast as it has to: full rate while something moves under the hand, a slow breath otherwise, asleep when still
+    // the light only runs as fast as it has to: full rate while something moves under the hand (a mouse resting still is not moving), a slow breath otherwise, asleep when still
     const loop = now => {
       this.raf = 0; this.lto = 0;
       if (!this.vis || document.hidden) { this.last = now; this.lto = setTimeout(() => { this.raf = requestAnimationFrame(loop); }, 600); return; }
@@ -175,7 +175,7 @@ export class Logic extends Component {
     const busy = Object.values(this.sw).some(a => a.kT < 1 || Math.abs(a.hov - a.hovT) > .01 || Math.abs(a.prs - a.prsT) > .01 || (a.g > .01 && motion)) || this.barBusy;
     // interaction runs at full rate; the breathing light and glowing switches at 20 a second (10 on low power); a still page sleeps
     const moving = Math.abs(this.T.x - this.L.x) + Math.abs(this.T.y - this.L.y) > .4, breathe = motion && !this.placed && !this.inside && !this.lowPower();
-    const passive = this.lowPower() ? 100 : 50, handOn = this.inside || this.barDrag || this.barBusy || Object.values(this.sw).some(a => a.kT < 1 || Math.abs(a.hov - a.hovT) > .01 || Math.abs(a.prs - a.prsT) > .01);
+    const passive = this.lowPower() ? 100 : 50, handOn = (this.inside && (moving || now - this.lastPointer < 300)) || this.barDrag || this.barBusy || Object.values(this.sw).some(a => a.kT < 1 || Math.abs(a.hov - a.hovT) > .01 || Math.abs(a.prs - a.prsT) > .01);
     const nap = handOn ? 0 : busy || breathe || moving ? passive : 400;
     if (!handOn && now - this.lastDraw < passive - 4) return Math.max(4, passive - (now - this.lastDraw)); this.lastDraw = now;
     const Lk = Math.round(this.L.x / 2) + ',' + Math.round(this.L.y / 2);
@@ -187,7 +187,7 @@ export class Logic extends Component {
       const hf = this.hfEl && this.hfEl.isConnected ? this.hfEl : (this.hfEl = root.querySelector('.hfield')); if (hf) { hf.style.setProperty('--lx', Math.round(this.L.x) + 'px'); hf.style.setProperty('--ly', Math.round(this.L.y) + 'px'); }
     }
     // the lit keys follow the light exactly under the hand; while it only breathes, a few times a second and in coarser steps
-    if (this.Lk !== this.shK && (handOn || now - (this.shAt || 0) > 160)) { this.shK = this.Lk; this.shAt = now; for (const p of this.lit) this.shade(p, handOn ? 100 : 25); }
+    const fine = handOn || this.inside; if (this.Lk !== this.shK && (fine || now - (this.shAt || 0) > 160)) { this.shK = this.Lk; this.shAt = now; for (const p of this.lit) this.shade(p, fine ? 100 : 25); }
     for (const key in this.sw) this.stepSwitch(key, dt, now);
     this.stepScroll(dt, now);
     return nap;
