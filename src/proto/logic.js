@@ -785,7 +785,7 @@ export class Logic extends Component {
     v.lat = la; v.lon = (lam - d) * 180 / Math.PI; return true;
   }
   gZoomTo(z, x, y) {
-    const v = this.gv; if (!v) return; const zt = Math.max(1, Math.min(6, z)); if (Math.abs(zt - (v.zt || 1)) < 1e-4) return;
+    const v = this.gv; if (!v) return; if (z > 6 && (v.zt || 1) >= 5.99 && !this.closeOn) { this.openClose({}); return; } const zt = Math.max(1, Math.min(6, z)); if (Math.abs(zt - (v.zt || 1)) < 1e-4) return;
     if (x == null && this.gC) { x = this.gC[0]; y = this.gC[1]; } v.zt = zt; v.za = { p: this.gUnproj(x, y), x, y }; v.touch = performance.now(); v.fly = false; this.gKick();
   }
   gPt(e) { const r = (this.ovEl || e.currentTarget).getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
@@ -1092,7 +1092,7 @@ void main() {
   gAux(G, k) {
     if (!G || G.has[k] || G['ld' + k]) return; G['ld' + k] = true;
     const img = new Image(); img.decoding = 'async';
-    img.onload = () => { if (this.gGL !== G) return; const gl = G.gl, tx = gl.createTexture(); gl.activeTexture(k === 'day' ? gl.TEXTURE1 : gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, tx); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); gl.activeTexture(gl.TEXTURE0); G.has[k] = true; this.gK = ''; if (k === 'day') this.forceUpdate(); };
+    img.onload = () => { this['img_' + k] = img; if (this.gGL !== G) return; const gl = G.gl, tx = gl.createTexture(); gl.activeTexture(k === 'day' ? gl.TEXTURE1 : gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, tx); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); gl.activeTexture(gl.TEXTURE0); G.has[k] = true; this.gK = ''; if (k === 'day') this.forceUpdate(); };
     img.src = k === 'day' ? 'tex/earth-day.jpg' : 'tex/earth-night.jpg';
   }
   gMode() { const m = this.state.gmode; return m || (this.rootEl && this.rootEl.classList.contains('dk') ? 'graphite' : 'ixora'); }
@@ -1108,8 +1108,32 @@ void main() {
     try { this.gio && this.gio.disconnect(); this.gio = new IntersectionObserver(es => { this.gOff = !es[es.length - 1].isIntersecting; if (!this.gOff) this.gKick(); }); this.gio.observe(this.gEl); } catch (e) {}
   }
   gStop() { globeSandStop(); this.gRun = false; cancelAnimationFrame(this.graf); clearTimeout(this.gTo); this.gTo = 0; try { this.gio && this.gio.disconnect(); } catch (e) {} this.gGL = null; this.gTried = false; this.gCpuSig = ''; this.gm = null; }
+  // ---- the close view (src/close): a real camera over the same planet, for tilting down to the surface and for
+  // watching a Starship flight up close. Opened by Shift-drag (or right-drag), by zooming past the flat globe's
+  // closest, or by the focus key on a Starship flight; it hands back at the same view.
+  openClose(how = {}) {
+    const v = this.gv, st = this.ovEl && this.ovEl.parentElement; if (!v || !st || !this.texImg || this.closeOn || !this.gR || !this.gC) return;
+    this.closeOn = true; this.setState({ closeOn: true });
+    const from = { lon: v.lon, lat: v.lat, R: this.gR, cy: this.gC[1] };
+    const go = C => {
+      if (!this.closeOn || !this.ovEl || this.ovEl.parentElement !== st) { this.closeOn = false; return; }
+      try {
+        const api = {
+          mode: () => this.gMode(), now: () => Date.now(), elev: this.texImg, day: () => this.img_day, night: () => this.img_night, motion: () => this.motionOn(),
+          launch: () => { const L = this.lpSel(); return L ? { P: L.P, l: L.l } : null; }, time: () => { const L = this.lpSel(); return L ? this.lpTime(L) : null; },
+          say: t => this.say(t),
+          onLeave: s2 => { st.classList.remove('gc-on'); v.lon = s2.lon; v.lat = s2.lat; v.zoom = v.zt = Math.max(1, Math.min(6, s2.R / (this.gBase || s2.R))); v.za = null; v.fly = false; v.touch = performance.now(); this.closeOn = false; this.setState({ closeOn: false }); this.gK = ''; this.gKick(); },
+          done: () => { if (this.cv3) { this.cv3.dispose(); this.cv3 = null; } },
+        };
+        if (!this.gGL || !this.img_day) this.gAux(this.gGL, 'day');
+        this.cv3 = new C.CloseView(st, api); this.cv3.open(from, how); try { window.__apogeeClose = this.cv3; } catch (e2) {}
+      } catch (e) { console.warn(e); this.closeOn = false; this.setState({ closeOn: false }); st.classList.remove('gc-on'); }
+    };
+    import('../close/Close.js').then(go, () => { this.closeOn = false; this.setState({ closeOn: false }); });
+  }
   gFrame(now) {
     const cv = this.gEl, ov = this.ovEl; if (!cv || !ov || !this.tex) return 200;
+    if (this.closeOn && this.cv3 && this.cv3.fadeIn >= 1 && !this.cv3.leaving) return 400; // the close view covers it
     const v = this.gv, dt = Math.min(.1, (now - v.last) / 1000); v.last = now;
     const W0 = cv.clientWidth, H0 = cv.clientHeight; if (!W0 || !H0) return 250;
     const dpr = Math.min(this.lowPower() ? 1.25 : 2, window.devicePixelRatio || 1), motion = this.motionOn(), idle = now - v.touch > 8000 && motion && !v.drag && !v.pinch;
@@ -1641,7 +1665,7 @@ void main() {
       ldHide: () => { const w = readWatch(), L = allLaunches().find(x => w[x.id] && launchDayOn(x)); if (L) this.setState({ ldOff: L.id }); },
       tabNow: !tabOrbit && !tabLaunches && !tabExplore, tabOrbit, tabLaunches, tabExplore, sayFn: this.sayFn || (this.sayFn = t => this.say(t)), darkOn: !!this.props.dark, od: od || { facts: [], chips: [] }, orows, oUtc: this.p2(new Date().getUTCHours()) + ':' + this.p2(new Date().getUTCMinutes()),
       gRef: n => { if (!n || n === this.gEl) return; this.gStop(); this.gEl = n; this.gStart(); }, ovRef: n => { if (n) this.ovEl = n; },
-      gDown: e => { const v = this.gv; if (!v) return; const P = this.gPts || (this.gPts = new Map()); const [x, y] = this.gPt(e); P.set(e.pointerId, { x, y }); v.touch = performance.now(); v.fly = false; try { e.currentTarget.setPointerCapture(e.pointerId); } catch (x2) {} if (st.follow || !st.gTouched) this.setState({ follow: false, gTouched: true });
+      gDown: e => { const v = this.gv; if (!v) return; if (e.pointerType === 'mouse' && (e.shiftKey || e.button === 2)) { e.preventDefault(); this.openClose({ grab: e }); return; } const P = this.gPts || (this.gPts = new Map()); const [x, y] = this.gPt(e); P.set(e.pointerId, { x, y }); v.touch = performance.now(); v.fly = false; try { e.currentTarget.setPointerCapture(e.pointerId); } catch (x2) {} if (st.follow || !st.gTouched) this.setState({ follow: false, gTouched: true });
         if (P.size >= 2) { const [a, b] = [...P.values()], mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2; v.drag = null; v.pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, z0: v.zoom || 1, p: this.gUnproj(mx, my), moved: false }; }
         else v.drag = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, touch: e.pointerType === 'touch', p: e.pointerType === 'touch' ? null : this.gUnproj(x, y) };
         this.gKick(); },
@@ -1667,8 +1691,8 @@ void main() {
       gmKeyLabel: 'Globe material: ' + ({ ixora: 'IXORA', earth: 'Earth', graphite: 'Graphite' }[st.gmode || (dark ? 'graphite' : 'ixora')]) + (st.gmenu ? ' · close' : ' · change'),
       toggleGmenu: () => { this.setState({ gmenu: !st.gmenu }); if (!st.gmenu && this.gGL) this.gAux(this.gGL, 'day'); },
       gHint: st.zHint ? (/Mac|iPhone|iPad/.test(navigator.platform || '') ? 'Hold ⌘ and scroll to zoom' : 'Hold Ctrl and scroll to zoom') : st.gTouched ? '' : 'Drag to turn · Ctrl + scroll or pinch to zoom · tap space to clear',
-      followOn: st.follow ? 'true' : 'false', followCls: st.follow ? 'on' : '', followLabel: String(st.osel).startsWith('L:') ? (st.follow ? 'Stop following' : 'Follow the rocket') : st.osel === 'stl' || st.osel === 'none' || String(st.osel).startsWith('g:') ? 'Pick a craft to follow it' : st.follow ? 'Stop following' : 'Follow ' + ({ iss: 'the ISS', css: 'Tiangong', hst: 'Hubble' }[st.osel] || ''),
-      toggleFollow: () => { if (st.osel === 'stl' || st.osel === 'none' || String(st.osel).startsWith('g:')) return; this.setState({ follow: !st.follow }); if (this.gv) { this.gv.fly = false; this.gv.touch = performance.now(); } },
+      followOn: st.follow ? 'true' : 'false', followCls: st.follow ? 'on' : '', followLabel: String(st.osel).startsWith('L:') ? ((this.lpSel() || {}).P && this.lpSel().P.starship ? 'Fly to Starship and Super Heavy' : st.follow ? 'Stop following' : 'Follow the rocket') : st.osel === 'stl' || st.osel === 'none' || String(st.osel).startsWith('g:') ? 'Pick a craft to follow it' : st.follow ? 'Stop following' : 'Follow ' + ({ iss: 'the ISS', css: 'Tiangong', hst: 'Hubble' }[st.osel] || ''),
+      toggleFollow: () => { if (st.osel === 'stl' || st.osel === 'none' || String(st.osel).startsWith('g:')) return; { const L = this.lpSel(); if (L && L.P && L.P.starship) { this.openClose({ ship: true }); return; } } this.setState({ follow: !st.follow }); if (this.gv) { this.gv.fly = false; this.gv.touch = performance.now(); } },
       rows, watchRows, watchEmpty: !watchRows.length, orbRef: n => { if (!n || n === this.orbEl) return; this.orbSig = ''; this.orbEl = n; }, passTime: (LP && new Date(LP.rise).toDateString() !== new Date().toDateString() && new Date(LP.rise).getHours() >= 6 ? new Date(LP.rise).toLocaleDateString('en', { weekday: 'short' }) + ' ' : '') + this.p2(pt.getHours()) + ':' + this.p2(pt.getMinutes()),
       passNeedHome: sc === 'Live' && !home, passNone: sc === 'Live' && !!home && !LP, askHome: () => askHome().then(ok => { if (!ok) this.say('Location is off for this site. Allow it in the browser to see passes.'); }),
       passHead: (() => { if (!LP) return 'Tonight over home'; const d = new Date(LP.rise), h = d.getHours(), dd = Math.round((new Date(d.toDateString()) - new Date(new Date(st.now).toDateString())) / 864e5); return dd === 0 && h >= 12 || dd === 1 && h < 4 ? 'Tonight over home' : dd <= 1 && h >= 4 && h < 12 ? (dd === 0 ? 'This morning over home' : 'Tomorrow morning over home') : 'Next over home'; })(),

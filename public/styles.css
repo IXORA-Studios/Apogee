@@ -229,3 +229,11 @@ body{margin:0}
 .ozoom{display:flex;gap:6px}.ozk[aria-disabled=true]{opacity:.38;pointer-events:none}
 .lbed{position:absolute;left:0;top:0;width:2200px;height:1640px;margin:-820px 0 0 -1100px;z-index:-1;pointer-events:none;will-change:transform;transform:translate3d(60px,40px,0);background:radial-gradient(1100px 820px at 50% 50%,#faf8f4 0%,#ece9e2 46%,#ddd9d0 100%)}
 .dk .lbed{background:radial-gradient(1100px 820px at 50% 50%,#23272a 0%,#16191a 48%,#0f1112 100%)}
+/* the close view (src/close): a real camera laid over the flat globe; the flat globe and its keys step back under it */
+.ostage>*{transition:opacity .35s cubic-bezier(.45,.05,.35,1)}
+.ostage.gc-on>:not(.gclose):not(.gchud){opacity:0;pointer-events:none}
+.gclose{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;transition:none}
+.gclose-ov{cursor:grab;touch-action:none}.gclose-ov:active{cursor:grabbing}
+.gchud{position:absolute;left:14px;top:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;transition:none;z-index:3;max-width:calc(100% - 28px)}
+.gchud .gcread{font-size:11px;letter-spacing:.08em;color:var(--ink2);margin-left:6px}
+@container (min-width:900px){.gchud{left:48px;top:18px}}
