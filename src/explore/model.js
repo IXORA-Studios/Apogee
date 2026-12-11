@@ -73,7 +73,9 @@ export function model() {
   for (const [vid, rs] of latest) { const o = by.get('vehicle/' + vid); if (o) o.stats = rs; }
   // boosters: the fleet file, then anything newer seen on a launch
   const bs = new Map();
-  for (const b of fleetData().boosters || []) { const id = boosterIdOf(b.serial); if (id) bs.set(id, { ...b, vid: vehicleIdOf(b.config) }); }
+  // a booster with no rocket named (older fleet files) is placed by its serial: B10xx Falcon, B1–B99 Super Heavy, GS1 New Glenn
+  const bySerial = s => (/^B10\d\d$/i.test(s) ? 'Falcon 9' : /^B\d{1,2}$/i.test(s) ? 'Starship' : /^GS1/i.test(s) ? 'New Glenn' : null);
+  for (const b of fleetData().boosters || []) { const id = boosterIdOf(b.serial); if (!id) continue; const config = b.config || bySerial(b.serial); bs.set(id, { ...b, config, vid: vehicleIdOf(config) }); }
   for (const l of L.slice().sort((a, b) => Date.parse(a.net) - Date.parse(b.net))) {
     for (const x of l.boosters || []) {
       const id = boosterIdOf(x.serial); if (!id) continue;
