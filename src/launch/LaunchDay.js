@@ -151,7 +151,7 @@ export class Drum extends Component {
     });
     ls('0px');
     this.readout(now);
-    if (this.props.onTime && (this.lastT == null || Math.abs(this.lastT - s) > .05)) { this.lastT = s; this.props.onTime(s); }
+    if (this.props.onTime && (this.lastT == null || Math.abs(this.lastT - s) > 1e-3)) { this.lastT = s; this.props.onTime(s); }
   }
   // the read-out above and the strip below are written straight to the page
   readout(now) {

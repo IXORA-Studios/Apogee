@@ -86,7 +86,7 @@ async function get(path: string): Promise<AudioBuffer | null> {
   }
   return p;
 }
-function play(b: AudioBuffer, bus: GainNode, gain = 1, o: { at?: number; off?: number; vary?: boolean; fadeAt?: number } = {}) {
+function play(b: AudioBuffer, bus: GainNode, gain = 1, o: { at?: number; off?: number; vary?: boolean; fadeAt?: number } = {}): { s: AudioBufferSourceNode; g: GainNode } {
   const C = ac!; const s = C.createBufferSource(), g = C.createGain(); s.buffer = b;
   // tiny variation so nothing repeats exactly: ±15 cents, ±1.5 dB
   if (o.vary) { s.playbackRate.value = Math.pow(2, (Math.random() * 30 - 15) / 1200); gain *= Math.pow(10, (Math.random() * 3 - 1.5) / 20); }
@@ -153,6 +153,18 @@ export function liftoffHero(t0: number) {
     const off = LAUNCH_T0.ign + (Date.now() - t0) / 1000; if (off > 12 || off < 0) return;
     play(b, ev, .9, { off, fadeAt: ac.currentTime + Math.max(0, 9 - off) });
   });
+}
+// a replayed liftoff: the ignition, from where the replay is (T−0 sits 3.2 s into the file). Returns a stop function.
+let rpIgn: { s: AudioBufferSourceNode; g: GainNode } | null = null;
+export function replayIgnition(tPlus: number) {
+  replayIgnitionStop();
+  if (!S.on || !S.events || document.hidden || L.armed || !wake()) return;
+  const off = LAUNCH_T0.ign + tPlus; if (off < 0 || off > 10) return;
+  get('launch/ign.mp3').then(b => { if (!b || !ac || rpIgn) return; wake(); rpIgn = play(b, ev, .9, { off, fadeAt: ac.currentTime + Math.max(0, 8 - off) }); rpIgn.s.addEventListener('ended', () => { rpIgn = null; }); });
+}
+export function replayIgnitionStop() {
+  if (!rpIgn || !ac) return; const { s, g } = rpIgn; rpIgn = null;
+  const t = ac.currentTime; g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + .35); try { s.stop(t + .4); } catch { /* already stopped */ }
 }
 export function haptic(ms: number) { if (S.haptics && navigator.vibrate) { try { navigator.vibrate(ms); } catch { /* not allowed here */ } } }
 export async function preview(what: 'ui' | 'events' | 'launch') {

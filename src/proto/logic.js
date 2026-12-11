@@ -12,7 +12,7 @@ import { indexOfNorad } from '../sky/catalog';
 import { canInstall, onInstallable, install, isInstalled, appBuild } from '../app-update';
 import { themePref, setTheme } from '../theme';
 import { globeSand, globeSandSteer, globeSandStop } from '../sound/sand';
-import { settings as sndS, setSettings as sndSet, onSound, onFirstSound, preview as sndPreview, haptic, uiSound, hoverSound } from '../sound/engine';
+import { settings as sndS, setSettings as sndSet, onSound, onFirstSound, preview as sndPreview, haptic, uiSound, hoverSound, replayIgnition, replayIgnitionStop } from '../sound/engine';
 import { setHome } from '../sky/passes';
 import { setNavHandler, setPaletteHandler, setHash, tabFromHash, emitRoute, explorePath } from '../nav.js';
 import { P as exP } from '../explore/links.js';
@@ -149,7 +149,7 @@ export class Logic extends Component {
   lowPower() { return !!(this.eco || this.ecoBat); }
   // wake the sleeping loops at once (a touch, a key, a new state)
   kick() { if (this.lto && this.lloop) { clearTimeout(this.lto); this.lto = 0; this.raf = requestAnimationFrame(this.lloop); } this.gKick(); }
-  gKick() { if (this.gTo && this.gLoop) { clearTimeout(this.gTo); this.gTo = 0; this.graf = requestAnimationFrame(this.gLoop); } }
+  gKick() { if (this.gTo && this.gLoop) { clearTimeout(this.gTo); this.gTo = 0; this.graf = requestAnimationFrame(this.gLoop); } if (this.closeV && this.closeV.alive) this.closeV.kick(); }
   // a launch chosen on the globe: its planned path (estimated) and the time the drum is showing
   lpSel() { const id = String(this.state.osel || ''); if (!id.startsWith('L:')) return null; const lv = launchById(id.slice(2)), ar = archived(id.slice(2)), l = lv && ((lv.timeline || []).length || !ar) ? lv : ar || lv; // a past flight without a published plan replays from the archive's typical one if (!l) return null;
     if (!this.lpC || this.lpC.id !== l.id || this.lpC.net !== l.net) this.lpC = { id: l.id, net: l.net, l, P: launchPath(l) }; return this.lpC.P ? this.lpC : null; }
@@ -1123,17 +1123,17 @@ void main() {
           launch: () => { const L = this.lpSel(); return L ? { P: L.P, l: L.l } : null; }, time: () => { const L = this.lpSel(); return L ? this.lpTime(L) : null; },
           say: t => this.say(t),
           onLeave: s2 => { st.classList.remove('gc-on'); v.lon = s2.lon; v.lat = s2.lat; v.zoom = v.zt = Math.max(1, Math.min(6, s2.R / (this.gBase || s2.R))); v.za = null; v.fly = false; v.touch = performance.now(); this.closeOn = false; this.setState({ closeOn: false }); this.gK = ''; this.gKick(); },
-          done: () => { if (this.cv3) { this.cv3.dispose(); this.cv3 = null; } },
+          done: () => { if (this.closeV) { this.closeV.dispose(); this.closeV = null; } },
         };
         if (!this.gGL || !this.img_day) this.gAux(this.gGL, 'day');
-        this.cv3 = new C.CloseView(st, api); this.cv3.open(from, how); try { window.__apogeeClose = this.cv3; } catch (e2) {}
+        this.closeV = new C.CloseView(st, api); this.closeV.open(from, how); try { window.__apogeeClose = this.closeV; } catch (e2) {}
       } catch (e) { console.warn(e); this.closeOn = false; this.setState({ closeOn: false }); st.classList.remove('gc-on'); }
     };
     import('../close/Close.js').then(go, () => { this.closeOn = false; this.setState({ closeOn: false }); });
   }
   gFrame(now) {
     const cv = this.gEl, ov = this.ovEl; if (!cv || !ov || !this.tex) return 200;
-    if (this.closeOn && this.cv3 && this.cv3.fadeIn >= 1 && !this.cv3.leaving) return 400; // the close view covers it
+    if (this.closeOn && this.closeV && this.closeV.fadeIn >= 1 && !this.closeV.leaving) return 400; // the close view covers it
     const v = this.gv, dt = Math.min(.1, (now - v.last) / 1000); v.last = now;
     const W0 = cv.clientWidth, H0 = cv.clientHeight; if (!W0 || !H0) return 250;
     const dpr = Math.min(this.lowPower() ? 1.25 : 2, window.devicePixelRatio || 1), motion = this.motionOn(), idle = now - v.touch > 8000 && motion && !v.drag && !v.pinch;
@@ -1167,7 +1167,7 @@ void main() {
     gm.mx = 1;
     // draw at most 30 a second while anything moves, else once a second (the craft move about 4 degrees a minute)
     const passive = this.lowPower() ? 83 : 41, toSec = 1010 - t % 1000;
-    const key = [W0, H0, this.rootEl.className, Math.round(v.lon * 50 * v.zoom), Math.round(v.lat * 50 * v.zoom), v.zoom.toFixed(4), v.rev.toFixed(3), this.state.osel, this.state.shell, Math.floor(t / 1000), this.lpS == null ? '' : this.lpS.toFixed(1), sweepT < 0 ? -1 : Math.round(sweepT * 600), gm.cur, ga ? tt.toFixed(3) : -1].join('|');
+    const key = [W0, H0, this.rootEl.className, Math.round(v.lon * 50 * v.zoom), Math.round(v.lat * 50 * v.zoom), v.zoom.toFixed(4), v.rev.toFixed(3), this.state.osel, this.state.shell, Math.floor(t / 1000), this.lpS == null ? '' : this.lpS.toFixed(2), sweepT < 0 ? -1 : Math.round(sweepT * 600), gm.cur, ga ? tt.toFixed(3) : -1].join('|');
     if (key === this.gK) return busy || ga ? (hand || ga ? 0 : passive) : toSec;
     if (busy && !ga && !hand && now - (this.gLast || 0) < passive - 4) return passive - (now - (this.gLast || 0)); this.gK = key; this.gLast = now;
     const br = ga && ga.kind === 4 ? .02 * Math.sin(Math.PI * Math.min(1, Math.max(0, (tt - (ga.spread + .22 + ga.dur - .15)) / .6))) : 0;
@@ -1302,7 +1302,7 @@ void main() {
       passCut: l.status === 'Hold' ? 'amb' : dtS < 0 && dtS > -P.tEnd - 60 ? 'lit' : 'pearl', passT: dtS > 0 ? 'Liftoff in ' + this.inStr(dtS) + '.' : dtS > -P.tEnd ? 'In flight.' : done ? ({ Success: 'Flew successfully', Failure: 'Failed', 'Partial Failure': 'Partial failure' })[l.status] + ' · ' + when + '.' : 'Flight plan complete.',
       passD: dtS > -P.tEnd ? 'Drag the drum to move the rocket along its path, or play the plan.' : 'Press play on the drum to replay the flight, or drag it.',
       passAct: l.archived ? (vp ? () => this.navGo({ tab: 'explore', path: vp }, 'In orbit') : null) : () => { try { history.replaceState(null, '', '#launch/' + l.id); } catch (e) {} this.setState({ tab: 'launches' }); }, passBtn: l.archived ? rk : 'Details',
-      onTime: s => { const v = Math.abs(s - ((Date.now() - t0) / 1000)) < 1 ? null : s; if ((v == null) !== (this.lpS == null) || v == null || Math.abs(v - this.lpS) > .2) { this.lpS = v; this.gKick(); } } };
+      onTime: s => { const v = Math.abs(s - ((Date.now() - t0) / 1000)) < 1 ? null : s; if ((v == null) !== (this.lpS == null) || (v != null && Math.abs(v - this.lpS) > 1e-3)) { const was = this.lpS; if (v != null && was != null) { const d = v - was; if (d > 0 && d < 2 && was < -3.2 && v >= -3.2) replayIgnition(v); else if (d < 0 || d > 30) replayIgnitionStop(); } else replayIgnitionStop(); this.lpS = v; this.gKick(); } } };
   }
   poke() { if (!this.state.amb) return; if (this.state.idle) this.setState({ idle: false }); clearTimeout(this.idT); this.idT = setTimeout(() => { if (this.state.amb) this.setState({ idle: true }); }, 2600); }
   drawLimb() {

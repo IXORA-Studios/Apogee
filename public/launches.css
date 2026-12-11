@@ -157,11 +157,11 @@
 
 /* the drum (guide: Timeline · the drum): a fine cut holds a matte drum; one green index; the strip below */
 .ldrum{margin:8px 0 4px;user-select:none;-webkit-user-select:none}
-.ldro{display:flex;align-items:center;gap:10px;min-height:40px;margin-bottom:8px}
+.ldro{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;min-height:40px;margin-bottom:8px}
 .ldrt{font-size:13px;letter-spacing:.04em;color:var(--ink)}
 .ldrp{flex:1;min-width:0;font-size:11px;letter-spacing:.18em;color:#4a5053;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ldrp.on{color:#157a47}
-.ldctl{display:flex;align-items:center;gap:6px;flex:none}
+.ldctl{display:flex;align-items:center;gap:6px;flex:none;margin-left:auto;max-width:100%}
 .ldctl .zk{width:36px;height:36px;border-radius:18px;display:flex;align-items:center;justify-content:center;color:var(--ink)}
 .ldctl .zk svg{width:18px;height:18px}
 .ldctl .zk:disabled{opacity:.35;cursor:default}
