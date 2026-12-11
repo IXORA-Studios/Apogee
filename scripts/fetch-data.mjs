@@ -6,12 +6,15 @@
 //   ../cal/*.ics   subscription calendars (every launch, SpaceX, Starship, China, crewed …) that move when launches move
 //   stations.json  who is aboard each crewed station and what is docked (Launch Library 2)
 //   fleet.json     every booster's flights and landings, and every active rocket's record (Launch Library 2, twice a day)
+//   archive/       every finished launch since 2000, one file per company, for flight replays (one call an hour until complete)
 // CelesTrak asks for at most one download per update cycle (about 2 hours), and Launch Library
 // allows 15 calls an hour without a key, so this runs only in the scheduled deploy, never in a browser.
 // `node scripts/fetch-data.mjs --fixture` writes made-up but realistic data for working offline.
 import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
 import { packLaunch, updateHistory, FAMILIES, dur } from '../src/launch/pack.mjs';
 import { feedFor, eventTimes } from '../src/launch/ics.mjs';
+import { mergeArchive, summarise, fileJSON } from '../src/launch/archive-pack.mjs';
+import { companyIdOf } from '../src/explore/links.js';
 
 const OUT = new URL('../public/data/', import.meta.url);
 mkdirSync(OUT, { recursive: true });
@@ -85,7 +88,8 @@ function packFleet([ln, cf]) {
       name: c.name ?? null, full: c.full_name ?? null, family: (c.families || []).map(f => f.name)[0] ?? null, maker: c.manufacturer?.name ?? null,
       maiden: c.maiden_flight ?? null, launches: num(c.total_launch_count), ok: num(c.successful_launches), failed: num(c.failed_launches), streak: num(c.consecutive_successful_launches),
       pending: num(c.pending_launches), landings: num(c.successful_landings), landAttempts: num(c.attempted_landings), leo: num(c.leo_capacity), gto: num(c.gto_capacity),
-      height: num(c.length), diameter: num(c.diameter), reusable: c.reusable ?? null, active: c.active ?? null })).filter(c => c.name) };
+      height: num(c.length), diameter: num(c.diameter), reusable: c.reusable ?? null, active: c.active ?? null,
+      info: c.info_url || null, wiki: c.wiki_url || null })).filter(c => c.name) };
 }
 const readJSON = (file, dflt) => { try { return JSON.parse(readFileSync(new URL(file, OUT))); } catch { return dflt; } };
 
@@ -96,8 +100,42 @@ async function launches() {
   try { up = await getJSON(`${LL}/launches/upcoming/?limit=40&mode=detailed`); } catch (e) { console.warn(`launches.json: ${e.message} (kept the last file)`); return false; }
   try { more = await getJSON(`${LL}/launches/upcoming/?limit=100&offset=40&mode=normal`); } catch (e) { console.warn(`launches (later): ${e.message}`); }
   try { prev = await getJSON(`${LL}/launches/previous/?limit=30&mode=detailed`); } catch (e) { console.warn(`launches (recent): ${e.message}`); }
-  writeLaunches(at, [...(up.results || []), ...(more.results || [])].map(packLaunch), (prev.results || []).map(packLaunch), 'Launch Library 2 (The Space Devs)');
-  return true;
+  const recent = (prev.results || []).map(packLaunch);
+  writeLaunches(at, [...(up.results || []), ...(more.results || [])].map(packLaunch), recent, 'Launch Library 2 (The Space Devs)');
+  return recent;
+}
+
+// The archive grows backwards a page (100 launches) an hour until it reaches 2000; after that it costs no calls at all,
+// because every run's recent results (already fetched above) are merged in. If the Actions cache ever loses it, the
+// copy on the live site is taken back first, so the backfill never starts over.
+const ARCHIVE_FROM = '2000-01-01T00:00:00Z', SITE = 'https://ixora-studios.github.io/Apogee/data/archive/';
+async function archive(recent, fixture) {
+  const dir = new URL('archive/', OUT); mkdirSync(dir, { recursive: true });
+  let idx = readJSON('archive/index.json', null);
+  const files = {};
+  if (!idx && !fixture) { // lost: take the deployed copy back
+    try { idx = await getJSON(SITE + 'index.json'); for (const co of Object.keys(idx.cos || {})) files[co] = await getJSON(SITE + co + '.json'); console.log(`archive: restored ${Object.keys(files).length} files from the site`); }
+    catch (e) { idx = null; console.warn(`archive: no copy to restore (${e.message})`); }
+  }
+  idx = idx || { v: 1, cursor: null, done: false, pageAt: null, cos: {} };
+  for (const co of Object.keys(idx.cos)) if (!files[co]) files[co] = readJSON(`archive/${co}.json`, null) || { v: 1, co, tl: [], L: [] };
+  const touched = mergeArchive(files, recent || [], companyIdOf);
+  if (!fixture && !idx.done && !(idx.pageAt && Date.now() - Date.parse(idx.pageAt) < 55 * 60e3)) {
+    const before = idx.cursor || new Date().toISOString();
+    try {
+      const pg = await getJSON(`${LL}/launches/previous/?mode=detailed&limit=100&ordering=-net&net__lt=${encodeURIComponent(before)}&net__gte=${ARCHIVE_FROM}`);
+      const packed = (pg.results || []).map(packLaunch);
+      mergeArchive(files, packed, companyIdOf).forEach(c => touched.add(c));
+      idx.pageAt = new Date().toISOString();
+      if (packed.length) idx.cursor = packed.reduce((m, l) => (Date.parse(l.net) < Date.parse(m) ? l.net : m), before);
+      if (packed.length < 100) idx.done = true;
+      console.log(`archive: page of ${packed.length} back to ${idx.cursor}${idx.done ? ' (complete)' : ''}`);
+    } catch (e) { console.warn(`archive: ${e.message} (kept what was there)`); }
+  }
+  for (const co of touched) { writeFileSync(new URL(`${co}.json`, dir), fileJSON(files[co])); idx.cos[co] = summarise(files[co]); }
+  idx.at = new Date().toISOString();
+  writeFileSync(new URL('index.json', dir), JSON.stringify(idx));
+  console.log(`archive: ${Object.values(idx.cos).reduce((n, c) => n + c.n, 0)} launches in ${Object.keys(idx.cos).length} files (${touched.size} updated)`);
 }
 
 function writeLaunches(at, upcoming, recent, src) {
@@ -147,7 +185,7 @@ async function build(file, url, pack) {
   }
 }
 
-function fixture() {
+async function fixture() {
   // Walker shells shaped like the real constellations, plus a few named craft; epochs are now.
   const now = Date.now() / 1000, omm = [];
   const mm = altKm => 86400 / (2 * Math.PI * Math.sqrt((6378.137 + altKm) ** 3 / 398600.4418));
@@ -160,7 +198,7 @@ function fixture() {
   shell('NAVSTAR', 31, 6, 20200, 55); shell('GSAT0', 28, 3, 23222, 56); shell('BEIDOU', 30, 3, 21500, 55);
   shell('OBJECT', 2400, 60, 700, 98);
   writeFileSync(new URL('sats.json', OUT), JSON.stringify(packSats(omm)));
-  launchFixture();
+  await archive(launchFixture(), true);
   writeFileSync(new URL('stations.json', OUT), JSON.stringify({ v: 1, at: new Date().toISOString(), src: 'fixture', stations: [
     { id: 4, name: 'International Space Station', crew: 7, expeditions: ['Expedition 75'], docked: [{ port: 'Rassvet nadir', craft: { name: 'Progress MS-36', kind: 'Progress-MS' } }, { port: 'Unity nadir', craft: { name: 'Cygnus CRS NG-25', kind: 'Cygnus XL' } }, { port: 'Harmony forward', craft: { name: 'Crew Dragon Endeavour', kind: 'Crew Dragon' } }, { port: 'Rassvet', craft: { name: 'Soyuz MS-29', kind: 'Soyuz MS' } }], people: [] },
     { id: 18, name: 'Tiangong space station', crew: 6, expeditions: ['Shenzhou 23', 'Shenzhou 24'], docked: [{ port: 'Tianhe aft', craft: { name: 'Tianzhou-10', kind: 'Tianzhou' } }, { port: 'Tianhe forward', craft: { name: 'Shenzhou 24', kind: 'Shenzhou' } }], people: [] },
@@ -253,9 +291,20 @@ function launchFixture() {
   hist[up[2].id] = { first: iso(-10), seen: [past(5, -10, 'MIN', 'Go')], lastSeen: at };
   writeFileSync(new URL('launch-history.json', OUT), JSON.stringify(hist));
   writeLaunches(at, up.map(packLaunch), prev.map(packLaunch), 'fixture');
+  // older flights, for the archive and its replays: one with a published flight plan, the rest on typical profiles
+  const older = [
+    L(-900, 'SpX', 'Falcon 9 Block 5', 'Starlink Group 12-7', '40', 'SEC', 'Success', { booster: ['B1080', 21, 'ASOG', 'A Shortfall of Gravitas', true], reusable: true, tl: F9TL, prog: ['Starlink'] }),
+    L(-2600, 'SpX', 'Falcon 9 Block 5', 'Crew-11', '39A', 'SEC', 'Success', { booster: ['B1094', 3, 'LZ-1', 'Landing Zone 1', true], reusable: true, craft: ['Crew Dragon Endeavour', 'Crew Dragon', 'International Space Station'] }),
+    L(-5200, 'SpX', 'Falcon Heavy', 'USSF-52', '39A', 'SEC', 'Success', { orbit: 'GTO', booster: ['B1064', 6, 'LZ-1', 'Landing Zone 1', true], reusable: true }),
+    L(-7000, 'SpX', 'Falcon 9 Block 5', 'Nusantara Lima', '40', 'SEC', 'Success', { orbit: 'GTO', booster: ['B1076', 22, 'X'], reusable: true }),
+    L(-3100, 'SpX', 'Starship', 'Flight 12', 'OLPB', 'SEC', 'Success', { orbit: 'Sub', booster: ['B17', 1, 'Tower', 'Mechazilla', true], reusable: true, tl: SSTL, type: 'Test Flight' }),
+    L(-4000, 'RL', 'Electron', 'The Lightning God Reigns', '1B', 'MIN', 'Success', { orbit: 'SSO' }),
+    L(-6100, 'ULA', 'Vulcan VC4S', 'USSF-106', '41', 'MIN', 'Success', { orbit: 'GSO' }),
+  ];
+  return [...prev, ...older].map(packLaunch);
 }
 
-if (process.argv.includes('--fixture')) fixture();
+if (process.argv.includes('--fixture')) await fixture();
 else {
   // CelesTrak updates about every 2 hours and refuses a second download inside that window
   if (fresh('sats.json', 115)) console.log('sats.json: still fresh, skipped');
@@ -266,6 +315,7 @@ else {
   // boosters and rocket records change slowly: twice a day (2 calls), keeping the hour's total under Launch Library's 15
   if (fresh('fleet.json', 715)) console.log('fleet.json: still fresh, skipped');
   else await build('fleet.json', [`${LL}/launchers/?is_placeholder=false&ordering=-flights&limit=100&mode=detailed`, `${LL}/launcher_configurations/?active=true&limit=100&mode=detailed`], packFleet);
-  await launches();
+  const recent = await launches();
+  await archive(Array.isArray(recent) ? recent : []);
 }
 feeds();

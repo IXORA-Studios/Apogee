@@ -4,6 +4,7 @@ import { catalog, onCatalog, ecef, facts, swarmAt, gmst as realGmst, GROUP_LABEL
 import { makeSwarm } from '../sky/swarm';
 import { launchDayOn } from '../launch/LaunchDay.js';
 import { launchPath } from '../launch/path.js';
+import { anyLaunch, archived } from '../launch/archive.js';
 import { liveEvents, nextOf, onLaunches, allLaunches, launchesAt, readWatch, onWatch, watch as watchLaunch, unwatch as unwatchLaunch, setWatch, launchById } from '../sky/launches';
 import { getHome, onHome, askHome, nextVisible, nextAny, compass as cmp16, fists as fistsOf } from '../sky/passes';
 import { station, dockedLine, onStations } from '../sky/stations';
@@ -11,7 +12,7 @@ import { indexOfNorad } from '../sky/catalog';
 import { canInstall, onInstallable, install, isInstalled, appBuild } from '../app-update';
 import { themePref, setTheme } from '../theme';
 import { globeSand, globeSandSteer, globeSandStop } from '../sound/sand';
-import { settings as sndS, setSettings as sndSet, onSound, onFirstSound, preview as sndPreview, haptic, uiSound } from '../sound/engine';
+import { settings as sndS, setSettings as sndSet, onSound, onFirstSound, preview as sndPreview, haptic, uiSound, hoverSound } from '../sound/engine';
 import { setHome } from '../sky/passes';
 import { setNavHandler, setPaletteHandler, setHash, tabFromHash, emitRoute, explorePath } from '../nav.js';
 import { P as exP } from '../explore/links.js';
@@ -94,11 +95,14 @@ export class Logic extends Component {
     setPaletteHandler(scope => this.openPal(scope));
     // Ctrl/⌘ K (anywhere) and / (when not typing) open search
     this.onPalKey = e => {
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); if (this.state.pal) this.setState({ pal: false }); else this.openPal('all'); return; }
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); if (this.state.pal) dispatchEvent(new Event('apogee:palclose')); else this.openPal('all'); return; }
       const typing = e.target && e.target.closest && e.target.closest('input, textarea, select, [contenteditable]');
       if (e.key === '/' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && !this.state.pal) { e.preventDefault(); this.openPal('all'); }
     };
     window.addEventListener('keydown', this.onPalKey, true);
+    // where search was opened from: the palette grows out of that field or button, and folds back into it
+    this.onPalPress = e => { const el = e.target && e.target.closest && e.target.closest('[data-pal]'); this.palPress = el ? { el, t: performance.now() } : null; };
+    window.addEventListener('pointerdown', this.onPalPress, true);
     // the browser's Back and Forward move between tabs too
     this.onHist = () => { const t = tabFromHash() || 'now'; if (t !== this.state.tab) this.setState({ tab: t, ret: this.state.ret && this.state.ret.tab === t ? null : this.state.ret }); };
     window.addEventListener('popstate', this.onHist); window.addEventListener('hashchange', this.onHist);
@@ -130,7 +134,7 @@ export class Logic extends Component {
     };
     this.lloop = loop; this.raf = requestAnimationFrame(loop);
   }
-  componentWillUnmount() { window.removeEventListener('keydown', this.onPalKey, true); window.removeEventListener('popstate', this.onHist); window.removeEventListener('hashchange', this.onHist); this.offTips && this.offTips(); this.offSnd && this.offSnd(); this.offFirst && this.offFirst(); clearTimeout(this.lto); clearTimeout(this.gTo); window.removeEventListener('resize', this.onDoorResize); this.offIn && this.offIn(); this.offHome && this.offHome(); this.offSt && this.offSt(); this.offLL && this.offLL(); this.offCat && this.offCat(); clearInterval(this.iv); clearTimeout(this.nt); cancelAnimationFrame(this.raf); cancelAnimationFrame(this.lr); cancelAnimationFrame(this.lq); this.gStop(); clearTimeout(this.idT); this.limbTok = -1; window.removeEventListener('keydown', this.onKey); document.removeEventListener('fullscreenchange', this.onFs); if (this.bodyEl) this.bodyEl.removeEventListener('scroll', this.onScroll); try { this.ro && this.ro.disconnect(); this.io && this.io.disconnect(); } catch (e) {} this.releaseWake(); }
+  componentWillUnmount() { window.removeEventListener('keydown', this.onPalKey, true); window.removeEventListener('pointerdown', this.onPalPress, true); window.removeEventListener('popstate', this.onHist); window.removeEventListener('hashchange', this.onHist); this.offTips && this.offTips(); this.offSnd && this.offSnd(); this.offFirst && this.offFirst(); clearTimeout(this.lto); clearTimeout(this.gTo); window.removeEventListener('resize', this.onDoorResize); this.offIn && this.offIn(); this.offHome && this.offHome(); this.offSt && this.offSt(); this.offLL && this.offLL(); this.offCat && this.offCat(); clearInterval(this.iv); clearTimeout(this.nt); cancelAnimationFrame(this.raf); cancelAnimationFrame(this.lr); cancelAnimationFrame(this.lq); this.gStop(); clearTimeout(this.idT); this.limbTok = -1; window.removeEventListener('keydown', this.onKey); document.removeEventListener('fullscreenchange', this.onFs); if (this.bodyEl) this.bodyEl.removeEventListener('scroll', this.onScroll); try { this.ro && this.ro.disconnect(); this.io && this.io.disconnect(); } catch (e) {} this.releaseWake(); }
   componentDidUpdate(pp) {
     if (pp.tab !== this.props.tab && this.props.tab && TAB_OF_PROP(this.props.tab) !== this.state.tab) this.setState({ tab: TAB_OF_PROP(this.props.tab) });
     if (pp.scenario !== this.props.scenario) { this.setState({ start: Date.now(), now: Date.now(), sel: null, skyPreview: false, skyLeft: false, movedSeen: false, skyStart: Date.now() }); return; }
@@ -147,7 +151,7 @@ export class Logic extends Component {
   kick() { if (this.lto && this.lloop) { clearTimeout(this.lto); this.lto = 0; this.raf = requestAnimationFrame(this.lloop); } this.gKick(); }
   gKick() { if (this.gTo && this.gLoop) { clearTimeout(this.gTo); this.gTo = 0; this.graf = requestAnimationFrame(this.gLoop); } }
   // a launch chosen on the globe: its planned path (estimated) and the time the drum is showing
-  lpSel() { const id = String(this.state.osel || ''); if (!id.startsWith('L:')) return null; const l = launchById(id.slice(2)); if (!l) return null;
+  lpSel() { const id = String(this.state.osel || ''); if (!id.startsWith('L:')) return null; const lv = launchById(id.slice(2)), ar = archived(id.slice(2)), l = lv && ((lv.timeline || []).length || !ar) ? lv : ar || lv; // a past flight without a published plan replays from the archive's typical one if (!l) return null;
     if (!this.lpC || this.lpC.id !== l.id || this.lpC.net !== l.net) this.lpC = { id: l.id, net: l.net, l, P: launchPath(l) }; return this.lpC.P ? this.lpC : null; }
   lpTime(L) { const met = (Date.now() - Date.parse(L.l.net)) / 1000; return this.lpS != null ? this.lpS : met; }
   openPath(id, from) {
@@ -214,7 +218,14 @@ export class Logic extends Component {
     if (!this.lazyP) this.lazyP = {};
     return this.lazyP.s || (this.lazyP.s = Promise.all([import('../search/Palette.js'), import('../search/engine.js')]).then(([v, e]) => { this.lazy.Palette = v.Palette; this.lazy.engine = e; this.forceUpdate(); }).catch(() => { this.lazyP.s = null; }));
   }
+  palOrigin() {
+    const p = this.palPress, r = this.rootEl, fresh = p && performance.now() - p.t < 1500 && p.el.isConnected;
+    const el = fresh ? p.el : r && [...r.querySelectorAll('[data-pal]')].find(x => { const b = x.getBoundingClientRect(); return b.width && b.height && b.bottom > 0 && b.top < innerHeight; });
+    this.palPress = null; if (!el) return null;
+    const b = el.getBoundingClientRect(); return { el, x: b.left, y: b.top, w: b.width, h: b.height, r: Math.min(b.height / 2, parseFloat(getComputedStyle(el).borderTopLeftRadius) || 12) };
+  }
   openPal(scope) {
+    if (!this.state.pal) this.palFrom = this.palOrigin();
     if (!this.lazy.engine) { this.setState({ pal: true, palScope: scope || 'all', more: false }); this.loadSearch().then(() => { if (this.state.pal) this.openPal(scope); }); return; }
     const setAppRecords = this.lazy.engine.setAppRecords;
     const tp = themePref(), home = getHome();
@@ -251,6 +262,7 @@ export class Logic extends Component {
       sndOpen: !!st.snd, openSnd: () => this.setState({ snd: true, more: false }), closeSnd: () => this.setState({ snd: false }), sndSub: S.on ? 'On · ' + lv[S.level].toLowerCase() : 'Off', sndRows: rows,
       lvChips: lv.map((l, i) => ({ label: l, on: S.level === i ? 'true' : 'false', ti: S.level === i ? '0' : '-1', pick: () => { if (i !== S.level) { this.setState({ lvFrom: S.level, lvN: (st.lvN || 0) + 1 }); set({ level: i }); } } })),
       lvBead: 'left: calc(' + S.level + ' * 100% / 3 + 13px); top: 14px; transition: left ' + ldur.toFixed(2) + 's ' + SC + '; animation: ' + (st.lvN ? (st.lvN % 2 ? 'beadA' : 'beadB') + ' ' + ldur.toFixed(2) + 's ' + SC : 'none'), lvLand: (ldur * .8).toFixed(2) + 's',
+      hoverChips: (window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches) ? [['hum', 'Hum'], ['glass', 'Glass'], ['breath', 'Air'], ['off', 'Off']].map(([k, l]) => ({ label: l, on: (S.hover || 'hum') === k ? 'true' : 'false', ti: (S.hover || 'hum') === k ? '0' : '-1', pick: () => { set({ hover: k }); if (k !== 'off') hoverSound(k, true); } })) : null,
       modeChips: modes.map(([k, l], i) => ({ label: l, on: mi === i ? 'true' : 'false', ti: mi === i ? '0' : '-1', pick: () => { if (k !== S.launchMode) { this.setState({ mdFrom: mi, mdN: (st.mdN || 0) + 1 }); set({ launchMode: k }); } } })),
       mdBead: 'left: calc(' + mi + ' * 100% / 2 + 13px); top: 14px; transition: left .24s ' + SC + '; animation: ' + (st.mdN ? (st.mdN % 2 ? 'beadA' : 'beadB') + ' .24s ' + SC : 'none'),
       sndDim: !S.on
@@ -1221,7 +1233,7 @@ void main() {
   // a launch on the globe: the ground track dotted, the climb as a seam (flown part lit, cooling with age), beads ahead,
   // the booster's arc home, the flight-plan events, and the rocket where the drum points; all estimated, labelled so
   gDrawLaunch(g, P, LP, ink, dark, t) {
-    const PP = LP.P, l = LP.l, met = (t - Date.parse(l.net)) / 1000, tv = this.lpTime(LP), end = PP.tEnd;
+    const PP = LP.P, l = LP.l, tv = this.lpTime(LP), end = PP.tEnd, real = (t - Date.parse(l.net)) / 1000, met = real > end + 60 && this.lpS != null ? tv : real; // a past flight being replayed: flown is what the drum has reached
     const samp = [], step = x => x < PP.tS ? 10 : 30; for (let x = 0; x <= end; x += step(x)) samp.push(x); if (samp[samp.length - 1] !== end) samp.push(end);
     const pts = samp.map(x => { const a = PP.at(x), h = Math.hypot(...a.p); return { t: x, s: P(a.p), gr: P(a.p.map(c => c / h)) }; });
     // the ground track, dotted, very faint
@@ -1258,12 +1270,14 @@ void main() {
   // the panel for a launch chosen on the globe
   lpOd(L) {
     const l = L.l, P = L.P, t0 = Date.parse(l.net), dtS = (t0 - Date.now()) / 1000, d = new Date(t0), b = (l.boosters || [])[0];
-    const when = (new Date().toDateString() === d.toDateString() ? 'today' : d.toLocaleDateString('en', { weekday: 'short', day: 'numeric', month: 'short' }));
+    const old = Date.now() - t0 > 300 * 86400e3, when = (new Date().toDateString() === d.toDateString() ? 'today' : d.toLocaleDateString('en', old ? { day: 'numeric', month: 'short', year: 'numeric' } : { weekday: 'short', day: 'numeric', month: 'short' }));
+    const done = ['Success', 'Failure', 'Partial Failure'].includes(l.status), vp = exP.vehicle(l), rk = (l.rocket || '').replace(/ Block \d+$/, '');
     return { name: l.mission || l.rocket, kind: 'Launch · ' + (l.rocket || ''), launch: l,
       facts: [{ k: 'Liftoff', v: this.p2(d.getHours()) + ':' + this.p2(d.getMinutes()), u: when }, { k: 'Orbit', v: l.orbit || '—', u: '' }, { k: 'Tilt', v: P.inc.toFixed(1), u: '° est.' }, { k: 'Booster', v: b ? b.serial || '—' : '—', u: b && b.landing && b.landing.attempt ? (b.landing.whereAbbr || '') : '' }],
-      over: 'Path estimated from the flight plan · ' + P.why, hasChips: false, chips: [], chipTitle: '',
-      passCut: l.status === 'Hold' ? 'amb' : dtS < 0 && dtS > -P.tEnd - 60 ? 'lit' : 'pearl', passT: dtS > 0 ? 'Liftoff in ' + this.inStr(dtS) + '.' : dtS > -P.tEnd ? 'In flight.' : 'Flight plan complete.', passD: 'Drag the drum to move the rocket along its path.',
-      passAct: () => { try { history.replaceState(null, '', '#launch/' + l.id); } catch (e) {} this.setState({ tab: 'launches' }); }, passBtn: 'Details',
+      over: (l.typical ? 'Path and events from a typical ' + rk + ' flight (this one’s plan was not published) · ' : 'Path estimated from the flight plan · ') + P.why, hasChips: false, chips: [], chipTitle: '',
+      passCut: l.status === 'Hold' ? 'amb' : dtS < 0 && dtS > -P.tEnd - 60 ? 'lit' : 'pearl', passT: dtS > 0 ? 'Liftoff in ' + this.inStr(dtS) + '.' : dtS > -P.tEnd ? 'In flight.' : done ? ({ Success: 'Flew successfully', Failure: 'Failed', 'Partial Failure': 'Partial failure' })[l.status] + ' · ' + when + '.' : 'Flight plan complete.',
+      passD: dtS > -P.tEnd ? 'Drag the drum to move the rocket along its path, or play the plan.' : 'Press play on the drum to replay the flight, or drag it.',
+      passAct: l.archived ? (vp ? () => this.navGo({ tab: 'explore', path: vp }, 'In orbit') : null) : () => { try { history.replaceState(null, '', '#launch/' + l.id); } catch (e) {} this.setState({ tab: 'launches' }); }, passBtn: l.archived ? rk : 'Details',
       onTime: s => { const v = Math.abs(s - ((Date.now() - t0) / 1000)) < 1 ? null : s; if ((v == null) !== (this.lpS == null) || v == null || Math.abs(v - this.lpS) > .2) { this.lpS = v; this.gKick(); } } };
   }
   poke() { if (!this.state.amb) return; if (this.state.idle) this.setState({ idle: false }); clearTimeout(this.idT); this.idT = setTimeout(() => { if (this.state.amb) this.setState({ idle: true }); }, 2600); }
@@ -1585,11 +1599,11 @@ void main() {
     const themeRows = [['light', 'Light', 'ic-sun'], ['dark', 'Dark', 'ic-moon'], ['auto', 'Match system', 'ic-auto']].map(([id, label, ic]) => ({ label, ic, on: tp === id ? 'true' : 'false', cls: tp === id ? 'on' : '', pick: () => { setTheme(id); this.setState({ more: false }); } }));
     return {
       ret: st.ret ? { label: st.ret.label, back: () => this.backRet() } : null,
-      Pal: this.lazy.Palette || null, ExploreC: this.lazy.Explore || null, palOpen: !!st.pal, palScope: st.palScope || 'all', closePal: () => this.setState({ pal: false }), openOrbitSearch: () => this.openPal('orbit'),
+      Pal: this.lazy.Palette || null, ExploreC: this.lazy.Explore || null, palOpen: !!st.pal, palScope: st.palScope || 'all', closePal: () => this.setState({ pal: false }), palFrom: this.palFrom || null, motionOn: this.motionOn(), openOrbitSearch: () => this.openPal('orbit'),
       aboutOpen: !!st.about, openAbout: () => this.setState({ about: true, more: false }), closeAbout: () => this.setState({ about: false }), ambFromMenu: () => { this.setState({ more: false }); this.enterAmb(); },
       aboutData: !st.about ? null : (() => { const la = launchesAt(), c = catalog(), t = ms => new Date(ms).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); return { launches: la ? 'checked ' + t(Date.parse(la)) : 'not loaded yet', orbits: c ? c.n.toLocaleString('en') + ' craft · elements from ' + t(Date.parse(c.at)) : 'not loaded yet', build: appBuild() || 'this version', mac: /Mac|iPhone|iPad/.test(navigator.platform || '') }; })(),
       nav: { launches: () => this.navGo({ tab: 'launches' }, 'Now'), watching: () => { try { sessionStorage.setItem('apogee.lview', 'watch'); } catch (e) {} this.navGo({ tab: 'launches' }, 'Now'); }, orbit: () => this.navGo({ tab: 'orbit', osel: 'iss' }, 'Now'), globe: () => this.navGo({ tab: 'orbit', osel: 'none' }, 'Now'), iss: () => this.navGo({ tab: 'explore', path: 'station/iss' }, 'Now'), css: () => this.navGo({ tab: 'explore', path: 'station/tiangong' }, 'Now'), starlink: () => this.navGo({ tab: 'explore', path: 'mission/starlink' }, 'Now') },
-      odMore: (() => { if (!tabOrbit) return null; const id = String(st.osel || ''); if (id.startsWith('L:')) { const L = launchById(id.slice(2)); return L ? { label: 'Mission page', go: () => this.navGo({ tab: 'launches', launch: L.id }, 'In orbit') } : null; } const p = exP.stationByOsel(id); return p ? { label: 'About ' + exP.oselLabel(id), go: () => this.navGo({ tab: 'explore', path: p }, 'In orbit') } : null; })(),
+      odMore: (() => { if (!tabOrbit) return null; const id = String(st.osel || ''); if (id.startsWith('L:')) { const L = launchById(id.slice(2)); if (L) return { label: 'Mission page', go: () => this.navGo({ tab: 'launches', launch: L.id }, 'In orbit') }; const A = anyLaunch(id.slice(2)), vp = A && exP.vehicle(A); return vp ? { label: 'About ' + (A.rocket || '').replace(/ Block \d+$/, ''), go: () => this.navGo({ tab: 'explore', path: vp }, 'In orbit') } : null; } const p = exP.stationByOsel(id); return p ? { label: 'About ' + exP.oselLabel(id), go: () => this.navGo({ tab: 'explore', path: p }, 'In orbit') } : null; })(),
       moreOpen: !!st.more, toggleMore: () => { const open = !st.more; this.setState({ more: open }); if (open) { const off = ev => { if (ev.target.closest && ev.target.closest('.xmenu, .xmore')) return; document.removeEventListener('pointerdown', off, true); this.setState({ more: false }); }; setTimeout(() => document.addEventListener('pointerdown', off, true), 0); } },
       themeRows, homeLabel: home2 ? 'Forget home location' : 'Set home location', homeSub: home2 ? 'Passes stop until you set it again' : 'For passes over you', homeAct: () => { if (home2) setHome(null); else askHome(); this.setState({ more: false }); },
       menuInstall: canInstall() && !isInstalled(), menuInstallAct: () => { install(); this.setState({ more: false }); },

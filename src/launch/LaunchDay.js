@@ -22,6 +22,7 @@ export function launchDayOn(l, now = Date.now()) {
 // ---- the drum, as on the guide's board "Timeline · the drum" (v4) ----
 const TH = 1.2566, SIN = Math.sin(TH), CH = 138;
 const Z = [[1, 10], [5, 30], [10, 60], [30, 300], [60, 600]]; // seconds per mark, seconds per labelled mark
+const SPEEDS = [1, 10, 60]; // replay: real time, ten times, a minute a second
 const GL = { tower: 'M5 21.5V3.5 M9 21.5V3.5 M5 3.5H9 M7 3.5V2 M5 7 9 10.5 5 14 9 17.5 5 21 M9 8.5H11V11.5H9 M11 9.3 16.5 7.6 M11 10.7 16.5 12.4 M3.5 21.5H10.5 M12 21.5V18.5H19V21.5', booster: 'M9 2.5H15V19.5H9Z M9 5H15 M9 7.5H5.5V11H9 M15 7.5H18.5V11H15 M9 19.5 8.2 21.4H15.8L15 19.5', catch: 'M4 21.5V3.5 M8 21.5V3.5 M4 3.5H8 M6 3.5V2 M4 7 8 10.5 4 14 8 17.5 4 21 M8 8.5H10V11.5H8 M10 10H11.5 M16.5 10H18.5 M11.5 4H16.5V17H11.5Z M11.5 6.5H16.5 M2.5 21.5H9.5 M11 21.5V19.5H17V21.5', ship: 'M9.5 10C9.5 6.2 10.6 3.7 12 2.5C13.4 3.7 14.5 6.2 14.5 10V19.5H9.5Z M9.7 8.2 8 9.8V11.6H9.5 M14.3 8.2 16 9.8V11.6H14.5 M9.5 14.8 7 17V20H9.5 M14.5 14.8 17 17V20H14.5 M11 19.5V21.3 M13 19.5V21.3' };
 let PATHS = null;
 const glyphOf = (name, starship) => /catch/i.test(name) ? 'catch' : /lift ?off/i.test(name) ? 'tower' : /meco|stage sep|hot.?stag|boostback|booster|^landing( burn)?$|entry burn/i.test(name) && !(starship && /^(landing|landing burn)$/i.test(name)) ? 'booster' : starship && /seco|relight|entry|splash|landing|ship/i.test(name) ? 'ship' : null;
@@ -53,7 +54,7 @@ function altAt(t, ev, starship) {
 }
 
 export class Drum extends Component {
-  constructor(p) { super(p); this.off = 0; this.mo = null; this.state = { z: 2, sw: 0 }; this.zoomed = false; }
+  constructor(p) { super(p); this.off = 0; this.mo = null; this.state = { z: 2, sw: 0, playing: false, sp: 1 }; this.zoomed = false; this.rp = false; }
   componentDidMount() {
     this.reduce = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
     this.ro = new ResizeObserver(() => { const w = this.ov ? this.ov.clientWidth : 0; if (w && w !== this.state.sw) this.setState({ sw: w }); this.draw(); });
@@ -69,6 +70,7 @@ export class Drum extends Component {
   ev() { return this.props.l.timeline || []; }
   span() { const ev = this.ev(); return [Math.min(ev.length ? ev[0][0] : -900, -600), Math.max(ev.length ? ev[ev.length - 1][0] : 600, 600)]; }
   get s() { return this.met() + this.off; }
+  flown() { return this.rp ? this.s : this.met(); } // during a replay, what has been flown is what the drum has reached
   clampT(t) { const [a, b] = this.span(); return Math.max(a, Math.min(b, t)); }
   // ---- scale: flat in the middle, it only curves toward the ends (sine, 72°) ----
   W() { return this.cv ? this.cv.clientWidth : 0; }
@@ -93,7 +95,7 @@ export class Drum extends Component {
     const cv = this.cv, l = this.props.l; if (!cv || !l) return;
     const Wd = this.W(); if (!Wd) return; this.autoZoom();
     const dpr = Math.min(2, devicePixelRatio || 1); if (cv.width !== Math.round(Wd * dpr)) { cv.width = Math.round(Wd * dpr); cv.height = CH * dpr; }
-    const c = cv.getContext('2d'), dk = this.props.dark, s = this.s, spt = this.spt(), maj = Z[this.state.z][1], H = this.half(), CX = Wd / 2, ev = this.ev(), met = this.met();
+    const c = cv.getContext('2d'), dk = this.props.dark, s = this.s, spt = this.spt(), maj = Z[this.state.z][1], H = this.half(), CX = Wd / 2, ev = this.ev(), met = this.flown();
     const [A, B] = this.span(), starship = /starship/i.test(l.rocket || ''), INK = dk ? '236,232,223' : '29,32,33', GRV = dk ? '200,204,206' : '64,68,82';
     if (!PATHS) { PATHS = {}; for (const k in GL) PATHS[k] = new Path2D(GL[k]); }
     c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, Wd, CH);
@@ -157,7 +159,7 @@ export class Drum extends Component {
     if (this.rdP) { const ph = phasesOf(ev, A, B, /starship/i.test(l.rocket || '')).find(p => s >= p[0] && s < p[1]); this.rdP.textContent = now >= 0 ? ev[now][1].toUpperCase() : ph ? ph[2] : 'FLIGHT COMPLETE'; this.rdP.classList.toggle('on', now >= 0); }
     if (this.rdT && !this.skimming) { this.rdT.textContent = live ? '' : tStr(s).replace(/^T\+0?0:00$/, 'T0'); }
     if (this.slot) { this.slot.setAttribute('aria-valuenow', String(Math.round(s))); this.slot.setAttribute('aria-valuetext', tStr(s).replace('T−', 'T minus ').replace('T+', 'T plus ') + ', ' + (now >= 0 ? ev[now][1] : (this.rdP ? this.rdP.textContent.toLowerCase() : ''))); }
-    const H = this.half(), a = this.ox(this.clampT(s - H)), b = this.ox(this.clampT(s + H)), n = this.ox(this.clampT(s)), m = this.ox(this.clampT(this.met()));
+    const H = this.half(), a = this.ox(this.clampT(s - H)), b = this.ox(this.clampT(s + H)), n = this.ox(this.clampT(s)), m = this.ox(this.clampT(this.flown()));
     if (this.ovWin) { this.ovWin.style.left = (a - 3).toFixed(1) + 'px'; this.ovWin.style.width = (b - a + 6).toFixed(1) + 'px'; this.ovWin.firstChild.style.left = (n - a + 3).toFixed(1) + 'px'; }
     if (this.ovPast) this.ovPast.style.width = m.toFixed(1) + 'px';
   }
@@ -170,13 +172,23 @@ export class Drum extends Component {
   run() { if (this.raf) return; let last = performance.now(); const f = now => { const dt = Math.min(.05, (now - last) / 1000); last = now; this.tick(dt); this.raf = this.mo ? requestAnimationFrame(f) : 0; }; this.raf = requestAnimationFrame(f); }
   tick(dt) {
     const m = this.mo; if (!m) return; const [A, B] = this.span();
+    if (m.k === 'play') { const n = this.s + dt * SPEEDS[this.state.sp]; if (n >= B) { this.setS(B); this.stopPlay(); } else this.setS(n); return; }
     if (m.k === 'free') { this.setS(this.s + m.v * dt); m.v *= Math.exp(-dt / m.tau); this.prism(Math.abs(m.v)); if (Math.abs(m.v) * this.pps() < 8 || this.s <= A || this.s >= B) { this.mo = null; this.prism(0); } }
     else { m.e += dt; const f = Math.min(1, m.e / m.d), q = 1 - Math.pow(1 - f, 3); this.setS(m.a + (m.b - m.a) * q); this.prism(Math.abs(m.b - m.a) / m.d * (1 - f)); if (f >= 1) { this.mo = null; this.prism(0); } }
   }
   prism(v) { const el = this.pz; if (!el || this.reduce) return; const k = Math.min(.7, Math.max(0, (v * this.pps() - 200) / 1600)).toFixed(2); if (k !== this.pk) { this.pk = k; el.style.opacity = k; } }
+  // ---- replay: the flight plays forward from just before liftoff at the chosen speed; any touch on the drum takes over ----
+  play = () => {
+    if (this.state.playing) { this.stopPlay(); return; }
+    const [, B] = this.span(); let s = this.s; if (s >= B - 1 || s < -60) s = -10;
+    this.rp = true; this.setS(s, true); this.mo = { k: 'play' }; this.setState({ playing: true }); this.run();
+    this.props.onPlay && this.props.onPlay(true);
+  };
+  stopPlay() { if (this.mo && this.mo.k === 'play') this.mo = null; if (this.state.playing) { this.setState({ playing: false }); this.props.onPlay && this.props.onPlay(false); } }
+  speed = () => { const sp = (this.state.sp + 1) % SPEEDS.length; this.setState({ sp }); };
   goTo(t, d) { this.mo = { k: 'to', a: this.s, b: this.clampT(t), e: 0, d: d || .45 }; this.run(); }
   local(e) { const r = this.cv.getBoundingClientRect(); return e.clientX - r.left; }
-  down = e => { if (e.button > 0) return; this.mo = null; this.prism(0); this.drag = { x: this.local(e), t: performance.now(), v: 0 }; this.slot.classList.add('dr'); this.skim(null); try { this.slot.setPointerCapture(e.pointerId); } catch (x) {} };
+  down = e => { if (e.button > 0) return; this.stopPlay(); this.mo = null; this.prism(0); this.drag = { x: this.local(e), t: performance.now(), v: 0 }; this.slot.classList.add('dr'); this.skim(null); try { this.slot.setPointerCapture(e.pointerId); } catch (x) {} };
   move(e) {
     if (!this.slot || !this.cv) return; const x = this.local(e);
     if (!this.drag) { if (e.pointerType === 'mouse' && this.slot.contains(e.target)) this.skim(x); return; }
@@ -191,7 +203,7 @@ export class Drum extends Component {
     if (Math.abs(v) * this.pps() > 260) { if (tgt != null) { const d = Math.max(.18, Math.min(.9, Math.abs(tgt - this.s) / Math.max(1, Math.abs(v)) * 1.6)); this.mo = { k: 'to', a: this.s, b: tgt, e: 0, d }; } else this.mo = { k: 'free', v, tau }; this.run(); }
     else { const k = this.evAt(this.s, 6 / this.pps()); if (k >= 0) this.goTo(this.ev()[k][0], .18); else this.prism(0); }
   }
-  wheel = e => { e.preventDefault(); if (e.ctrlKey || e.metaKey) { this.zoom(e.deltaY > 0 ? 1 : -1); return; } this.mo = null; const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; this.setS(this.s + d / this.pps()); };
+  wheel = e => { e.preventDefault(); if (e.ctrlKey || e.metaKey) { this.zoom(e.deltaY > 0 ? 1 : -1); return; } this.stopPlay(); this.mo = null; const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; this.setS(this.s + d / this.pps()); };
   skim(x) {
     const k = this.sk; if (!k) return; const W = this.W();
     if (x == null || x < 4 || x > W - 4) { k.style.opacity = '0'; this.skimming = false; this.readout(this.evAt(this.s, this.spt() * .5)); return; }
@@ -214,9 +226,10 @@ export class Drum extends Component {
     else if (k === 'PageUp') n = s + 600; else if (k === 'PageDown') n = s - 600; else if (k === 'Home') n = A; else if (k === 'End') n = B;
     else if (k === 'n' || k === 'N') { const x = ev.find(v => v[0] > s + .5); if (x) { e.preventDefault(); this.goTo(x[0], .4); } return; }
     else if (k === 'p' || k === 'P') { const x = [...ev].reverse().find(v => v[0] < s - .5); if (x) { e.preventDefault(); this.goTo(x[0], .4); } return; }
+    else if (this.props.replay && (k === ' ' || k === 'k' || k === 'K')) { e.preventDefault(); this.play(); return; }
     else if (k === 'l' || k === 'L' || k === ' ') { e.preventDefault(); this.live(); return; }
     else if (k === '+' || k === '=') { this.zoom(-1); return; } else if (k === '-') { this.zoom(1); return; }
-    if (n != null) { e.preventDefault(); this.mo = null; this.setS(Math.round(n / spt) * spt); }
+    if (n != null) { e.preventDefault(); this.stopPlay(); this.mo = null; this.setS(Math.round(n / spt) * spt); }
   };
   tell() { const away = Math.abs(this.off) >= 1; if (away !== this.away) { this.away = away; this.props.onScrub && this.props.onScrub(away ? this.off : 0); } }
   live() { this.mo = null; if (Math.abs(this.off) > 1) this.goTo(this.met(), .45); else { this.off = 0; this.draw(); this.tell(); } setTimeout(() => { if (!this.mo) { this.off = 0; this.draw(); this.tell(); } }, 520); }
@@ -236,6 +249,7 @@ export class Drum extends Component {
     const lt = t => t === 0 ? 'T0' : (t < 0 ? 'T−' : '+') + Math.round(Math.abs(t) / 60) + (t === B ? ' MIN' : '');
     return html`<div class="ldrum">
       <div class="ldro"><span class="ldrt mono" ref=${n => (this.rdT = n)}></span><span class="ldrp mono" ref=${n => (this.rdP = n)}></span><span class="ldctl">
+        ${this.props.replay ? html`<button class="zk raised ${this.state.playing ? 'zon' : ''}" data-lit="1" aria-pressed=${this.state.playing ? 'true' : 'false'} aria-label=${this.state.playing ? 'Pause the replay' : 'Replay the flight'} data-tip=${this.state.playing ? 'Pause' : 'Replay the flight'} onClick=${this.play}><svg aria-hidden="true"><use href=${this.state.playing ? '#ic-pause' : '#ic-replay'}></use></svg></button><button class="zk zsp raised mono" data-lit="1" aria-label=${'Replay speed: ' + SPEEDS[this.state.sp] + ' times'} data-tip="Replay speed" onClick=${this.speed}>${SPEEDS[this.state.sp]}×</button>` : null}
         <button class="zk raised" data-lit="1" aria-label="Zoom out" disabled=${this.state.z === Z.length - 1} onClick=${() => this.zoom(1)}><svg aria-hidden="true"><use href="#ic-minus"></use></svg></button>
         <span class="zl mono" aria-live="polite">${zs < 60 ? zs + ' S' : zs / 60 + ' MIN'} / MARK</span>
         <button class="zk raised" data-lit="1" aria-label="Zoom in" disabled=${this.state.z === 0} onClick=${() => this.zoom(-1)}><svg aria-hidden="true"><use href="#ic-plus"></use></svg></button></span></div>

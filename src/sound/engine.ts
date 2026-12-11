@@ -6,10 +6,11 @@
 
 export type Ui = 'press' | 'release' | 'on' | 'off' | 'tick' | 'open' | 'close' | 'confirm' | 'alert' | 'error';
 export type Sting = 'spool' | 'seal' | 'power' | 'scan' | 'go' | 'lift' | 'whoosh' | 'glint';
-export interface SoundSettings { on: boolean; level: 0 | 1 | 2; ui: boolean; events: boolean; launch: boolean; launchMode: 'score' | 'seq'; silent: boolean; mono: boolean; haptics: boolean }
+export type Hover = 'hum' | 'glass' | 'breath' | 'off';
+export interface SoundSettings { on: boolean; level: 0 | 1 | 2; ui: boolean; events: boolean; launch: boolean; launchMode: 'score' | 'seq'; silent: boolean; mono: boolean; haptics: boolean; hover: Hover }
 
 const KEY = 'apogee.sound';
-const DEF: SoundSettings = { on: true, level: 1, ui: true, events: true, launch: true, launchMode: 'score', silent: true, mono: false, haptics: true };
+const DEF: SoundSettings = { on: true, level: 1, ui: true, events: true, launch: true, launchMode: 'score', silent: true, mono: false, haptics: true, hover: 'hum' };
 const LEVEL = [.42, .7, 1];
 const UI_FILES: Record<string, string> = { press: 'press', release: 'release', on: 'on', off: 'off', tick0: 'tick0', tick1: 'tick1', tick2: 'tick2', tick3: 'tick3', open: 'open', close: 'close', confirm: 'confirm', alert: 'alert', error: 'error' };
 const STING_GAIN: Record<Sting, number> = { spool: 1, seal: 1, power: 1, scan: .8, go: 1, lift: 1, whoosh: 1, glint: 1 };
@@ -110,6 +111,35 @@ export function uiSound(e: Ui) {
   if (!firstSoundSeen()) { markFirstSound(); firstFns.forEach(f => f()); }   // the one-time line: sounds are on, and where to change them
 }
 const firstFns = new Set<() => void>();
+
+// ---------- hover: a very soft voice when the pointer finds something to press (mouse and trackpad only) ----------
+// Made here, not from a file: a low hum (default), a glass ping or a breath of air. On the interface bus, so it follows
+// the Interface switch, the level and the silent switch; never creates the audio context by itself; at most one every 90 ms.
+let lastHover = 0, noiseBuf: AudioBuffer | null = null;
+export function hoverSound(kind?: Hover, preview = false) {
+  const k = kind || S.hover; if (k === 'off') return;
+  if (!preview && (!S.on || !S.ui || !ac || document.hidden)) return;
+  const now = performance.now(); if (!preview && now - lastHover < 90) return; lastHover = now;
+  const C = wake(); if (!C) return; if (preview) pv.gain.value = LEVEL[S.level] * .34;
+  const t = C.currentTime + .005, out = C.createGain(), lp = C.createBiquadFilter(), det = (Math.random() * 16 - 8) / 1200;
+  out.gain.setValueAtTime(0, t); lp.connect(out); out.connect(preview ? pv : ui);
+  let dur = .2; const srcs: AudioScheduledSourceNode[] = [];
+  const osc = (type: OscillatorType, f: number, g: number) => { const o = C.createOscillator(), a = C.createGain(); o.type = type; o.frequency.value = f * Math.pow(2, det); a.gain.value = g; o.connect(a); a.connect(lp); srcs.push(o); };
+  if (k === 'hum') { // a low, round swell: fundamental and octave, darkened
+    lp.type = 'lowpass'; lp.frequency.value = 650; osc('sine', 110, 1); osc('sine', 220, .32); osc('triangle', 330, .06);
+    out.gain.linearRampToValueAtTime(.2, t + .045); out.gain.exponentialRampToValueAtTime(.0005, t + .2); dur = .22;
+  } else if (k === 'glass') { // a small, high ping with a fifth above it
+    lp.type = 'lowpass'; lp.frequency.value = 2600; osc('triangle', 880, .7); osc('sine', 1320, .25);
+    out.gain.linearRampToValueAtTime(.07, t + .008); out.gain.exponentialRampToValueAtTime(.0005, t + .16); dur = .18;
+  } else { // breath: filtered air
+    if (!noiseBuf) { noiseBuf = C.createBuffer(1, Math.round(C.sampleRate * .3), C.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+    const n = C.createBufferSource(); n.buffer = noiseBuf; lp.type = 'bandpass'; lp.frequency.value = 1100; lp.Q.value = .9; n.connect(lp); srcs.push(n);
+    out.gain.linearRampToValueAtTime(.16, t + .05); out.gain.exponentialRampToValueAtTime(.0005, t + .17); dur = .19;
+  }
+  active++; srcs.forEach(x => { x.start(t); x.stop(t + dur); });
+  srcs[0].onended = () => { active--; out.disconnect(); if (active <= 0) sleepSoon(); };
+}
+const HOVER_SEL = 'button, a[href], [role="button"], [role="option"], [role="tab"], [role="radio"], [role="switch"]';
 export function onFirstSound(fn: () => void) { firstFns.add(fn); return () => firstFns.delete(fn); }
 export function sting(k: Sting) {
   if (!S.on || !S.events || !ac || document.hidden) return;
@@ -194,6 +224,16 @@ export function installSound() {
   }, { capture: true, passive: true });
   window.addEventListener('pointerup', () => { if (pressed) { if (!pressed.getAttribute('data-snd')) uiSound('release'); pressed = null; } }, { capture: true, passive: true });
   window.addEventListener('pointercancel', () => { pressed = null; }, { capture: true, passive: true });
+  // hover: only where a real pointer hovers, once per control entered, and not while the page scrolls under a still pointer
+  let hoverEl: Element | null = null, scrollAt = 0;
+  const mark = () => { scrollAt = performance.now(); };
+  window.addEventListener('wheel', mark, { capture: true, passive: true }); window.addEventListener('scroll', mark, { capture: true, passive: true });
+  window.addEventListener('pointerover', (e: PointerEvent) => {
+    if (e.pointerType !== 'mouse') return;
+    const el = (e.target as Element | null)?.closest?.(HOVER_SEL) || null; if (el === hoverEl) return; hoverEl = el;
+    if (!el || performance.now() - scrollAt < 220 || (el as HTMLButtonElement).disabled || el.getAttribute('aria-disabled') === 'true' || el.closest('[data-hum="off"]')) return;
+    hoverSound();
+  }, { capture: true, passive: true });
   window.addEventListener('keydown', (e: KeyboardEvent) => {
     unlock(); if (e.repeat || (e.key !== 'Enter' && e.key !== ' ')) return;
     const el = target(e); if (el) { const k = el.getAttribute('data-snd') as Ui | null; uiSound(k && k !== 'press' ? k : 'press'); }
