@@ -1,5 +1,5 @@
 // Starbase: the launch tower, its chopsticks (catch arms) and carriage, and the launch mount, drawn at the pad a
-// Starship flight leaves from. Geometry and textures come from a free CGTrader model (royalty-free licence),
+// Starship flight leaves from; and from the same model, Super Heavy and the ship (scripts/build-stack.py). Geometry and textures come from a free CGTrader model (royalty-free licence),
 // cut into parts and shrunk for the web: tower and mount are fixed, the two arms swing about their hinges and
 // ride the carriage up and down. Local frame: metres, +Y up, +Z out from the tower toward the mount; the mount's
 // axis is the origin.
@@ -7,16 +7,16 @@
 const HEAD = '#version 300 es\nprecision highp float;\n';
 const VS = HEAD + `
 in vec3 aP; in vec3 aN; in vec2 aUV; uniform mat4 uVP; uniform vec3 uO, uX, uY, uZ, uHinge; uniform float uS, uRot, uDy;
-out vec3 vN; out vec2 vUV; out vec3 vW;
+out vec3 vN; out vec2 vUV; out vec3 vW; out vec3 vLp;
 void main(){
   vec3 p = aP, n = aN; float c = cos(uRot), s = sin(uRot);
   if (uRot != 0.) { vec3 q = p - uHinge; p = vec3(c*q.x + s*q.z, q.y, -s*q.x + c*q.z) + uHinge; n = vec3(c*n.x + s*n.z, n.y, -s*n.x + c*n.z); }
-  p.y += uDy;
+  p.y += uDy; vLp = p;
   vec3 w = uO + (uX*p.x + uY*p.y + uZ*p.z)*uS; vW = w; vN = uX*n.x + uY*n.y + uZ*n.z; vUV = aUV;
   gl_Position = uVP*vec4(w, 1.);
 }`;
 const FS = HEAD + `
-in vec3 vN; in vec2 vUV; in vec3 vW; out vec4 o;
+in vec3 vN; in vec2 vUV; in vec3 vW; in vec3 vLp; out vec4 o;
 uniform sampler2D uCol, uOrm; uniform vec3 uLs, uUp, uSky, uHor, uGnd, uLc; uniform float uA, uTint; uniform int uMode; uniform vec4 uFlat;
 void main(){
   vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n; vec3 V = normalize(-vW);
@@ -30,7 +30,13 @@ void main(){
   vec3 R = reflect(-uLs, n); float sp = pow(max(dot(R, V), 0.), mix(64., 6., ro))*(1. - ro)*.9;
   vec3 f0 = mix(vec3(.04), b, me);
   vec3 col = b*(amb*.55*ao + uLc*dif*(1. - me*.4)) + f0*sp*uLc;
-  o = vec4(col*uA, uA);
+  // steel mirrors the sky above and the ground below it (no environment map: the same three colours as the light)
+  vec3 Rv = reflect(-V, n); float hr = dot(Rv, uUp); vec3 envR = hr > 0. ? mix(uHor, uSky, sqrt(hr)) : mix(uHor, uGnd, sqrt(-hr));
+  float fr = pow(1. - max(dot(n, V), 0.), 4.);
+  col += mix(f0, vec3(1.), fr) * envR * me * (1. - ro*.55) * ao * .85;
+  // the apron: concrete round the mount and tower that thins out into the ground around it
+  float al = uFlat.a > 0. ? 1. - smoothstep(45., 150., length(vLp.xz - vec2(0., -14.))) : 1.;
+  o = vec4(col*uA*al, uA*al);
 }`;
 
 export class Starbase {
@@ -57,12 +63,12 @@ export class Starbase {
       gl.bindVertexArray(null); this.parts[k] = { vao, n: e.ni, min: e.min, max: e.max };
     }
     // the pad's concrete apron under the tower and mount
-    { const S2 = 120, P = new Float32Array([-S2, .05, -S2 - 30, S2, .05, -S2 - 30, S2, .05, S2, -S2, .05, S2]), N = new Int8Array([0, 127, 0, 0, 127, 0, 0, 127, 0, 0, 127, 0]), T = new Uint16Array(8), I = new Uint32Array([0, 2, 1, 0, 3, 2]);
+    { const S2 = 160, P = new Float32Array([-S2, .05, -S2 - 14, S2, .05, -S2 - 14, S2, .05, S2 - 14, -S2, .05, S2 - 14]), N = new Int8Array([0, 127, 0, 0, 127, 0, 0, 127, 0, 0, 127, 0]), T = new Uint16Array(8), I = new Uint32Array([0, 2, 1, 0, 3, 2]);
       const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
       const put = (name, arr, size, type, norm) => { const l = gl.getAttribLocation(p, name); const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, size, type, norm, 0, 0); };
       put('aP', P, 3, gl.FLOAT, false); put('aN', N, 3, gl.BYTE, true); put('aUV', T, 2, gl.UNSIGNED_SHORT, true);
       const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, I, gl.STATIC_DRAW); gl.bindVertexArray(null); this.apron = { vao, n: 6 }; }
-    const tex = im => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, im); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); return t; };
+    const tex = im => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, im); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); return t; };
     this.tCol = tex(ci); this.tOrm = tex(oi);
     // the arms' hinges: where each arm meets the carriage, on the tower side
     const a = this.parts.armL, b = this.parts.armR;
@@ -70,18 +76,29 @@ export class Starbase {
     this.armBottom = Math.min(a.min[1], b.min[1]); this.mountTop = this.parts.mount.max[1];
     this.ready = true;
   }
-  /** fr: { VP, O, X, Y, Z, S }, look: { Ls, Up, env[4], a, mode }, arms: { open: 0 (closed) .. 1 (open), dy } */
-  draw(fr, look, arms) {
-    if (!this.ready) return; const gl = this.gl, u = this.u;
-    gl.useProgram(this.p); gl.disable(gl.CULL_FACE);
+  /** one part on its own frame: the ship or the booster, wherever it flies. fr and look as for draw() */
+  drawPart(k, fr, look) {
+    const P = this.parts[k]; if (!this.ready || !P) return; const gl = this.gl, u = this.u;
+    gl.useProgram(this.p); gl.disable(gl.CULL_FACE); this.setup(fr, look);
+    gl.uniform4f(u.uFlat, 0, 0, 0, 0); gl.uniform1f(u.uRot, 0); gl.uniform1f(u.uDy, 0);
+    gl.bindVertexArray(P.vao); gl.drawElements(gl.TRIANGLES, P.n, gl.UNSIGNED_INT, 0); gl.bindVertexArray(null);
+  }
+  setup(fr, look) {
+    const gl = this.gl, u = this.u;
     gl.uniformMatrix4fv(u.uVP, false, fr.VP); gl.uniform3fv(u.uO, fr.O); gl.uniform3fv(u.uX, fr.X); gl.uniform3fv(u.uY, fr.Y); gl.uniform3fv(u.uZ, fr.Z); gl.uniform1f(u.uS, fr.S);
     gl.uniform3fv(u.uLs, look.Ls); gl.uniform3fv(u.uUp, look.Up); gl.uniform3fv(u.uSky, look.env[0]); gl.uniform3fv(u.uHor, look.env[1]); gl.uniform3fv(u.uGnd, look.env[2]); gl.uniform3fv(u.uLc, look.env[3]);
     gl.uniform1f(u.uA, look.a); gl.uniform1i(u.uMode, look.mode);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tCol); gl.uniform1i(u.uCol, 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.tOrm); gl.uniform1i(u.uOrm, 1);
+  }
+  /** fr: { VP, O, X, Y, Z, S }, look: { Ls, Up, env[4], a, mode }, arms: { open: 0 (closed) .. 1 (open), dy } */
+  draw(fr, look, arms) {
+    if (!this.ready) return; const gl = this.gl, u = this.u;
+    gl.useProgram(this.p); gl.disable(gl.CULL_FACE); this.setup(fr, look);
     const one = (k, rot, hinge, dy) => { const P = this.parts[k]; if (!P) return; gl.uniform1f(u.uRot, rot); gl.uniform3fv(u.uHinge, hinge || [0, 0, 0]); gl.uniform1f(u.uDy, dy || 0); gl.bindVertexArray(P.vao); gl.drawElements(gl.TRIANGLES, P.n, gl.UNSIGNED_INT, 0); };
     gl.uniform4f(u.uFlat, 0, 0, 0, 0);
-    { const c = look.mode === 1 ? [.55, .54, .51] : look.mode === 2 ? [.2, .21, .22] : [.88, .87, .84]; gl.uniform4f(u.uFlat, c[0], c[1], c[2], 1); gl.uniform1f(u.uRot, 0); gl.uniform1f(u.uDy, 0); gl.bindVertexArray(this.apron.vao); gl.polygonOffset(1, 1); gl.enable(gl.POLYGON_OFFSET_FILL); gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_INT, 0); gl.disable(gl.POLYGON_OFFSET_FILL); gl.uniform4f(u.uFlat, 0, 0, 0, 0); }
+    { const c = look.mode === 1 ? [.66, .64, .6] : look.mode === 2 ? [.24, .25, .26] : [.92, .91, .89]; gl.uniform4f(u.uFlat, c[0], c[1], c[2], 1); gl.uniform1f(u.uRot, 0); gl.uniform1f(u.uDy, 0); gl.bindVertexArray(this.apron.vao); gl.polygonOffset(1, 1); gl.enable(gl.POLYGON_OFFSET_FILL); gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_INT, 0); gl.disable(gl.POLYGON_OFFSET_FILL); gl.uniform4f(u.uFlat, 0, 0, 0, 0); }
+    // (the booster and ship parts fly: drawPart)
     one('tower', 0); one('mount', 0); one('carriage', 0, null, arms.dy);
     const sw = .55 * arms.open;   // radians each arm swings out
     one('armL', -sw, this.hingeL, arms.dy); one('armR', sw, this.hingeR, arms.dy);
