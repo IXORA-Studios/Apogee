@@ -792,7 +792,8 @@ export class Logic extends Component {
     v.lat = la; v.lon = (lam - d) * 180 / Math.PI; return true;
   }
   gZoomTo(z, x, y) {
-    const v = this.gv; if (!v) return; if (z > 6 && (v.zt || 1) >= 5.99 && !this.closeOn) { this.openClose({}); return; } const zt = Math.max(1, Math.min(6, z)); if (Math.abs(zt - (v.zt || 1)) < 1e-4) return;
+    const v = this.gv; if (!v) return; if (this.closeOn && this.closeV) { this.closeV.zoomStep(z > (v.zt || 1) ? 1 : -1); return; }   // one globe: the keys keep zooming the near view
+    if (z > 6 && (v.zt || 1) >= 5.99 && !this.closeOn) { this.openClose({}); return; } const zt = Math.max(1, Math.min(6, z)); if (Math.abs(zt - (v.zt || 1)) < 1e-4) return;
     if (x == null && this.gC) { x = this.gC[0]; y = this.gC[1]; } v.zt = zt; v.za = { p: this.gUnproj(x, y), x, y }; v.touch = performance.now(); v.fly = false; this.gKick();
   }
   gPt(e) { const r = (this.ovEl || e.currentTarget).getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
@@ -1104,7 +1105,9 @@ void main() {
   }
   gMode() { const m = this.state.gmode; return m || (this.rootEl && this.rootEl.classList.contains('dk') ? 'graphite' : 'ixora'); }
   gStart() {
-    if (this.gRun) return; this.gRun = true; this.gv = this.gv || { lon: -30, lat: 22, t0: performance.now(), last: performance.now(), rev: 0 }; this.gv.t0 = performance.now(); this.gv.rev = 1; this.gArrive = this.motionOn(); this.gv.touch = performance.now(); this.gK = '';
+    if (this.gRun) return; this.gRun = true;
+    // fetch the near view's code while idle, so zooming in hands over at once
+    if (!this.closePre) { this.closePre = true; const pre = () => import('../close/Close.js').catch(() => {}); (window.requestIdleCallback || (f => setTimeout(f, 1500)))(pre); } this.gv = this.gv || { lon: -30, lat: 22, t0: performance.now(), last: performance.now(), rev: 0 }; this.gv.t0 = performance.now(); this.gv.rev = 1; this.gArrive = this.motionOn(); this.gv.touch = performance.now(); this.gK = '';
     // draws only when something changes: full rate under the hand, 24 a second for the idle turn (12 on low power), once a second when still, nothing off screen
     const loop = now => {
       this.graf = 0; this.gTo = 0; if (!this.gRun) return; if (!this.gEl || !this.gEl.isConnected) { this.gStop(); this.gEl = null; return; }
@@ -1710,7 +1713,7 @@ void main() {
         if (e.ctrlKey || e.metaKey || !pageScrolls) { e.preventDefault(); const [x, y] = this.gPt(e), k = e.deltaMode === 1 ? .06 : e.deltaMode === 2 ? 1 : .0025; this.gZoomTo((v.zt || 1) * Math.exp(-e.deltaY * k), x, y); }
         else if (!this.state.zHint) { this.setState({ zHint: true }); clearTimeout(this.zhT); this.zhT = setTimeout(() => this.setState({ zHint: false }), 1600); } },
       zoomIn: () => { const v = this.gv; if (v) this.gZoomTo((v.zt || 1) * 1.6); }, zoomOut: () => { const v = this.gv; if (v) this.gZoomTo((v.zt || 1) / 1.6); },
-      zoomInOff: this.gv && (this.gv.zt || 1) >= 6 ? 'true' : 'false', zoomOutOff: !this.gv || (this.gv.zt || 1) <= 1 ? 'true' : 'false',
+      zoomInOff: 'false', zoomOutOff: !this.gv || ((this.gv.zt || 1) <= 1 && !st.closeOn) ? 'true' : 'false',   // zoom in never stops at the flat globe: it carries on down to the ground
       gmats: (() => { const cur = st.gmode || (dark ? 'graphite' : 'ixora'), gG = this.gGL, dayOk = !gG || (gG.has && gG.has.day); return [['ixora', 'IXORA', 'Raised matte, engraved height lines'], ['earth', 'Earth', 'The real surface by day, city lights by night'], ['graphite', 'Graphite', 'Dark matte, lit edges']].map(([k, label, title], i) => ({ k, i, label, title: label + ' · ' + title, on: cur === k ? 'true' : 'false', ti: st.gmenu ? '0' : '-1', cls: (cur === k ? 'on' : '') + (k === 'earth' && cur === 'earth' && !dayOk ? ' wait' : ''), pre: () => { if (k === 'earth' && this.gGL) this.gAux(this.gGL, 'day'); }, pick: () => { if (this.gv) this.gv.touch = performance.now(); if (this.gGL && k === 'earth') this.gAux(this.gGL, 'day'); this.setState({ gmode: k, gmenu: false }); try { localStorage.setItem('apogee.globe', k); } catch (e) {} } })); })(),
       gmenuCls: st.gmenu ? 'open' : '', gmenuOpen: st.gmenu ? 'true' : 'false', gmCurK: (st.gmode || (dark ? 'graphite' : 'ixora')) + (((st.gmode || '') === 'earth' && this.gGL && !(this.gGL.has && this.gGL.has.day)) ? ' wait' : ''),
       gmKeyLabel: 'Globe material: ' + ({ ixora: 'IXORA', earth: 'Earth', graphite: 'Graphite' }[st.gmode || (dark ? 'graphite' : 'ixora')]) + (st.gmenu ? ' · close' : ' · change'),

@@ -14,11 +14,14 @@ export const EOX = {
 
 const N = 4, TS = 256, LS = N * TS;   // tiles per side of a level, tile size, level size in px
 const FADE = 450;                     // ms a tile takes to fade in
+// Uploads bind on a spare texture unit: binding on whatever unit happens to be active once left the readiness
+// texture on the planet's night-lights unit, and the night side drew it as solid red.
+const SPARE = gl => gl.activeTexture(gl.TEXTURE15);
 
 export class Imagery {
   constructor(gl, levels) {
     this.gl = gl; this.L = levels; this.lv = []; this.cache = new Map(); this.inflight = new Map(); this.alive = true;
-    this.tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tex);
+    SPARE(gl); this.tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tex);
     gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 11, gl.RGBA8, LS, LS, levels);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -65,8 +68,8 @@ export class Imagery {
     // fades
     let fading = false;
     for (let q = 0; q < this.n * N * N; q++) { const t = this.at[q]; if (t > 0) { const x = Math.min(1, (now - t) / FADE), e = x * x * (3 - 2 * x); const b = Math.round(e * 255); if (b !== this.a[q]) { this.a[q] = b; this.dirtyRdy = true; } if (x < 1) fading = true; else this.at[q] = -1; } }
-    if (this.dirtyRdy) { gl.bindTexture(gl.TEXTURE_2D, this.rdy); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, N, N * this.L, gl.RED, gl.UNSIGNED_BYTE, this.a); this.dirtyRdy = false; }
-    if (this.mipDue && now - this.mipAt > 220) { gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tex); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); this.mipAt = now; this.mipDue = false; }
+    if (this.dirtyRdy) { SPARE(gl); gl.bindTexture(gl.TEXTURE_2D, this.rdy); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, N, N * this.L, gl.RED, gl.UNSIGNED_BYTE, this.a); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); this.dirtyRdy = false; }
+    if (this.mipDue && now - this.mipAt > 220) { SPARE(gl); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tex); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); this.mipAt = now; this.mipDue = false; }
     return fading || this.mipDue || this.inflight.size > 0;
   }
   fetch(w) {
@@ -84,7 +87,7 @@ export class Imagery {
     img.src = EOX.url(w.z, w.r, w.c);
   }
   put(k, i, j, img) {
-    const gl = this.gl; gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tex);
+    const gl = this.gl; SPARE(gl); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tex);
     gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, i * TS, j * TS, k, TS, TS, 1, gl.RGBA, gl.UNSIGNED_BYTE, img); this.mipDue = true;
   }
   bind(gl, u, unitImg, unitRdy) {

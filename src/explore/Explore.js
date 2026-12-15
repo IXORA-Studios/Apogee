@@ -10,7 +10,7 @@ import { go, onRoute, setHash, explorePath, openSearch } from '../nav.js';
 import { statusOf, whenOf, titleOf, subOf } from '../launch/LaunchesTab.js';
 import { launchById } from '../sky/launches';
 import { getHome } from '../sky/passes';
-import { logo, hasLogo, hasMark, monogram } from './logos.js';
+import { logo, hasLogo, hasMark, monogram, LOGO } from './logos.js';
 import { companyFlights, flightsOf, onArchive, archiveIndex } from '../launch/archive.js';
 // @ts-ignore plain JS shared with the data job
 import { shortRocket } from '../launch/ics.mjs';
@@ -310,12 +310,14 @@ export class Explore extends Component {
     const site = o.url || (o.kind === 'vehicle' && co && co.url) || null;
     keys.push(this.out(o.kind === 'vehicle' && !o.url && site ? co.name : 'Website', site, false), this.out('Wikipedia', o.wiki, false));
     if (coLogo && !own) eyebrow = eyebrow.replace(co.name + ' · ', '');
+    // a wordmark that spells the name is the title: no second heading saying the same (the heading stays for screen readers)
+    const wordTitle = !!(own && LOGO[own] && LOGO[own].w);
     return html`<div class="xpage ${brand ? 'branded' : ''}" style=${brand ? '--brand:' + brand : ''}>
       <section class="xpmain" aria-label=${name}>
         <button class="lback" onClick=${() => this.open(shelf ? shelf.id : '')}><svg width="18" height="18" aria-hidden="true" style="transform:rotate(90deg)"><use href="#ic-chev"></use></svg>${shelf ? shelf.title : 'Explore'}</button>
-        ${own && hasLogo(own) ? html`<div class="xplate">${logo(own, 'w', 30, o.name)}</div>` : null}
+        ${own && hasLogo(own) ? html`<div class="xplate">${logo(own, 'w', wordTitle ? 34 : 30, o.name)}</div>` : null}
         <div class="mono xeye"><span class="xbrand" aria-hidden="true"></span>${coLogo && !own ? html`<button class="xeyl" onClick=${() => this.open(co.path)} aria-label=${co.name} data-tip=${co.name}>${logo(co.id, 'w', 11)}</button><span aria-hidden="true">·</span>` : html`<svg width="16" height="16" aria-hidden="true"><use href="#${glyph(o)}"></use></svg>`}${eyebrow}</div>
-        <h1 class="lh1">${o.name}</h1>
+        <h1 class=${wordTitle ? 'vh' : 'lh1'}>${o.name}</h1>
         ${sub ? html`<div class="lsite">${sub}</div>` : null}
         ${status ? html`<div class="lstat"><span class="seam ${status.cut}" style="width:4px;height:16px;flex:0 0 auto"></span><span class="mono" style="color:var(--ink);font-weight:500">${status.word}</span>${status.detail ? html`<span class="lstd">${status.detail}</span>` : null}</div>` : null}
         ${this.keys([...keys, this.shareKey(o)])}
