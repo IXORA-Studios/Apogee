@@ -144,7 +144,9 @@ void main(){
     float dif = clamp(dot(n,uSun)*1.15+.06, 0., 1.)*smoothstep(-.12,.05,sd);
     col = dc*(.03+dif);
     col += (1.-mask)*pow(max(dot(reflect(-uSun,N),V),0.),90.)*.55*day*vec3(1.,.95,.85);
-    col += pow(lt, vec3(1.35))*(1.-day)*2.1*vec3(1.,.8,.52)*uLights;
+    // city lights: the map is only about 3 km a pixel, so close in they are toned down and tightened rather than left to bloom
+    { float ek = smoothstep(900., 60., (length(uEye) - 1.)*6371.);
+      col += pow(max(lt - .02, 0.), vec3(mix(1.35, 2.1, ek)))*(1.-day)*mix(2.1, 1.25, ek)*vec3(1.,.8,.52)*uLights; }
     col = mix(col, vec3(.32,.58,1.)*(.08+.9*smoothstep(-.25,.45,sd)), fres*.75);
     { float ea = length(uEye) - 1., thick = 1. - smoothstep(12., 70., ea*6371.), dk = length(vP - uEye)*6371.;
       float hzA = thick*(1. - exp(-dk/140.)); vec3 hz = mix(vec3(.62,.78,.96), vec3(.36,.5,.72), .45)*mix(.06, 1., smoothstep(-.12, .15, dot(normalize(uEye), uSun)));
