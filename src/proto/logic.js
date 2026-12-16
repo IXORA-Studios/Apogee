@@ -1149,6 +1149,8 @@ void main() {
   }
   gFrame(now) {
     const cv = this.gEl, ov = this.ovEl; if (!cv || !ov || !this.tex) return 200;
+    // the near view was left behind on a page that has since gone (another tab, then back): drop it and draw the flat globe again
+    if (this.closeOn && this.closeV && this.closeV.host && !this.closeV.host.isConnected) { const s2 = this.closeV; this.closeV = null; this.closeOn = false; try { s2.dispose(); } catch (e) {} if (this.gv) { this.gv.lon = s2.lon.x; this.gv.lat = s2.lat.x; } this.setState({ closeOn: false }); this.gK = ''; }
     if (this.closeOn && this.closeV && this.closeV.fadeIn >= 1 && !this.closeV.leaving) return 400; // the close view covers it
     const v = this.gv, dt = Math.min(.1, (now - v.last) / 1000); v.last = now;
     const W0 = cv.clientWidth, H0 = cv.clientHeight; if (!W0 || !H0) return 250;
