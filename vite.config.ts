@@ -27,7 +27,10 @@ function serviceWorker(): Plugin {
         .replace('__BUILD__', build).replace('__SHELL__', JSON.stringify(['./', ...shell.filter(f => f !== 'index.html')])).replace('__VERS__', JSON.stringify(vers));
       writeFileSync(join(dist, 'sw.js'), src);
       // the manifest's address changes with every build, so no cache anywhere can hand an old one to the installer
-      const ix = join(dist, 'index.html'); writeFileSync(ix, readFileSync(ix, 'utf8').replace('href="manifest.webmanifest"', `href="manifest.webmanifest?v=${build}"`));
+      // the stylesheets aren't hashed by Vite, so name each by its content too: a page from a new deploy then never pairs
+      // its new script with an old stylesheet still held by the browser or by the worker that's about to be replaced
+      const ix = join(dist, 'index.html'); writeFileSync(ix, readFileSync(ix, 'utf8').replace('href="manifest.webmanifest"', `href="manifest.webmanifest?v=${build}"`)
+        .replace(/href="([a-z-]+\.css)"/g, (m, f) => (vers[f] ? `href="${f}?v=${vers[f]}"` : m)));
       writeFileSync(join(dist, 'version.json'), JSON.stringify({ build, at: new Date().toISOString() }));
     },
   };

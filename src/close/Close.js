@@ -28,7 +28,7 @@ const ICON = {
 };
 
 // ---------------- vectors and matrices (y-up world, Earth radius 1) ----------------
-const persp = (fy, a, n, f, oy) => { const t = 1 / Math.tan(fy / 2); return [t / a, 0, 0, 0, 0, t, 0, 0, 0, oy, (f + n) / (n - f), -1, 0, 0, 2 * f * n / (n - f), 0]; };
+const persp = (fy, a, n, f, oy, ox = 0) => { const t = 1 / Math.tan(fy / 2); return [t / a, 0, 0, 0, 0, t, 0, 0, ox, oy, (f + n) / (n - f), -1, 0, 0, 2 * f * n / (n - f), 0]; };   // ox, oy: where the view's centre sits off the canvas centre
 const m4 = (a, b) => { const o = new Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s; } return o; };
 function inv4(a) {
   const o = new Array(16);
@@ -193,11 +193,11 @@ void main(){
 const HALO_VS = HEAD + `const vec2 P[3] = vec2[3](vec2(-1.,-1.), vec2(3.,-1.), vec2(-1.,3.));
 out vec2 vQ; void main(){ vQ = P[gl_VertexID]; gl_Position = vec4(P[gl_VertexID], 0., 1.); }`;
 const HALO_FS = HEAD + `
-in vec2 vQ; out vec4 o; uniform vec3 uXA, uYA, uZA; uniform vec3 uFv; uniform vec3 uEye, uSun, uL; uniform int uMode;
+in vec2 vQ; out vec4 o; uniform vec3 uXA, uYA, uZA; uniform vec4 uFv; uniform vec3 uEye, uSun, uL; uniform int uMode;
 vec3 irid(float t){ return .55+.45*cos(6.2831853*(vec3(0.,.33,.67)+t)); }
 void main(){
   // the ray through this pixel, straight from the camera's axes (no matrix inverse: it loses precision close to the ground)
-  vec3 dir = normalize(uXA*(vQ.x*uFv.x) + uYA*((vQ.y + uFv.z)*uFv.y) - uZA);
+  vec3 dir = normalize(uXA*((vQ.x + uFv.w)*uFv.x) + uYA*((vQ.y + uFv.z)*uFv.y) - uZA);
   float t = -dot(uEye, dir); vec3 q = uEye + dir*max(t,0.); float b = length(q);
   vec3 up = normalize(uEye); float ea = length(uEye) - 1., thick = 1. - smoothstep(12., 70., ea*6371.);
   vec4 sky = vec4(0.);
@@ -380,7 +380,7 @@ export class CloseView {
     const V = [xA[0], yA[0], zA[0], 0, xA[1], yA[1], zA[1], 0, xA[2], yA[2], zA[2], 0, 0, 0, 0, 1];
     const re = Math.hypot(...eye), altE = re - 1, mx = HR * this.exag(altE) * 1.05;
     const near = Math.max(1e-7, (altE - mx) * .5), far = re + 1.3;
-    const P = persp(30 * D2R, this.W / this.H, near, far, this.oy);
+    const P = persp(30 * D2R, this.W / this.H, near, far, this.oy, this.ox);
     return { eye, T, d, F, V, P, VP: m4(P, V), altE, xA, yA, zA };
   }
   exag(altE) { const t = Math.min(1, Math.max(0, (Math.log(Math.max(altE, 1e-5)) - Math.log(.004)) / (Math.log(2.6) - Math.log(.004)))); return 1 + 24 * t * t * (3 - 2 * t); }
@@ -393,7 +393,7 @@ export class CloseView {
   pj(v) { return w => { const p = yup(w), q = this.proj(v, p); if (!q) return [0, 0, false]; return [q[0], q[1], !this.occl(v, p) && q[0] > -200 && q[0] < this.W + 200 && q[1] > -200 && q[1] < this.H + 200]; }; }
   occl(v, p) { const d = sub(p, v.eye), L = Math.hypot(...d), u = mul(d, 1 / L), b = dot(v.eye, u), c = dot(v.eye, v.eye) - .998, disc = b * b - c; if (disc < 0) return false; const t = -b - Math.sqrt(disc); return t > 0 && t < L - 1e-6; }
   ray(v, x, y) {
-    const a = this.W / this.H, nx = (x / this.W * 2 - 1) * T15 * a, ny = (1 - y / this.H * 2 + this.oy) * T15;
+    const a = this.W / this.H, nx = (x / this.W * 2 - 1 + (this.ox || 0)) * T15 * a, ny = (1 - y / this.H * 2 + this.oy) * T15;
     const dir = nrm(add(add(mul(v.xA, nx), mul(v.yA, ny)), mul(v.zA, -1)));
     const b = dot(v.eye, dir), c = dot(v.eye, v.eye) - 1, disc = b * b - c; if (disc < 0) return null;
     const s = -b - Math.sqrt(disc); if (s < 0) return null; return toLL(add(v.eye, mul(dir, s)));
@@ -603,9 +603,9 @@ export class CloseView {
   inPane(i, fn) {
     if (!this.split) return fn();
     if (this.inP) return fn();
-    const R = this.paneRects()[i], dpr = this.dpr, save = { W: this.W, H: this.H, po: this.po, vpR: this.vpR, oy: this.oy };
+    const R = this.paneRects()[i], dpr = this.dpr, save = { W: this.W, H: this.H, po: this.po, vpR: this.vpR, oy: this.oy, ox: this.ox };
     let mine = null; if (i === 1) { mine = this.camSave(); this.camLoad(this.split.cam); }
-    this.W = R.w; this.H = R.h; this.po = [R.x, R.y]; this.oy = 0; this.inP = i + 1;
+    this.W = R.w; this.H = R.h; this.po = [R.x, R.y]; this.oy = 0; this.ox = 0; this.inP = i + 1;
     this.vpR = [Math.round(R.x * dpr), Math.round(((this.FH || R.h) - R.y - R.h) * dpr), Math.round(R.w * dpr), Math.round(R.h * dpr)];
     try { return fn(); }
     finally { if (i === 1) { this.split.cam = this.camSave(); this.camLoad(mine); } this.inP = 0; Object.assign(this, save); }
@@ -619,7 +619,7 @@ export class CloseView {
   startSplit() {
     const f = this.F || this.flight(); if (!this.canSplit(f) || this.split) return;
     const keep = this.camSave(), mk = () => { const o = this.camSave(); o.lon = sp(this.lon.x); o.lat = sp(this.lat.x); o.ld = sp(this.ld.x); o.tilt = sp(this.tilt.x); o.head = sp(this.head.x); o.fl = null; o.g = null; return o; };
-    this.split = { ratio: .5, cam: mk(), active: 0 }; void keep; this.host.classList.add('gc-split'); this.ins = this.api.inset ? this.api.inset() : null;
+    this.split = { ratio: .5, cam: mk(), active: 0 }; void keep; this.host.classList.add('gc-split'); this.ins = this.api.inset ? this.api.inset() : null; this.ox = !this.split && this.ins && this.ins.r && this.W ? this.ins.r / this.W : 0;
     this.inPane(0, () => this.flyTo('booster')); this.inPane(1, () => this.flyTo('ship'));
     this.api.say && this.api.say('Split screen: Super Heavy on the ' + (this.paneRects()[0].w < (this.FW || this.W) ? 'left' : 'top') + ', the ship on the ' + (this.paneRects()[0].w < (this.FW || this.W) ? 'right' : 'bottom') + '. Escape for one view.');
     this.dirty = true; this.hudDraw(); this.kick();
@@ -707,7 +707,7 @@ export class CloseView {
     this.last = performance.now(); this.raf = requestAnimationFrame(f);
   }
   frame(dt, now) {
-    this.size(); this.tFrame = this.api.now(); this.ins = this.api.inset ? this.api.inset() : null;
+    this.size(); this.tFrame = this.api.now(); this.ins = this.api.inset ? this.api.inset() : null; this.ox = !this.split && this.ins && this.ins.r && this.W ? this.ins.r / this.W : 0;
     // the textures the app has by now
     this.texSet('elev', this.api.elev, false); if (this.hiImg && !this.tex.elevHi) { this.texSet('elevHi', this.hiImg, false); this.hiAt = performance.now(); } this.texSet('day', this.api.day && this.api.day(), true); this.texSet('night', this.api.night && this.api.night(), true);
     const F = this.F = this.flight();
@@ -736,7 +736,7 @@ export class CloseView {
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     // halo
     gl.disable(gl.DEPTH_TEST); gl.useProgram(this.pH.p); gl.bindVertexArray(null); const h = this.pH.u;
-    gl.uniform3fv(h.uXA, v.xA); gl.uniform3fv(h.uYA, v.yA); gl.uniform3fv(h.uZA, v.zA); gl.uniform3fv(h.uFv, [T15 * this.W / this.H, T15, this.oy]); gl.uniform3fv(h.uEye, v.eye); gl.uniform3fv(h.uSun, sun); gl.uniform3fv(h.uL, Ls); gl.uniform1i(h.uMode, md); if (!(this.dbg && this.dbg.noHalo)) gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.uniform3fv(h.uXA, v.xA); gl.uniform3fv(h.uYA, v.yA); gl.uniform3fv(h.uZA, v.zA); gl.uniform4fv(h.uFv, [T15 * this.W / this.H, T15, this.oy, this.ox || 0]); gl.uniform3fv(h.uEye, v.eye); gl.uniform3fv(h.uSun, sun); gl.uniform3fv(h.uL, Ls); gl.uniform1i(h.uMode, md); if (!(this.dbg && this.dbg.noHalo)) gl.drawArrays(gl.TRIANGLES, 0, 3);
     // planet
     gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.frontFace(gl.CCW);
     const E = this.pE, u = E.u; gl.useProgram(E.p); gl.bindVertexArray(this.vaoE);
@@ -775,7 +775,7 @@ export class CloseView {
       const env = this.env(md, F.ship.p, sun), Lm = md === 1 ? sun : Ls;
       const draw = (mesh, S, a, extra, PSg) => {
         if (a < .01 || this.occl(v, S.p)) return;
-        const dS = Math.hypot(...sub(S.p, v.eye)), PS = PSg || m4(persp(30 * D2R, this.W / this.H, Math.max(1e-11, dS * .01), dS * 60, this.oy), v.V);
+        const dS = Math.hypot(...sub(S.p, v.eye)), PS = PSg || m4(persp(30 * D2R, this.W / this.H, Math.max(1e-11, dS * .01), dS * 60, this.oy, this.ox), v.V);
         if (!PSg) gl.clear(gl.DEPTH_BUFFER_BIT); const w = this.pM.u; gl.useProgram(this.pM.p); gl.bindVertexArray(mesh.vao);
         gl.uniformMatrix4fv(w.uVP, false, PS); gl.uniform3fv(w.uO, sub(S.p, v.eye)); gl.uniform3fv(w.uX, S.X); gl.uniform3fv(w.uY, S.Y); gl.uniform3fv(w.uZ, S.Z); gl.uniform1f(w.uS, M);
         gl.uniform3fv(w.uLs, Lm); gl.uniform3fv(w.uV, nrm(sub(v.eye, S.p))); gl.uniform3fv(w.uUp, nrm(S.p)); gl.uniform1f(w.uA, a); gl.uniform3fv(w.uF, Ls);
@@ -790,7 +790,7 @@ export class CloseView {
       const plume = (cfg, S, a, PSg) => {
         if (a < .01 || !S.thr || !S.thr.some(x => x > 0) || this.occl(v, S.p)) return;
         if (!this.plumes && !this.plOff) { try { this.plumes = new Plumes(gl); } catch (e) { console.warn(e); this.plOff = true; } } if (!this.plumes) return;
-        const dS = Math.hypot(...sub(S.p, v.eye)), PS = PSg || m4(persp(30 * D2R, this.W / this.H, Math.max(1e-11, dS * .01), dS * 60, this.oy), v.V), d = mul(sub(v.eye, S.p), 1 / M);
+        const dS = Math.hypot(...sub(S.p, v.eye)), PS = PSg || m4(persp(30 * D2R, this.W / this.H, Math.max(1e-11, dS * .01), dS * 60, this.oy, this.ox), v.V), d = mul(sub(v.eye, S.p), 1 / M);
         const h = Math.max(0, (Math.hypot(...S.p) - 1) * RE_KM);
         this.plumes.draw(cfg, { thr: S.thr.map(x => x * a), air: Math.exp(-h / 7), t: this.api.now() / 1000, gain: md === 1 ? 1 : .85, over: md === 0 }, { VP: PS, O: sub(S.p, v.eye), X: S.X, Y: S.Y, Z: S.Z, S: M, cam: [dot(d, S.X), dot(d, S.Y), dot(d, S.Z)] });
         gl.useProgram(this.pM.p);
@@ -799,7 +799,7 @@ export class CloseView {
       const dist = p => Math.hypot(...sub(p, v.eye)), near = (a, b) => Math.hypot(...sub(a, b)) * RE_KM < 5;
       const padOn = F.pad && dist(F.pad.p) * RE_KM < 40 && !this.occl(v, add(F.pad.p, mul(F.pad.Y, 60 * M)));
       if ((padOn || this.fadeS > .01 || this.fadeB > .01) && !this.sb && !this.sbOff) { this.sb = new Starbase(gl); this.sb.load().then(() => { this.dirty = true; this.kick(); }, e => { console.warn(e); this.sbOff = true; this.sb = null; }); }
-      const groupPS = pts => { let dn = 1e9, df = 0; for (const p of pts) { const d = dist(p); dn = Math.min(dn, d); df = Math.max(df, d); } const pad2 = 260 * M; return m4(persp(30 * D2R, this.W / this.H, Math.max(1e-11, Math.max(dn - pad2, dn * .02, .5 * M)), (df + pad2) * 1.6, this.oy), v.V); };
+      const groupPS = pts => { let dn = 1e9, df = 0; for (const p of pts) { const d = dist(p); dn = Math.min(dn, d); df = Math.max(df, d); } const pad2 = 260 * M; return m4(persp(30 * D2R, this.W / this.H, Math.max(1e-11, Math.max(dn - pad2, dn * .02, .5 * M)), (df + pad2) * 1.6, this.oy, this.ox), v.V); };
       const bNear = F.boost && padOn && near(F.boost.p, F.pad.p), sNear = F.boost && near(F.ship.p, F.boost.p);
       const g = [padOn && F.pad.p, bNear && F.boost.p, bNear && sNear && F.ship.p].filter(Boolean);
       const PSg = g.length ? groupPS(g) : null; if (PSg) gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -811,7 +811,7 @@ export class CloseView {
       // a hull from the model, then its engines (drawn here), in the same depth range
       const hull = (k, S, a, PSg) => {
         if (a < .01 || !this.sb || !this.sb.ready || this.occl(v, S.p)) return;
-        const dS = dist(S.p), PS = PSg || m4(persp(30 * D2R, this.W / this.H, Math.max(1e-11, dS * .01), dS * 60, this.oy), v.V);
+        const dS = dist(S.p), PS = PSg || m4(persp(30 * D2R, this.W / this.H, Math.max(1e-11, dS * .01), dS * 60, this.oy, this.ox), v.V);
         if (!PSg) gl.clear(gl.DEPTH_BUFFER_BIT);
         this.sb.drawPart(k, { VP: PS, O: sub(S.p, v.eye), X: S.X, Y: S.Y, Z: S.Z, S: M }, { Ls: Lm, Up: nrm(S.p), env, a, mode: md });
         gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.enable(gl.DEPTH_TEST);
@@ -819,7 +819,7 @@ export class CloseView {
       };
       if (F.boost) { const PS = hull('booster', F.boost, this.fadeB, bNear ? PSg : null); draw(this.mBo, F.boost, this.fadeB, { boost: 1, len: 70 }, PS || (bNear ? PSg : null)); plume(ENGINES.superHeavy, F.boost, this.fadeB, bNear ? PSg : null); }
       const sIn = bNear && sNear; { const PS = hull('ship', F.ship, this.fadeS, sIn ? PSg : null); draw(this.mSh, F.ship, this.fadeS, { len: 30 }, PS || (sIn ? PSg : null)); }
-      if (F.pez && this.fadeS > .02 && !this.occl(v, F.ship.p)) { const dS = dist(F.ship.p), PSs = sIn ? PSg : m4(persp(30 * D2R, this.W / this.H, Math.max(1e-11, dS * .01), dS * 60, this.oy), v.V); this.drawPez(F, v, PSs, { L: md === 1 ? sun : Ls, env, md }); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); }
+      if (F.pez && this.fadeS > .02 && !this.occl(v, F.ship.p)) { const dS = dist(F.ship.p), PSs = sIn ? PSg : m4(persp(30 * D2R, this.W / this.H, Math.max(1e-11, dS * .01), dS * 60, this.oy, this.ox), v.V); this.drawPez(F, v, PSs, { L: md === 1 ? sun : Ls, env, md }); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); }
       plume(ENGINES.starship, F.ship, this.fadeS, sIn ? PSg : null);
       // the cloud at the pad, after the vehicles so it can veil them (drawn far to near)
       if (padOn && PSg && F.t > -3 && F.t < 110) {
@@ -830,7 +830,7 @@ export class CloseView {
     }
     // the chosen Starlink, in orbit, wings spread
     { const S = this.api.sat && this.satFr(); if (S && !this.occl(v, S.p)) { const dS = Math.hypot(...sub(S.p, v.eye)), a = 1 - Math.min(1, Math.max(0, (dS * RE_KM - .4) / 1.6));
-      if (a > .01) { gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.clear(gl.DEPTH_BUFFER_BIT); const PS = m4(persp(30 * D2R, this.W / this.H, Math.max(1e-11, dS * .01), dS * 60, this.oy), v.V);
+      if (a > .01) { gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.clear(gl.DEPTH_BUFFER_BIT); const PS = m4(persp(30 * D2R, this.W / this.H, Math.max(1e-11, dS * .01), dS * 60, this.oy, this.ox), v.V);
         this.drawSat(S.gen + ':d', S, a, PS, v, { L: md === 1 ? sun : Ls, env: this.env(md, S.p, sun), md }); this.satA = a; } else this.satA = 0; } else this.satA = 0; }
     gl.bindVertexArray(null); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
   }
@@ -850,7 +850,7 @@ export class CloseView {
     const lit = md === 2 ? [.62, .64, .66] : md === 1 ? [.25 + .7 * day, .27 + .68 * day, .3 + .63 * day] : [.97, .96, .94], shade = lit.map(x => x * (md === 0 ? .78 : .55));
     // its own depth range (the planet's near plane sits kilometres out); the limb hides points behind the planet
     let dn = 1e9, df = 0; for (const q of pts) { const d = Math.hypot(...q.p); dn = Math.min(dn, d); df = Math.max(df, d); }
-    const PT = m4(persp(30 * D2R, this.W / this.H, Math.max(1e-11, dn * .2), df * 2 + 1e-6, this.oy), v.V);
+    const PT = m4(persp(30 * D2R, this.W / this.H, Math.max(1e-11, dn * .2), df * 2 + 1e-6, this.oy, this.ox), v.V);
     this.gl.disable(this.gl.DEPTH_TEST); this.trails.draw(PT, pts, side, lit, shade); this.gl.enable(this.gl.DEPTH_TEST); this.gl.useProgram(this.pM.p);
   }
   // ---------------- Starlinks: models, the Pez door, deployment ----------------

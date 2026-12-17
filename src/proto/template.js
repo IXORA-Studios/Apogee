@@ -111,7 +111,7 @@ ${v.gauge ? html`
 ${(v.marks || []).map((m) => html`<span style="position:absolute;right:calc(var(--G) - 7px);top:${m.top};width:14px;height:1.5px;margin-top:-.75px;background:var(--q);border-radius:1px;opacity:.8"></span><span class="mono" style="position:absolute;left:calc(100% - var(--G) + 18px);top:${m.top};transform:translateY(-50%);letter-spacing:.04em;text-transform:none;white-space:nowrap">${m.label}</span>`)}
 <div class="mono" style="position:absolute;right:var(--G);bottom:6px;transform:translateX(50%);letter-spacing:.06em;text-transform:none;white-space:nowrap">a week out</div>
 ` : null}
-<div class="${v.glowCls} fglow" style="position:absolute;left:0;right:calc(var(--G) - 60px);top:${v.sparkTop};height:120px;margin-top:-120px;background:${v.glowBg};pointer-events:none;transition:top .4s cubic-bezier(.45,.05,.35,1)"></div>
+<div class="${v.glowCls} fglow" style="position:absolute;left:0;right:calc(var(--G) - 60px);top:${v.sparkTop};height:240px;margin-top:-120px;background:${v.glowBg};pointer-events:none;transition:top .4s cubic-bezier(.45,.05,.35,1)"></div>
 <div style="position:absolute;left:20px;right:${v.lineRight};top:${v.sparkTop};height:${v.lineH};margin-top:${v.lineMt};border-radius:2px;background:${v.lineBg};box-shadow:${v.lineShadow};transition:top .4s cubic-bezier(.45,.05,.35,1)"></div>
 ${v.gauge ? html`
 <div data-lit="1" style="position:absolute;right:calc(var(--G) - 7px);top:${v.sparkTop};width:14px;height:14px;margin-top:-7px;border-radius:50%;background:${v.sparkBg};box-shadow:0 0 0 2px #141617,0 0 16px ${v.sparkGlow},calc(var(--sx,0)*2px) calc(var(--sy,0)*2px) 4px rgba(36,48,44,.3);transition:top .4s cubic-bezier(.45,.05,.35,1);z-index:2"></div>
@@ -122,7 +122,7 @@ ${v.helpOpen ? html`<div class="glass" data-lit="1" role="note" style="position:
 
 <div class="edge" style="position:relative;flex:0 0 auto;height:var(--limbH);margin:0 -20px">
 ${v.sky ? html`
-<div ref=${v.skyBigRef} role="img" aria-label=${v.skyLabel} style="position:absolute;inset:0"></div>
+<div class="skybig" ref=${v.skyBigRef} role="img" aria-label=${v.skyLabel} style="position:absolute;inset:0"></div>
 ` : null}
 <div style="position:absolute;inset:0;overflow:hidden;opacity:${v.planetOp}">
 <div style="position:absolute;left:-50%;width:200%;top:10px;height:900px;border-radius:50%;background:${v.limbBg};box-shadow:${v.limbShadow};opacity:${v.fallbackOp}"></div>

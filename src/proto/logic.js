@@ -1130,7 +1130,7 @@ void main() {
       try {
         const api = {
           mode: () => this.gMode(), now: () => Date.now(), elev: this.texImg, day: () => this.img_day, night: () => this.img_night, motion: () => this.motionOn(),
-          inset: () => { const pn = this.state.rpm && st.querySelector('.rpanel'); if (!pn) return null; const a = st.getBoundingClientRect(), b = pn.getBoundingClientRect(); return b.left > a.left + a.width * .4 ? { r: Math.max(0, a.right - b.left + 8), b: 0 } : { r: 0, b: Math.max(0, a.bottom - b.top + 8) }; },
+          inset: () => { const r = this.panelR(); if (r) return { r, b: 0 }; const pn = this.state.rpm && st.querySelector('.rpanel'); if (!pn) return null; const a = st.getBoundingClientRect(), b = pn.getBoundingClientRect(); return { r: 0, b: Math.max(0, a.bottom - b.top + 8) }; },
           panel: () => !!this.state.rpm, asked: this.splitAsked || (this.splitAsked = {}),
           launch: () => { const L = this.lpSel(); return L ? { P: L.P, l: L.l } : null; }, time: () => { const L = this.lpSel(); return L ? this.lpTime(L) : null; },
           say: t => this.say(t),
@@ -1148,6 +1148,15 @@ void main() {
     };
     import('../close/Close.js').then(go, () => { this.closeOn = false; this.setState({ closeOn: false }); });
   }
+  // how much of the globe's stage, from its right edge, the floating panel covers (the side panel, or the replay panel in a
+  // replay): measured at most every 300 ms, since layout only changes with the window or the mode
+  panelR() {
+    const now = performance.now(); if (this.pRc && now - this.pRc.t < 300) return this.pRc.r;
+    let r = 0; const st = this.gEl && this.gEl.closest('.ostage'), root = this.rootEl;
+    if (st && root && root.clientWidth >= 900) { const pn = root.querySelector(this.state.rpm ? '.rpanel' : '.oside');
+      if (pn && pn.offsetParent) { const a = st.getBoundingClientRect(), b = pn.getBoundingClientRect(); if (b.width && b.left > a.left + a.width * .4 && b.top < a.bottom) r = Math.max(0, a.right - b.left + 8); } }
+    this.pRc = { t: now, r }; return r;
+  }
   gFrame(now) {
     const cv = this.gEl, ov = this.ovEl; if (!cv || !ov || !this.tex) return 200;
     // stage separation on a Starship flight whose booster comes home: offer to watch it and the ship side by side
@@ -1161,7 +1170,8 @@ void main() {
     const W0 = cv.clientWidth, H0 = cv.clientHeight; if (!W0 || !H0) return 250;
     const dpr = Math.min(this.lowPower() ? 1.25 : 2, window.devicePixelRatio || 1), motion = this.motionOn(), idle = now - v.touch > 8000 && motion && !v.drag && !v.pinch;
     // zoom eases toward its target, keeping the point under the cursor (or the fingers) where it is
-    const wideZ = W0 >= 640, baseR = Math.min(W0 * (wideZ ? .36 : .42), H0 * .4); v.zoom = v.zoom || 1; v.zt = v.zt || 1;
+    const pR = this.panelR(), Wv = W0 - pR;   // the side panel floats over the globe on a wide window: centre and size the globe in what it leaves
+    const wideZ = Wv >= 640, baseR = Math.min(Wv * (wideZ ? .36 : .42), H0 * .4); v.zoom = v.zoom || 1; v.zt = v.zt || 1;
     let zooming = false;
     if (Math.abs(v.zt - v.zoom) > .0005) { const kz = 1 - Math.exp(-dt * 14); v.zoom = Math.exp(Math.log(v.zoom) + (Math.log(v.zt) - Math.log(v.zoom)) * kz); if (Math.abs(v.zt - v.zoom) < .002) v.zoom = v.zt; zooming = true;
       if (v.za && v.za.p) this.gAim(v.za.p, v.za.x, v.za.y, baseR * v.zoom, W0 / 2, H0 * .53); }
@@ -1195,7 +1205,7 @@ void main() {
     if (busy && !ga && !hand && now - (this.gLast || 0) < passive - 4) return passive - (now - (this.gLast || 0)); this.gK = key; this.gLast = now;
     // in a replay the globe is centred in what the replay panel leaves free
     const br = ga && ga.kind === 4 ? .02 * Math.sin(Math.PI * Math.min(1, Math.max(0, (tt - (ga.spread + .22 + ga.dur - .15)) / .6))) : 0;
-    const W = Math.round(W0 * dpr), H = Math.round(H0 * dpr), R0 = baseR * v.zoom * (1 + br), wide = (this.rootEl ? this.rootEl.clientWidth : W0) >= 900, cx0 = this.state.rpm && wide ? (W0 - Math.min(400, W0 - 32) - 32) / 2 : W0 / 2, cy0 = this.state.rpm && !wide ? H0 * .2 : H0 * .53, R = R0 * dpr; this.gR = R0; this.gBase = baseR; this.gC = [cx0, cy0];
+    const W = Math.round(W0 * dpr), H = Math.round(H0 * dpr), R0 = baseR * v.zoom * (1 + br), wide = (this.rootEl ? this.rootEl.clientWidth : W0) >= 900, cx0 = wide ? Wv / 2 : W0 / 2, cy0 = this.state.rpm && !wide ? H0 * .2 : H0 * .53, R = R0 * dpr; this.gR = R0; this.gBase = baseR; this.gC = [cx0, cy0];
     const B = this.gBasis(), dark = gm.cur !== 'ixora';
     const Lv = [-.55, .62, .56], ll = Math.hypot(...Lv), Lw = [0, 1, 2].map(i => (Lv[0] * B.E[i] + Lv[1] * B.N[i] + Lv[2] * B.C[i]) / ll);
     const dd = new Date(t), doy = (t - Date.UTC(dd.getUTCFullYear(), 0, 0)) / 864e5, rr = Math.PI / 180, dec = 23.44 * Math.sin(2 * Math.PI * (284 + doy) / 365) * rr, sLon = -((dd.getUTCHours() + dd.getUTCMinutes() / 60) - 12) * 15 * rr, S = [Math.cos(dec) * Math.cos(sLon), Math.cos(dec) * Math.sin(sLon), Math.sin(dec)];
@@ -1343,10 +1353,12 @@ void main() {
   drawLimb() {
     const cv = this.limbEl, p = this.lp; if (!cv || !this.tex || !p) return;
     const W0 = cv.clientWidth, H0 = cv.clientHeight; if (!W0 || !H0) return;
-    const dpr = Math.min(2, window.devicePixelRatio || 1), W = Math.round(W0 * dpr), H = Math.round(H0 * dpr);
-    const sig = [W, H, p.lat, p.lon, Math.round(p.t / 6e5), p.dark].join('|'); if (sig === this.limbSig) return; this.limbSig = sig;
+    // on a wide window the side panel floats over the right of the planet: centre and size it in the part left visible
+    const pw = this.rootEl && this.rootEl.clientWidth >= 900 && !this.rootEl.classList.contains('ambient') ? 426 : 0;
+    const dpr = Math.min(2, window.devicePixelRatio || 1), W = Math.round(W0 * dpr), H = Math.round(H0 * dpr), Wv = Math.round((W0 - pw) * dpr);
+    const sig = [W, H, Wv, p.lat, p.lon, Math.round(p.t / 6e5), p.dark].join('|'); if (sig === this.limbSig) return; this.limbSig = sig;
     const site = p.lat + ',' + p.lon, reveal = this.motionOn() && site !== this.limbSite; this.limbSite = site;
-    const o = { lat: p.lat, lon: p.lon, t: p.t, dark: p.dark, rF: 1.4, top: Math.round(10 * dpr), padY: .3, relief: 14, s: dpr };
+    const o = { lat: p.lat, lon: p.lon, t: p.t, dark: p.dark, rF: 1.4, top: Math.round(10 * dpr), padY: .3, relief: 14, s: dpr, vw: Wv };
     const buf = new Uint8ClampedArray(W * H * 4), mem = {}, tok = this.limbTok = (this.limbTok || 0) + 1, ctx = cv.getContext('2d'), band = Math.round(18 * dpr);
     let done = H, shown = H, t0 = 0, r = null, padOn = false;
     const setPad = () => { if (padOn || !r) return; padOn = true; this.setState({ pad: r.pad ? { x: r.pad.x / dpr, y: r.pad.y / dpr } : null, texOn: true }); };
@@ -1376,7 +1388,7 @@ void main() {
     out = out || new Uint8ClampedArray(W * H * 4); y0 = y0 == null ? 0 : y0; y1 = y1 == null ? H : y1; mem = mem || {};
     if (!mem.f || mem.f.length !== W) { mem.f = new Float32Array(W); mem.s = new Float32Array(W); mem.m = new Float32Array(W); mem.go = false; }
     const rad = Math.PI / 180;
-    const dark = !!o.dark, R = o.rF * W, top = o.top, cx = W / 2, cy = top + R;
+    const dark = !!o.dark, R = o.rF * (o.vw || W), top = o.top, cx = (o.vw || W) / 2, cy = top + R;
     const v3 = (la, lo) => [Math.cos(la) * Math.cos(lo), Math.cos(la) * Math.sin(lo), Math.sin(la)];
     const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
     const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -1562,8 +1574,8 @@ void main() {
     const lineBg = gauge ? (green ? greenLine : status === 'hold' ? amberLine : pearlLine) : '#141617';
     const lineShadow = gauge ? (green ? '0 0 10px rgba(63,224,138,.6)' : status === 'hold' ? '0 0 8px rgba(240,180,90,.5)' : dark ? '0 0 8px rgba(255,255,255,.25)' : '0 1px 0 rgba(36,48,44,.22),0 0 12px rgba(184,166,224,.6)') : (green ? 'inset 0 1.2px 1.5px -.3px rgba(160,250,205,.95),inset 0 -1.2px 1.5px -.3px rgba(63,224,138,.9),0 0 8px rgba(63,224,138,.55)' : '0 1px 0 rgba(255,255,255,.85)');
     const glowBg = green
-      ? (dark ? 'radial-gradient(50% 100% at calc(100% - 60px) 100%,rgba(63,224,138,.3),rgba(63,224,138,0) 70%)' : 'radial-gradient(50% 100% at calc(100% - 60px) 100%,rgba(63,224,138,.2),rgba(127,209,174,.08) 45%,rgba(127,209,174,0) 75%)')
-      : (dark ? 'radial-gradient(50% 100% at calc(100% - 60px) 100%,rgba(255,255,255,.12),rgba(184,166,224,.05) 50%,rgba(0,0,0,0) 75%)' : 'radial-gradient(50% 100% at calc(100% - 60px) 100%,rgba(184,166,224,.26),rgba(127,209,174,.14) 40%,rgba(242,180,143,.07) 60%,rgba(242,180,143,0) 78%)');
+      ? (dark ? 'radial-gradient(50% 50% at calc(100% - 60px) 50%,rgba(63,224,138,.3),rgba(63,224,138,0) 70%)' : 'radial-gradient(50% 50% at calc(100% - 60px) 50%,rgba(63,224,138,.2),rgba(127,209,174,.08) 45%,rgba(127,209,174,0) 75%)')
+      : (dark ? 'radial-gradient(50% 50% at calc(100% - 60px) 50%,rgba(255,255,255,.12),rgba(184,166,224,.05) 50%,rgba(0,0,0,0) 75%)' : 'radial-gradient(50% 50% at calc(100% - 60px) 50%,rgba(184,166,224,.26),rgba(127,209,174,.14) 40%,rgba(242,180,143,.07) 60%,rgba(242,180,143,0) 78%)');
     const hazeBg = dark ? 'radial-gradient(75% 70% at 50% 72%,rgba(255,255,255,.06),rgba(0,0,0,0) 100%)' : 'radial-gradient(75% 70% at 50% 72%,rgba(184,166,224,.2),rgba(127,209,174,.1) 55%,rgba(242,180,143,0) 100%)';
     // the planet's edge at T0 (texture render; a gradient stands in until it loads)
     if (!sky) this.lp = { lat: ev.lat, lon: ev.lon, t: tms, dark };

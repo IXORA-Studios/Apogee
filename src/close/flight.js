@@ -5,7 +5,7 @@
 
 export const RE_KM = 6371, M = 1 / 6371000, D2R = Math.PI / 180;
 export const STACK = 71; // where the ship's base sits on Super Heavy: on top of its hot-staging ring
-export const MT = 27.6, CATCH = 36.5; // metres: the stack stands on the mount; a caught booster's base hangs this high
+export const MT = 27.6, CATCH = 36.5, SCATCH = 55; // metres: the stack stands on the mount; a caught booster's base hangs this high, a caught ship's (pins under its forward flaps, the arms at 101 m)
 export const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], mul = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
 export const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 export const nrm = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
@@ -40,11 +40,22 @@ export function flightAt(L, tt) {
     // the pad: Starbase's tower and mount when the flight is a Starship one (local +Z: from the tower out to the mount)
     const padW = yup(P.pad), padU = nrm(padW), pF = frame(...toLL(padW)), pad = P.starship ? { p: mul(padU, 1), X: cross(padU, pF.E), Y: padU, Z: pF.E } : null;
     const catchAt = pad && P.booster && P.booster.ground && Math.hypot(...sub(yup(P.booster.ground), padW)) * RE_KM < 3 ? P.booster.tLand : null;
+    const shipCatchAt = pad && P.shipCatch != null ? P.shipCatch : null;
     // how hard each ring of engines pushes: Super Heavy [centre 3, middle 10, outer 20]; Starship [3 sea-level, 3 vacuum]
     const ramp = (x, a, d = .6) => Math.max(0, Math.min(1, (x - a) / d));
     if (stacked) { const B = fr(P.at, t), on = t < (tSep ?? 1e9) ? 1 : 0; if (pad) { const hm = P.at(Math.max(0, t)).h * 1000; B.p = add(B.p, mul(nrm(B.p), MT * (1 - ease(hm / 600)) * M)); } boost = { ...B, thr: [ramp(tr, -3.1) * on, ramp(tr, -2.7) * on, ramp(tr, -2.3) * on] }; ship = { ...B, p: add(B.p, mul(B.Y, STACK * M)), thr: [0, 0] }; }
     else {
       ship = { ...fr(P.at, t), thr: t < tSeco ? [ramp(t, tSep - .4, .5), ramp(t, tSep - .2, .6)] : burnS(t) };
+      // coming home to the tower: belly first through the fall, the flip at the landing burn, then upright onto the arms' axis
+      if (shipCatchAt != null && t > shipCatchAt - 240) {
+        const S0 = ship, up = nrm(S0.p), hs = P.at(t).h * 1000, fl = lbS ?? shipCatchAt - 18;
+        let H = sub(S0.Y, mul(up, dot(S0.Y, up))); if (Math.hypot(...H) < 1e-9) H = pad.Z; H = nrm(H);
+        const belly = ease((t - (shipCatchAt - 240)) / 30), flip = ease((t - fl) / 5);
+        let Y = nrm(add(mul(S0.Y, 1 - belly), mul(H, belly))); Y = nrm(add(mul(Y, 1 - flip), mul(up, flip)));
+        let Z = sub(up, mul(Y, dot(up, Y))); if (Math.hypot(...Z) < 1e-6) Z = pad.Z; Z = nrm(Z);
+        let p = S0.p; if (t > shipCatchAt - 30) { const k = ease((t - (shipCatchAt - 30)) / 30), tgt = add(padW, mul(padU, (SCATCH + hs) * M)); p = add(mul(p, 1 - k), mul(tgt, k)); }
+        ship = { p, X: cross(Y, Z), Y, Z, thr: S0.thr };
+      }
       // hot staging: the ship lights while still on the booster, then pulls away (about 0.6 g more than the booster);
       // its offset from its plotted path starts at the stack's height and hands over to the path in 30 s
       { const tau = t - tSep; ship.p = add(ship.p, mul(ship.Y, STACK * (1 - ease(tau / 60)) * M)); }
@@ -65,15 +76,18 @@ export function flightAt(L, tt) {
         else if (bb != null && bt >= bb && bt < bb + 45) thr = [ramp(bt, bb), ramp(bt, bb + .4), 0];
         else if (lb != null && bt >= lb - 25 && bt < lb) thr = [1, bt < lb - 20 ? 1 : 0, 0];
         else if (u > .93 && u < 1) thr = [1, 0, 0];
-        boost = { p: B0.p, X: cross(Y, Z), Y, Z, thr };
+        // a caught booster is lifted off the arms and taken away within the hour; it is not there when the ship comes home
+        boost = { p: B0.p, X: cross(Y, Z), Y, Z, thr, fade: catchAt != null ? 1 - ease((t - (catchAt + 1800)) / 60) : 1 };
       } else if (t < tSep + 40) { const B0 = fr(P.at, tSep); boost = { ...B0, p: add(B0.p, mul(nrm(B0.p), -(t - tSep) * .03 / RE_KM)), thr: [0, 0, 0], fade: 1 - (t - tSep) / 40 }; }
     }
-    const arms = { open: catchAt == null ? 1 : 1 - ease((t - (catchAt - 3)) / 2.7), dy: 0 };
+    // the arms close on the booster, open again once it has been taken down, and close on the ship when it comes home
+    const shut = (a, x) => a == null ? 0 : ease((x - (a - 3)) / 2.7), bShut = catchAt == null ? 0 : shut(catchAt, t) * (1 - ease((t - (catchAt + 1900)) / 20));
+    const arms = { open: 1 - Math.max(bShut, shut(shipCatchAt, t)), dy: 0 };
     // the Pez dispenser: Starlinks out of the slot in the payload bay, one at a time
     let pez = null;
     if (P.starship && L.l && /starlink/i.test((L.l.mission || '') + ' ' + (L.l.name || ''))) {
       const tD = find(/deploy|payload|starlink/i, tSeco || 0) ?? (tSeco != null ? tSeco + 540 : null);
       if (tD != null) { const sim = /sim|dummy|mass/i.test(L.l.missionDesc || ''), n = sim ? 8 : 26, dT = sim ? 60 : 45; pez = { n, gen: 'v3', t0: tD, dT, door: ease((t - (tD - 30)) / 10) * (1 - ease((t - (tD + n * dT + 20)) / 10)) }; }
     }
-    return { P, t, ship, boost, stacked, tSep, pad, arms, catchAt, pez, km: { h: P.at(Math.max(0, t)).h, v: P.at(Math.max(0, t)).v } };
+    return { P, t, ship, boost, stacked, tSep, pad, arms, catchAt, shipCatchAt, pez, km: { h: P.at(Math.max(0, t)).h, v: P.at(Math.max(0, t)).v } };
 }

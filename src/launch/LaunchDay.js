@@ -64,9 +64,10 @@ export class Drum extends Component {
     if (this.props.start != null) this.off = this.clampT(this.props.start) - this.met();   // carry on from where another drum left the flight
     this.draw(); document.fonts && document.fonts.ready.then(() => this.draw());
     if (this.props.autoplay) this.play();
+    this.props.api && this.props.api(this);
   }
   componentDidUpdate() { this.draw(); }
-  componentWillUnmount() { this.ro && this.ro.disconnect(); cancelAnimationFrame(this.raf); removeEventListener('pointermove', this._m); removeEventListener('pointerup', this._u); removeEventListener('pointercancel', this._u); }
+  componentWillUnmount() { this.props.api && this.props.api(null); this.ro && this.ro.disconnect(); cancelAnimationFrame(this.raf); removeEventListener('pointermove', this._m); removeEventListener('pointerup', this._u); removeEventListener('pointercancel', this._u); }
   // ---- time ----
   met() { const m = (Date.now() - Date.parse(this.props.l.net)) / 1000; if (!this.props.preview) return m; const [a, b] = this.span(); return Math.max(a, Math.min(b, m)); } // preview: a launch far off (or long done) rests at the flight plan's ends
   ev() { return this.props.l.timeline || []; }
