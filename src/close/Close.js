@@ -642,7 +642,7 @@ export class CloseView {
   }
   // each pane's label, live readings, and what to do there
   paneDom() {
-    const old = this.paneEls; if (old) old.forEach(e => e.remove()); this.paneEls = null; if (!this.split) return;
+    const old = this.paneEls; if (old) old.forEach(e => e.remove()); this.paneEls = null; this.tagSig = null; if (!this.split) return;
     const R = this.paneRects(), els = [];
     for (const i of [0, 1]) {
       const d = document.createElement('div'); d.className = 'gcpane' + (this.split.active === i ? ' on' : '');
@@ -665,6 +665,11 @@ export class CloseView {
     const els = this.paneEls; if (!els || !F) return; const L = this.api.launch(), T = L ? telemetry(L, F.t) : null; if (!T) return;
     const R = this.paneRects();
     if (this.paneSig !== R.map(r => r.w + ',' + r.h).join('|')) { this.paneSig = R.map(r => r.w + ',' + r.h).join('|'); this.paneDom(); return; }
+    // keep each pane's label clear of the camera strip (stacked panes put the top label beside it)
+    { const dl = this.host.querySelector('.gcdial'), sig = this.paneSig + '|' + (dl ? dl.offsetLeft + ',' + dl.offsetTop + ',' + dl.offsetWidth + ',' + dl.offsetHeight : '');
+      if (this.tagSig !== sig) { this.tagSig = sig; const db = dl && dl.getBoundingClientRect();
+        for (const e of [els[0], els[1]]) { const tag = e && e.querySelector('.gcptag'); if (!tag) continue; tag.style.left = ''; if (!db) continue;
+          const tb = tag.getBoundingClientRect(); if (tb.left < db.right + 8 && tb.right > db.left && tb.top < db.bottom && tb.bottom > db.top) tag.style.left = Math.round(db.right + 12 - e.getBoundingClientRect().left) + 'px'; } } }
     for (const i of [0, 1]) {
       const d = els[i], tg = this.inPane(i, () => this.focus ? this.target : null), S = tg === 'booster' ? T.booster : tg === 'ship' || tg === 'pez' ? T.ship : null;
       const name = tg === 'booster' ? 'Super Heavy' : tg === 'ship' ? (T.stacked ? 'The stack' : 'Starship') : tg === 'pez' ? 'Payload door' : tg === 'tower' ? 'Tower' : 'Free look';
