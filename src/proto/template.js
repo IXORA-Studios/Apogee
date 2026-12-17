@@ -202,7 +202,12 @@ ${v.tabOrbit ? html`
 <button class="lens okey" data-lit="1" aria-label=${v.gmKeyLabel} title=${v.gmKeyLabel} aria-expanded=${v.gmenuOpen} onClick=${v.toggleGmenu}><span class="pr spec"></span><span class="gl"><span class="osph mini ${v.gmCurK}" data-lit="1"></span></span></button>
 </div>
 
-${v.rp ? html`<${ReplayPanel} key=${v.rp.key} L=${v.rp.L} dark=${v.darkOn} start=${v.rp.start} onTime=${v.rp.onTime} onExit=${v.rp.onExit} />` : null}
+${v.splitAsk ? html`<div class="gcprompt glass" role="dialog" aria-label="Watch both">
+          <span class="mono gcpk">Stage separation</span>
+          <span class="gcpq">Super Heavy is heading ${v.splitAsk.home}. Watch it and the ship side by side?</span>
+          <span class="gcpb"><button type="button" class="lchip raised" data-lit="1" onClick=${v.splitAsk.yes}>Split screen</button><button type="button" class="gcpno" onClick=${v.splitAsk.no}>Not now</button></span>
+        </div>` : null}
+        ${v.rp ? html`<${ReplayPanel} key=${v.rp.key} L=${v.rp.L} dark=${v.darkOn} start=${v.rp.start} onTime=${v.rp.onTime} onExit=${v.rp.onExit} />` : null}
 <div class="olegend mono"><span><i class="lg seam lit"></i>Flown</span><span><i class="lg dots"></i>Next orbit</span><span><i class="lg pearl"></i>Day and night</span></div>
 <div class="mono ohint">${v.gHint}</div>
 </section>

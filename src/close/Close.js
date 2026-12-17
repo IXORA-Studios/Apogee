@@ -4,6 +4,7 @@ import { Plumes, Trails, Puffs, ENGINES } from './plume';
 import { Imagery, IMAGERY_GLSL, EOX } from './imagery';
 import { makeSwarm } from '../sky/swarm';
 import { flightAt, add, sub, mul, dot, cross, nrm, v3, toLL, yup, frame, ease } from './flight';
+import { telemetry } from '../launch/telemetry.js';
 // The close view: the In orbit globe seen through a real camera, so it can tilt toward the horizon, turn, and come
 // down to the surface (Google-Earth style), and so a Starship flight can be seen up close: ship and Super Heavy as
 // models, stacked on the pad, separating at staging, each flying its own path. Built from the IXORA globe board
@@ -13,6 +14,18 @@ import { flightAt, add, sub, mul, dot, cross, nrm, v3, toLL, yup, frame, ease } 
 
 const RE_KM = 6371, HR = 8848 / 6371000, M = 1 / 6371000, D2R = Math.PI / 180, T15 = Math.tan(15 * D2R);
 const BOOSTER_H = 71; // Super Heavy's height
+// a view's camera, as fields of the view: split screen keeps a second set for its other pane
+const CAMK = ['lon', 'lat', 'ld', 'tilt', 'head', 'alt', 'focus', 'target', 'fl', 'g'];
+const ICON = {
+  ship: '<path d="M12 2.5c2.4 2.3 3.4 5.6 3.4 8.6V20H8.6v-8.9c0-3 1-6.3 3.4-8.6z"/><path d="M8.6 15l-2.4 3.6h2.4M15.4 15l2.4 3.6h-2.4"/>',
+  booster: '<rect x="8.5" y="3" width="7" height="17.5" rx="1"/><path d="M6.4 5.5h2.1M15.5 5.5h2.1M9.5 20.5l-.8 1.5M14.5 20.5l.8 1.5"/>',
+  pez: '<rect x="5" y="4" width="14" height="16" rx="2"/><path d="M8 9h8M8 12.5h8M8 16h5"/>',
+  tower: '<path d="M6 21V3h4v18M6 7.5h4M6 12h4M6 16.5h4M10 6h8M10 9h6"/><path d="M14 21l2.2-6.5 2.2 6.5"/>',
+  free: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c3.2 3.2 3.2 13.8 0 17"/>',
+  split: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 5v14"/>',
+  swap: '<path d="M7 7h12l-3-3M17 17H5l3 3"/>',
+  sat: '<path d="M4 14l6-6 6 6-6 6z"/><path d="M14 4l6 6"/>',
+};
 
 // ---------------- vectors and matrices (y-up world, Earth radius 1) ----------------
 const persp = (fy, a, n, f, oy) => { const t = 1 / Math.tan(fy / 2); return [t / a, 0, 0, 0, 0, t, 0, 0, 0, oy, (f + n) / (n - f), -1, 0, 0, 2 * f * n / (n - f), 0]; };
@@ -292,8 +305,8 @@ export class CloseView {
     if (!gl) { this.dispose(); throw new Error('webgl2'); }
     this.initGL();
     const on = (el, ev, fn, o) => { el.addEventListener(ev, fn, o); (this.offs = this.offs || []).push(() => el.removeEventListener(ev, fn, o)); };
-    on(ov, 'pointerdown', e => this.down(e)); on(ov, 'pointermove', e => this.move(e)); on(ov, 'pointerup', e => this.up(e)); on(ov, 'pointercancel', e => this.up(e));
-    on(ov, 'wheel', e => this.wheel(e), { passive: false }); on(ov, 'contextmenu', e => e.preventDefault()); on(ov, 'dblclick', e => this.dbl(e));
+    on(ov, 'pointerdown', e => this.route(e, 'down')); on(ov, 'pointermove', e => this.route(e, 'move')); on(ov, 'pointerup', e => this.route(e, 'up')); on(ov, 'pointercancel', e => this.route(e, 'up'));
+    on(ov, 'wheel', e => this.route(e, 'wheel'), { passive: false }); on(ov, 'contextmenu', e => e.preventDefault()); on(ov, 'dblclick', e => this.route(e, 'dbl'));
     on(window, 'keydown', e => this.key(e), true);
     this.ro = new ResizeObserver(() => { this.dirty = true; }); this.ro.observe(host);
   }
@@ -357,7 +370,7 @@ export class CloseView {
   // ---------------- camera ----------------
   size() {
     const r = this.host.getBoundingClientRect(), W = Math.max(1, r.width), H = Math.max(1, r.height), dpr = Math.min(2, window.devicePixelRatio || 1);
-    if (this.W !== W || this.H !== H || this.dpr !== dpr) { this.W = W; this.H = H; this.dpr = dpr; for (const c of [this.cv, this.ov]) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); } this.dirty = true; }
+    this.FW = W; this.FH = H; if (this.W !== W || this.H !== H || this.dpr !== dpr) { this.W = W; this.H = H; this.dpr = dpr; for (const c of [this.cv, this.ov]) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); } this.dirty = true; }
   }
   view() {
     const lon = this.lon.x, lat = this.lat.x, F = frame(lon, lat), h = this.head.x * D2R, t = this.tilt.x * D2R;
@@ -397,6 +410,7 @@ export class CloseView {
     this.host.classList.add('gc-on');
     if (how.ship) this.flyTo(how.target || 'ship');
     if (how.sat) this.flyTo('sat');
+    if (how.split) { this.F = this.flight(); this.startSplit(); }
     if (how.grab) this.down(how.grab, true);
     this.hudDraw(); this.loop();
   }
@@ -414,8 +428,8 @@ export class CloseView {
   dispose() {
     this.alive = false; cancelAnimationFrame(this.raf); clearTimeout(this.to);
     (this.offs || []).forEach(f => f()); try { this.ro && this.ro.disconnect(); } catch (e) {}
-    this.host.classList.remove('gc-on'); this.cv.remove(); this.ov.remove(); this.hud.remove();
-    if (this.crEl) this.crEl.remove(); if (this.img) { try { this.img.dispose(); } catch (e) {} this.img = null; }
+    this.host.classList.remove('gc-on', 'gc-split'); this.cv.remove(); this.ov.remove(); this.hud.remove();
+    if (this.crEl) this.crEl.remove(); if (this.promptEl) this.promptEl.remove(); if (this.paneEls) this.paneEls.forEach(e => e.remove()); if (this.img) { try { this.img.dispose(); } catch (e) {} this.img = null; }
     const x = this.gl && this.gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext();
   }
   // ---------------- the flight ----------------
@@ -427,7 +441,7 @@ export class CloseView {
     const p = yup(s.p), q = yup(s1.p), Y = nrm(p); let X = sub(q, p); X = nrm(sub(X, mul(Y, dot(X, Y)))); const Z = cross(X, Y);
     return (this.SF = { p, X, Y, Z, name: s.name, gen: genOf(s.name) });
   }
-  tgtPos() { if (this.target === 'sat') { const S = this.satFr(); return S ? S.p : null; } const f = this.F || this.flight(); if (!f) return null; if (this.target === 'pez') { const S = f.ship; return add(S.p, add(mul(S.Y, 24 * M), mul(S.Z, 6 * M))); } const T = this.target === 'booster' && f.boost ? f.boost : f.ship; return T.p; }
+  tgtPos() { if (this.target === 'sat') { const S = this.satFr(); return S ? S.p : null; } const f = this.F || this.flight(); if (!f) return null; if (this.target === 'tower') return f.pad ? add(f.pad.p, mul(f.pad.Y, 70 * M)) : null; if (this.target === 'pez') { const S = f.ship; return add(S.p, add(mul(S.Y, 24 * M), mul(S.Z, 6 * M))); } const B = this.target === 'booster' && f.boost, T = B ? f.boost : f.ship; return add(T.p, mul(T.Y, (B ? 36 : f.stacked ? 60 : 25) * M)); }   // the middle of the vehicle, so it sits whole in the frame
   // ---------------- fly-to (van Wijk & Nuij): zoom out, travel, zoom in ----------------
   flyTo(target) {
     this.target = target || 'ship';
@@ -436,6 +450,8 @@ export class CloseView {
     const f = this.F = this.flight(); if (!f) return;
     if (this.target === 'pez') { const S = f.ship, p = this.tgtPos(), ll = toLL(p), Fr = frame(ll[0], ll[1]), d = mul(S.Z, -1), hd = Math.atan2(dot(d, Fr.E), dot(d, Fr.N)) / D2R;
       this.fly({ ship: true, ld: Math.log(.075 / RE_KM), tilt: 78, head: hd, alt: () => Math.hypot(...this.tgtPos()) - 1 }); this.api.say && this.api.say('Flying to the payload door. Escape to leave.'); return; }
+    if (this.target === 'tower') { if (!f.pad) return; const ll = toLL(this.tgtPos()), Fr = frame(ll[0], ll[1]), hd = Math.atan2(dot(f.pad.Z, Fr.E), dot(f.pad.Z, Fr.N)) / D2R;
+      this.fly({ ship: true, ld: Math.log(.34 / RE_KM), tilt: 76, head: hd + 200, alt: () => Math.hypot(...this.tgtPos()) - 1 }); this.api.say && this.api.say('Watching from the tower. Escape to leave.'); return; }
     const T = this.target === 'booster' && f.boost ? f.boost : f.ship, ll = toLL(T.p), F = frame(ll[0], ll[1]);
     const hd = Math.atan2(dot(T.Y, F.E), dot(T.Y, F.N)) / D2R, dist = this.target === 'booster' || f.stacked ? .26 : .17;
     this.fly({ ship: true, ld: Math.log(dist / RE_KM), tilt: 74, head: hd + 160, alt: () => Math.hypot(...this.tgtPos()) - 1 });
@@ -468,7 +484,7 @@ export class CloseView {
     if (p >= 1) { this.fl = null; if (F.ship) this.focus = this.target; if (F.then) F.then(); this.hudDraw(); }
   }
   // ---------------- input ----------------
-  xy(e) { const r = this.ov.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+  xy(e) { const r = this.ov.getBoundingClientRect(), o = this.po || [0, 0]; return [e.clientX - r.left - o[0], e.clientY - r.top - o[1]]; }
   maxTilt() { const d = Math.exp(this.ld.x); return this.focus ? 88 : 80 - 50 * Math.min(1, Math.max(0, (d - .05) / 1.5)); }
   setLd(x) { const lo = this.focus ? Math.log(.04 / RE_KM) : Math.log(.004), hi = Math.log(5); snap(this.ld, Math.max(lo, Math.min(hi, x))); }
   down(e, handed) {
@@ -518,6 +534,8 @@ export class CloseView {
   /** the page's zoom keys while this view is up: in steps; out past the flat globe's range hands back to it */
   zoomStep(dir) {
     if (!this.alive || this.leaving) return;
+    if (this.split && !this.inP) { this.inPane(this.split.active, () => this.zoomStep(dir)); this.kick(); return; }
+    if (this.split) { const ld = this.ld.x + (dir > 0 ? -.7 : .7), lo = this.focus ? Math.log(.04 / RE_KM) : Math.log(.004); to(this.ld, Math.max(lo, Math.min(Math.log(5), ld)), 0, .35, 1); return; }
     const ld = this.ld.x + (dir > 0 ? -.7 : .7);
     if (dir < 0 && CloseView.rFor(ld, this.H) < this.from.R * 1.03) { this.leave(); return; }
     if (this.focus && dir < 0 && Math.exp(ld) > .5) { this.leave(); return; }
@@ -525,26 +543,152 @@ export class CloseView {
   }
   // zoomed back out to the flat globe's range, looking straight down: hand back to it
   maybeBack() {
-    if (!this.alive || this.focus || this.fl || this.g || this.tilt.x > 2) return;
+    if (!this.alive || this.split || this.focus || this.fl || this.g || this.tilt.x > 2) return;
     const hd = Math.abs(((this.head.x % 360) + 540) % 360 - 180) < 3, r = CloseView.rFor(this.ld.x, this.H);
     if (hd && r < this.from.R * 1.03) { snap(this.tilt, 0); this.handBack(); }
   }
   dbl(e) { const [x, y] = this.xy(e), v = this.view(), p = this.ray(v, x, y); if (p && !this.focus) this.fly({ lon: p[0], lat: p[1], ld: this.ld.x - .9, tilt: this.tilt.x, head: this.head.x, alt: 0 }); }
   key(e) {
     if (!this.alive || e.target && e.target.closest && e.target.closest('input, textarea, [contenteditable]')) return;
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.leave(); }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (this.split) this.endSplit(this.split.active); else this.leave(); }
   }
   kick() { this.dirty = true; if (!this.raf) this.loop(); }
-  // ---------------- HUD: leave, and which vehicle to watch ----------------
+  // ---------------- the camera dial: a thin strip on the left (option C1, as a vertical strip) ----------------
   hudDraw() {
-    const f = this.F || this.flight(), h = this.hud; h.textContent = '';
-    const btn = (label, on, fn, tip) => { const b = document.createElement('button'); b.className = 'lchip ' + (on ? 'sunk on' : 'raised'); b.setAttribute('data-lit', '1'); b.type = 'button'; b.textContent = label; if (tip) b.setAttribute('data-tip', tip); b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.onclick = fn; h.append(b); return b; };
+    const f = this.F || this.flight(), h = this.hud; h.textContent = ''; this.dialEl = null;
+    const sp2 = this.split, dial = document.createElement('div'); dial.className = 'gcdial glass'; dial.setAttribute('role', 'group'); dial.setAttribute('aria-label', 'Camera');
+    const key = (id, label, on, fn) => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'gck' + (on ? ' on' : ''); b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.setAttribute('aria-label', label); b.setAttribute('data-tip', label);
+      b.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICON[id] + '</svg><i></i>';
+      b.onclick = () => { fn(); this.hudDraw(); this.kick(); }; dial.append(b); return b;
+    };
+    const sep = () => { const i = document.createElement('span'); i.className = 'gcsep'; dial.append(i); };
+    // in a split the dial steers the pane last touched
+    const inA = fn => () => sp2 ? this.inPane(sp2.active, fn) : fn();
+    const foc = () => sp2 ? this.inPane(sp2.active, () => this.focus) : this.focus;
     if (f && f.P && f.P.starship) {
-      btn('Ship', this.focus === 'ship', () => this.flyTo('ship'));
-      if (f.boost) btn('Super Heavy', this.focus === 'booster', () => this.flyTo('booster'));
-      if (f.pez) btn('Payload', this.focus === 'pez', () => this.flyTo('pez'));
+      key('ship', f.stacked ? 'Ship (on the stack)' : 'Ship', foc() === 'ship', inA(() => this.flyTo('ship')));
+      if (f.boost) key('booster', 'Super Heavy', foc() === 'booster', inA(() => this.flyTo('booster')));
+      if (f.pez) key('pez', 'Payload door', foc() === 'pez', inA(() => this.flyTo('pez')));
+      if (f.pad) key('tower', 'Tower', foc() === 'tower', inA(() => this.flyTo('tower')));
+      key('free', 'Free look', !foc(), inA(() => this.free()));
+      if (this.canSplit(f) || sp2) { sep(); key('split', sp2 ? 'One view' : 'Split screen: Super Heavy and the ship', !!sp2, () => sp2 ? this.endSplit(sp2.active) : this.startSplit());
+        if (sp2) key('swap', 'Swap the two views', false, () => this.swapPanes()); }
+    } else if (this.target === 'sat') {
+      key('sat', 'Starlink', this.focus === 'sat', () => this.flyTo('sat')); key('free', 'Free look', !this.focus, () => this.free());
     }
+    if (dial.childElementCount) { h.append(dial); this.dialEl = dial; }
     const r = document.createElement('span'); r.className = 'gcread mono'; this.readEl = r; h.append(r);
+    this.paneDom();
+  }
+  free() { if (!this.focus && !this.fl) return; const p = this.focus ? this.tgtPos() : null; this.fl = null; this.focus = null; if (p) { const ll = toLL(p); snap(this.lon, ll[0]); snap(this.lat, ll[1]); this.setLd(Math.log(Math.exp(this.ld.x) + this.alt)); } this.alt = 0; }
+  // ---------------- split screen: Super Heavy and the ship side by side, each its own camera ----------------
+  canSplit(f) { return !!(f && f.P && f.P.starship && f.P.booster && f.boost && f.t > f.P.booster.tSep - 1.5); }   // from the moment of staging (the offer comes a second before)
+  camSave() { const o = {}; for (const k of CAMK) o[k] = this[k]; return o; }
+  camLoad(o) { for (const k of CAMK) this[k] = o[k]; }
+  camKey() { return [this.lon.x.toFixed(6), this.lat.x.toFixed(6), this.ld.x.toFixed(5), this.tilt.x.toFixed(3), this.head.x.toFixed(3), this.alt.toFixed(9), this.focus || ''].join(','); }
+  stepCam(dt, F) {
+    let mv = false;
+    if (this.fl) { this.stepFly(dt); mv = true; } else for (const s2 of [this.lon, this.lat, this.ld, this.tilt, this.head]) mv = spStep(s2, dt) || mv;
+    if (this.focus && !this.fl && (F || this.target === 'sat') && this.tgtPos()) { const p = this.tgtPos(), ll = toLL(p); let lon = ll[0]; while (lon - this.lon.x > 180) lon -= 360; while (lon - this.lon.x < -180) lon += 360; snap(this.lon, lon); snap(this.lat, ll[1]); this.alt = ll[2] - 1; }
+    return mv;
+  }
+  /** the two panes in CSS px: side by side on a wide view, one above the other on a tall one */
+  paneRects() {
+    const ins = this.ins || { r: 0, b: 0 }, W = Math.max(200, (this.FW || this.W) - ins.r), H = Math.max(160, (this.FH || this.H) - ins.b), r = this.split ? this.split.ratio : .5, g = 2;   // the room the page leaves (the replay panel takes the right, or the bottom on a phone)
+    if (W >= H * .9 && W >= 560) { const a = Math.round(W * r); return [{ x: 0, y: 0, w: a - g / 2, h: H }, { x: a + g / 2, y: 0, w: W - a - g / 2, h: H }]; }
+    const a = Math.round(H * r); return [{ x: 0, y: 0, w: W, h: a - g / 2 }, { x: 0, y: a + g / 2, w: W, h: H - a - g / 2 }];
+  }
+  /** run fn as pane i: its size, its place, its camera (pane 0 owns the view's own camera; pane 1 keeps its own) */
+  inPane(i, fn) {
+    if (!this.split) return fn();
+    if (this.inP) return fn();
+    const R = this.paneRects()[i], dpr = this.dpr, save = { W: this.W, H: this.H, po: this.po, vpR: this.vpR, oy: this.oy };
+    let mine = null; if (i === 1) { mine = this.camSave(); this.camLoad(this.split.cam); }
+    this.W = R.w; this.H = R.h; this.po = [R.x, R.y]; this.oy = 0; this.inP = i + 1;
+    this.vpR = [Math.round(R.x * dpr), Math.round(((this.FH || R.h) - R.y - R.h) * dpr), Math.round(R.w * dpr), Math.round(R.h * dpr)];
+    try { return fn(); }
+    finally { if (i === 1) { this.split.cam = this.camSave(); this.camLoad(mine); } this.inP = 0; Object.assign(this, save); }
+  }
+  route(e, name) {
+    if (!this.split) return this[name](e);
+    const r = this.ov.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, L = this.paneRects()[1], at = x >= L.x && y >= L.y ? 1 : 0;
+    let i = at; if (name === 'move' || name === 'up') i = this.gPane ?? at; if (name === 'down') { this.gPane = at; if (this.split.active !== at) { this.split.active = at; this.hudDraw(); } }
+    const out = this.inPane(i, () => this[name](e)); if (name === 'up' && !this.pts.size) this.gPane = null; return out;
+  }
+  startSplit() {
+    const f = this.F || this.flight(); if (!this.canSplit(f) || this.split) return;
+    const keep = this.camSave(), mk = () => { const o = this.camSave(); o.lon = sp(this.lon.x); o.lat = sp(this.lat.x); o.ld = sp(this.ld.x); o.tilt = sp(this.tilt.x); o.head = sp(this.head.x); o.fl = null; o.g = null; return o; };
+    this.split = { ratio: .5, cam: mk(), active: 0 }; void keep; this.host.classList.add('gc-split'); this.ins = this.api.inset ? this.api.inset() : null;
+    this.inPane(0, () => this.flyTo('booster')); this.inPane(1, () => this.flyTo('ship'));
+    this.api.say && this.api.say('Split screen: Super Heavy on the ' + (this.paneRects()[0].w < (this.FW || this.W) ? 'left' : 'top') + ', the ship on the ' + (this.paneRects()[0].w < (this.FW || this.W) ? 'right' : 'bottom') + '. Escape for one view.');
+    this.dirty = true; this.hudDraw(); this.kick();
+  }
+  /** back to one view, keeping pane i's camera */
+  endSplit(i = 0) {
+    if (!this.split) return; if (i === 1) this.swapPanes(true);
+    this.split = null; this.host.classList.remove('gc-split'); this.vpR = null; this.po = null; this.gPane = null; this.size(); this.W = this.FW; this.H = this.FH;
+    const c = this.c2; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, this.ov.width, this.ov.height);
+    this.dirty = true; this.hudDraw(); this.kick();
+  }
+  swapPanes(quiet) { if (!this.split) return; const a = this.camSave(); this.camLoad(this.split.cam); this.split.cam = a; this.split.active = 1 - this.split.active; if (!quiet) { this.dirty = true; this.hudDraw(); this.kick(); } }
+  renderSplit(F, mode) {
+    const gl = this.gl; gl.disable(gl.SCISSOR_TEST); gl.viewport(0, 0, this.cv.width, this.cv.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    const c = this.c2; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, this.ov.width, this.ov.height);
+    this.vLastP = [];
+    for (const i of [0, 1]) this.inPane(i, () => { const v = this.view(); this.vLastP[i] = v; if (i === 0) this.vLast = v; this.render(v, F, mode); this.overlay(v, F, mode); });
+    gl.disable(gl.SCISSOR_TEST); this.vpR = null; this.po = null;
+    this.paneHud(F);
+  }
+  // each pane's label, live readings, and what to do there
+  paneDom() {
+    const old = this.paneEls; if (old) old.forEach(e => e.remove()); this.paneEls = null; if (!this.split) return;
+    const R = this.paneRects(), els = [];
+    for (const i of [0, 1]) {
+      const d = document.createElement('div'); d.className = 'gcpane' + (this.split.active === i ? ' on' : '');
+      d.innerHTML = '<div class="gcptag glass"><span class="gcpn mono"></span><span class="gcpv"></span><span class="gcps mono"></span></div><div class="gcpdone glass" hidden><span class="gcpdt"></span><button type="button" class="lchip raised gcpback" data-lit="1">Back to the ship</button></div><button type="button" class="gcpfull lens" data-lit="1"><span class="pr spec"></span><span class="gl"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></span></button>';
+      const full = d.querySelector('.gcpfull'); full.setAttribute('aria-label', 'Make this the only view'); full.setAttribute('data-tip', 'Only this view'); full.onclick = () => this.endSplit(i);
+      d.querySelector('.gcpback').onclick = () => this.endSplit(this.paneOf('ship'));
+      Object.assign(d.style, { left: R[i].x + 'px', top: R[i].y + 'px', width: R[i].w + 'px', height: R[i].h + 'px' }); this.host.append(d); els.push(d);
+    }
+    // the divider: drag to give one side more room
+    const dv = document.createElement('div'), hz = R[1].x > 0; dv.className = 'gcdiv ' + (hz ? 'v' : 'h'); dv.setAttribute('role', 'separator'); dv.setAttribute('aria-label', 'Resize the two views'); dv.tabIndex = 0;
+    Object.assign(dv.style, hz ? { left: (R[1].x - 1) + 'px' } : { top: (R[1].y - 1) + 'px' });
+    dv.onpointerdown = e => { e.preventDefault(); try { dv.setPointerCapture(e.pointerId); } catch (x) {} const r0 = this.host.getBoundingClientRect();
+      const mv = ev => { const k = hz ? (ev.clientX - r0.left) / r0.width : (ev.clientY - r0.top) / r0.height; this.split.ratio = Math.max(.25, Math.min(.75, k)); this.paneDom(); this.dirty = true; this.kick(); };
+      const up2 = () => { dv.removeEventListener('pointermove', mv); dv.removeEventListener('pointerup', up2); }; dv.addEventListener('pointermove', mv); dv.addEventListener('pointerup', up2); };
+    dv.onkeydown = e => { const st = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -.05 : e.key === 'ArrowRight' || e.key === 'ArrowDown' ? .05 : 0; if (!st) return; e.preventDefault(); this.split.ratio = Math.max(.25, Math.min(.75, this.split.ratio + st)); this.paneDom(); this.dirty = true; this.kick(); };
+    this.host.append(dv); els.push(dv); this.paneEls = els;
+  }
+  paneOf(target) { if (!this.split) return 0; return this.inPane(1, () => this.target) === target ? 1 : 0; }
+  paneHud(F) {
+    const els = this.paneEls; if (!els || !F) return; const L = this.api.launch(), T = L ? telemetry(L, F.t) : null; if (!T) return;
+    const R = this.paneRects();
+    if (this.paneSig !== R.map(r => r.w + ',' + r.h).join('|')) { this.paneSig = R.map(r => r.w + ',' + r.h).join('|'); this.paneDom(); return; }
+    for (const i of [0, 1]) {
+      const d = els[i], tg = this.inPane(i, () => this.focus ? this.target : null), S = tg === 'booster' ? T.booster : tg === 'ship' || tg === 'pez' ? T.ship : null;
+      const name = tg === 'booster' ? 'Super Heavy' : tg === 'ship' ? (T.stacked ? 'The stack' : 'Starship') : tg === 'pez' ? 'Payload door' : tg === 'tower' ? 'Tower' : 'Free look';
+      const km2 = h => h < 1 ? Math.round(h * 1000) + ' m' : h < 100 ? h.toFixed(1) + ' km' : Math.round(h) + ' km';
+      const val = S ? Math.round(S.speed).toLocaleString('en') + ' km/h · ' + km2(S.alt) : '', st = !S ? '' : tg === 'booster' && (T.cat && T.cat.caught || S.landed && F.catchAt != null) ? 'Caught' : S.landed ? 'Down' : S.n ? S.n + ' engines burning' : 'Coasting';
+      const q = d.querySelectorAll('.gcpn, .gcpv, .gcps'), tx = [name, val, st]; q.forEach((e, k) => { if (e.textContent !== tx[k]) e.textContent = tx[k]; });
+      d.classList.toggle('on', this.split.active === i);
+      // the booster's part is over: say so, and offer the ship
+      const done = tg === 'booster' && F.P.booster && F.t > F.P.booster.tLand + 8, dn = d.querySelector('.gcpdone');
+      if (dn.hidden === done) { dn.hidden = !done; d.querySelector('.gcpdt').textContent = F.catchAt != null ? 'Super Heavy is caught. Its flight is over.' : 'Super Heavy is down. Its flight is over.'; }
+    }
+  }
+  // when Super Heavy turns for home, offer to watch it and the ship side by side (once per flight)
+  promptCheck(F) {
+    const L = F && this.api.launch(), id = L && L.l ? L.l.id : null, asked = this.api.asked || (this.asked = this.asked || {}), want = !!(F && this.canSplit(F) && !this.split && !this.leaving && F.t < F.tSep + 50 && F.t > F.tSep - 1 && !asked[id]);
+    if (want === !!this.promptEl) return;
+    if (!want) { this.promptEl.remove(); this.promptEl = null; return; }
+    const home = F.catchAt != null ? 'back to the tower' : 'down to the sea';
+    const d = document.createElement('div'); d.className = 'gcprompt glass'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Watch both');
+    d.innerHTML = '<span class="mono gcpk">Stage separation</span><span class="gcpq">Super Heavy is heading ' + home + '. Watch it and the ship side by side?</span><span class="gcpb"><button type="button" class="lchip raised gcpy" data-lit="1">Split screen</button><button type="button" class="gcpno gcpnn">Not now</button></span>';
+    const close = () => { asked[id] = true; if (this.promptEl) { this.promptEl.remove(); this.promptEl = null; } };
+    d.querySelector('.gcpy').onclick = () => { close(); this.startSplit(); };
+    d.querySelector('.gcpnn').onclick = close;
+    this.promptEl = d; this.host.append(d);
   }
   // ---------------- per frame ----------------
   loop() {
@@ -558,19 +702,21 @@ export class CloseView {
     this.last = performance.now(); this.raf = requestAnimationFrame(f);
   }
   frame(dt, now) {
-    this.size(); this.tFrame = this.api.now();
+    this.size(); this.tFrame = this.api.now(); this.ins = this.api.inset ? this.api.inset() : null;
     // the textures the app has by now
     this.texSet('elev', this.api.elev, false); if (this.hiImg && !this.tex.elevHi) { this.texSet('elevHi', this.hiImg, false); this.hiAt = performance.now(); } this.texSet('day', this.api.day && this.api.day(), true); this.texSet('night', this.api.night && this.api.night(), true);
-    let mv = false;
-    if (this.fl) { this.stepFly(dt); mv = true; } else for (const s of [this.lon, this.lat, this.ld, this.tilt, this.head]) mv = spStep(s, dt) || mv;
     const F = this.F = this.flight();
-    if (this.focus && !this.fl && (F || this.target === 'sat') && this.tgtPos()) { const p = this.tgtPos(), ll = toLL(p); let lon = ll[0]; while (lon - this.lon.x > 180) lon -= 360; while (lon - this.lon.x < -180) lon += 360; snap(this.lon, lon); snap(this.lat, ll[1]); this.alt = ll[2] - 1; }
+    let mv = this.stepCam(dt, F);
+    if (this.split) mv = this.inPane(1, () => this.stepCam(dt, F)) || mv;
     // fades: in when opened, out when handed back
     if (this.leaving) { this.leaveT += dt; const a = 1 - ease(this.leaveT / .2); this.cv.style.opacity = this.ov.style.opacity = String(a); this.hud.style.opacity = String(a); if (a <= 0) { this.api.done && this.api.done(); return false; } mv = true; }
     else if (this.fadeIn < 1) { this.fadeIn = Math.min(1, this.fadeIn + dt / .18); const a = ease(this.fadeIn); this.cv.style.opacity = this.ov.style.opacity = String(a); this.hud.style.opacity = String(a); mv = true; }
-    const tk = F ? F.t.toFixed(2) : '', mode = this.api.mode(), key = [this.W, this.H, this.lon.x.toFixed(6), this.lat.x.toFixed(6), this.ld.x.toFixed(5), this.tilt.x.toFixed(3), this.head.x.toFixed(3), this.alt.toFixed(9), tk, mode, (this.target === 'sat' && (this.focus || this.fl)) || (this.satA > 0) ? this.api.now() : Math.floor(this.api.now() / 1000), !!this.tex.day, !!this.tex.night, this.api.overKey ? this.api.overKey() : ''].join('|');
+    const tk = F ? F.t.toFixed(2) : '', mode = this.api.mode(), key = [this.W, this.H, this.camKey(), this.split ? this.inPane(1, () => this.camKey()) + '|' + this.split.ratio.toFixed(3) + this.split.active : '', tk, mode, (this.target === 'sat' && (this.focus || this.fl)) || (this.satA > 0) ? this.api.now() : Math.floor(this.api.now() / 1000), !!this.tex.day, !!this.tex.night, this.api.overKey ? this.api.overKey() : ''].join('|');
     if (key === this.fkey && !this.dirty && !this.ramping) return mv || !!this.g;
     this.fkey = key; this.dirty = false;
+    this.promptCheck(F);
+    if (this.split) { this.renderSplit(F, mode); this.api.over && this.api.over(() => [0, 0, false], this.W, this.H, this.dpr); this.api.onChange && this.api.onChange(); return true; }
+    this.vpR = null; this.po = null;
     const v = this.view(); this.vLast = v; this.render(v, F, mode); this.overlay(v, F, mode); this.readout(v, F);
     if (this.api.over && !this.leaving) this.api.over(this.pj(v), this.W, this.H, this.dpr);
     this.api.onChange && this.api.onChange();
@@ -579,7 +725,8 @@ export class CloseView {
   uiLight(v) { return nrm(add(add(mul(v.xA, -.55), mul(v.yA, .62)), mul(v.zA, .56))); }
   render(v, F, mode) {
     const gl = this.gl, md = { ixora: 0, earth: 1, graphite: 2 }[mode] ?? 0, sun = v3(...sunLL(this.api.now())), Ls = this.uiLight(v);
-    gl.viewport(0, 0, this.cv.width, this.cv.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    if (this.vpR) { const [x, y, w, h] = this.vpR; gl.enable(gl.SCISSOR_TEST); gl.scissor(x, y, w, h); gl.viewport(x, y, w, h); } else { gl.disable(gl.SCISSOR_TEST); gl.viewport(0, 0, this.cv.width, this.cv.height); }
+    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     if (!this.tex.elev) return;
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     // halo
@@ -593,7 +740,7 @@ export class CloseView {
     // streamed imagery (Earth only): sharper levels fade in over coarser ones as they arrive
     const nowP = performance.now(); this.ramping = false;
     if (md === 1 && !this.img && !this.imgOff) { try { this.img = new Imagery(gl, (navigator.deviceMemory || 8) < 4 || Math.min(this.W, this.H) < 500 ? 5 : 8); this.img.onLoad = () => { this.dirty = true; this.kick(); }; } catch (e) { this.imgOff = true; } }
-    if (this.img) { const pxDeg = Math.exp(this.ld.x) * 2 * T15 / this.H / D2R; this.ramping = this.img.update(this.lon.x, this.lat.x, pxDeg, md === 1 && this.tex.day); this.img.bind(gl, u, 5, 6); } else {
+    if (this.img) { const pxDeg = Math.exp(this.ld.x) * 2 * T15 / this.H / D2R; if (!this.split || this.inP === this.split.active + 1) this.ramping = this.img.update(this.lon.x, this.lat.x, pxDeg, md === 1 && this.tex.day); this.img.bind(gl, u, 5, 6); } else {
       // no imagery: the array sampler still needs an array texture on its own unit, or the draw is refused
       if (!this.tex.dummyA) { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA8, 1, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); this.tex.dummyA = t; }
       gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tex.dummyA); gl.uniform1i(u.uImg, 5);
@@ -617,7 +764,7 @@ export class CloseView {
     gl.disable(gl.CULL_FACE);
     // every catalogued craft, as on the flat globe, hidden behind the planet
     { const sw = !(this.dbg && this.dbg.noSwarm) && this.api.swarm && this.api.swarm(); if (sw) { if (!this.sw || this.swCat !== sw.cat) { this.sw = makeSwarm(gl, sw.cat) || null; this.swCat = sw.cat; }
-      if (this.sw) { gl.disable(gl.DEPTH_TEST); this.sw.draw({ M: [1, 0, 0, 0, 1, 0, 0, 0, 1], C: [0, 0], VP: [this.cv.width, this.cv.height], R: 1, dpr: this.dpr, PV: v.VP, eye: v.eye, ...sw.o }); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.enable(gl.DEPTH_TEST); gl.useProgram(E.p); } } }
+      if (this.sw) { gl.disable(gl.DEPTH_TEST); this.sw.draw({ M: [1, 0, 0, 0, 1, 0, 0, 0, 1], C: [0, 0], VP: this.vpR ? [this.vpR[2], this.vpR[3]] : [this.cv.width, this.cv.height], R: 1, dpr: this.dpr, PV: v.VP, eye: v.eye, ...sw.o }); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.enable(gl.DEPTH_TEST); gl.useProgram(E.p); } } }
     // the vehicles, each in its own depth range so they stay sharp up close; they fade in as the pearl fades out
     if (F) {
       const env = this.env(md, F.ship.p, sun), Lm = md === 1 ? sun : Ls;
@@ -746,7 +893,12 @@ export class CloseView {
   }
   // the paths over the ground (flown solid and lit, ahead dotted), and a pearl where a vehicle is too small to see
   overlay(v, F, mode) {
-    const c = this.c2, dpr = this.dpr, W = this.W, H = this.H, dark = mode !== 'ixora'; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+    const c = this.c2, dpr = this.dpr, o = this.po || [0, 0]; c.save(); c.setTransform(dpr, 0, 0, dpr, o[0] * dpr, o[1] * dpr);
+    if (this.split) { c.beginPath(); c.rect(0, 0, this.W, this.H); c.clip(); } else c.clearRect(0, 0, this.W, this.H);
+    try { this.overlayIn(v, F, mode); } finally { c.restore(); }
+  }
+  overlayIn(v, F, mode) {
+    const c = this.c2, W = this.W, H = this.H, dark = mode !== 'ixora';
     if (!F) return;
     if (F.catchAt != null && F.boost && F.t > F.catchAt - 40 && F.t < F.catchAt + 12 && !(this.api.panel && this.api.panel())) this.catchCard(c, F, W, H, dark);   // in a replay, the panel shows the catch
     const S = p => (this.occl(v, p) ? null : this.proj(v, p)), ink = dark ? 'rgba(236,232,223,' : 'rgba(29,32,33,', green = dark ? 'rgba(143,247,191,' : 'rgba(21,122,71,';
