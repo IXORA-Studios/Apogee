@@ -1130,7 +1130,8 @@ void main() {
       try {
         const api = {
           mode: () => this.gMode(), now: () => Date.now(), elev: this.texImg, day: () => this.img_day, night: () => this.img_night, motion: () => this.motionOn(),
-          panel: () => !!this.state.rpm,
+          inset: () => { const pn = this.state.rpm && st.querySelector('.rpanel'); if (!pn) return null; const a = st.getBoundingClientRect(), b = pn.getBoundingClientRect(); return b.left > a.left + a.width * .4 ? { r: Math.max(0, a.right - b.left + 8), b: 0 } : { r: 0, b: Math.max(0, a.bottom - b.top + 8) }; },
+          panel: () => !!this.state.rpm, asked: this.splitAsked || (this.splitAsked = {}),
           launch: () => { const L = this.lpSel(); return L ? { P: L.P, l: L.l } : null; }, time: () => { const L = this.lpSel(); return L ? this.lpTime(L) : null; },
           say: t => this.say(t),
           over: (pj, W0, H0, dpr) => this.gDrawOverPJ(pj, W0, H0, dpr),
@@ -1149,6 +1150,10 @@ void main() {
   }
   gFrame(now) {
     const cv = this.gEl, ov = this.ovEl; if (!cv || !ov || !this.tex) return 200;
+    // stage separation on a Starship flight whose booster comes home: offer to watch it and the ship side by side
+    { const L = !this.closeOn ? this.lpSel() : null, B = L && L.P && L.P.starship && L.P.booster, t = B ? this.lpTime(L) : null, id = B ? L.l.id : null;
+      const want = B && t != null && t > B.tSep - 1 && t < B.tSep + 50 && !(this.splitAsked || {})[id] ? id : null;
+      if (want !== (this.state.splitAsk || null)) this.setState({ splitAsk: want }); }
     // the near view was left behind on a page that has since gone (another tab, then back): drop it and draw the flat globe again
     if (this.closeOn && this.closeV && this.closeV.host && !this.closeV.host.isConnected) { const s2 = this.closeV; this.closeV = null; this.closeOn = false; try { s2.dispose(); } catch (e) {} if (this.gv) { this.gv.lon = s2.lon.x; this.gv.lat = s2.lat.x; } this.setState({ closeOn: false }); this.gK = ''; }
     if (this.closeOn && this.closeV && this.closeV.fadeIn >= 1 && !this.closeV.leaving) return 400; // the close view covers it
@@ -1693,7 +1698,10 @@ void main() {
       openPath: (id, from) => this.openPath(id, from),
       ldPath: () => { const w = readWatch(), L = allLaunches().find(x => w[x.id] && launchDayOn(x)); if (L) this.openPath(L.id); },
       ldHide: () => { const w = readWatch(), L = allLaunches().find(x => w[x.id] && launchDayOn(x)); if (L) this.setState({ ldOff: L.id }); },
-      tabNow: !tabOrbit && !tabLaunches && !tabExplore, tabOrbit, tabLaunches, tabExplore, sayFn: this.sayFn || (this.sayFn = t => this.say(t)), darkOn: !!this.props.dark, od: od || { facts: [], chips: [] }, rp, rpEpoch: st.rpEpoch || 0, orows, oUtc: this.p2(new Date().getUTCHours()) + ':' + this.p2(new Date().getUTCMinutes()),
+      tabNow: !tabOrbit && !tabLaunches && !tabExplore, tabOrbit, tabLaunches, tabExplore, sayFn: this.sayFn || (this.sayFn = t => this.say(t)), darkOn: !!this.props.dark, od: od || { facts: [], chips: [] }, rp, rpEpoch: st.rpEpoch || 0,
+      splitAsk: st.splitAsk && !st.closeOn ? { home: (() => { const L = this.lpSel(); return L && L.l && L.l.boosters && L.l.boosters[0] && L.l.boosters[0].landing && /catch|olp|tower/i.test((L.l.boosters[0].landing.kindAbbr || '') + (L.l.boosters[0].landing.whereAbbr || '')) ? 'back to the tower' : 'down to the sea'; })(),
+        yes: this.splitYes || (this.splitYes = () => { const id = this.state.splitAsk; (this.splitAsked = this.splitAsked || {})[id] = true; this.setState({ splitAsk: null }); this.openClose({ split: true }); }),
+        no: this.splitNo || (this.splitNo = () => { (this.splitAsked = this.splitAsked || {})[this.state.splitAsk] = true; this.setState({ splitAsk: null }); }) } : null, orows, oUtc: this.p2(new Date().getUTCHours()) + ':' + this.p2(new Date().getUTCMinutes()),
       gRef: n => { if (!n || n === this.gEl) return; this.gStop(); this.gEl = n; this.gStart(); }, ovRef: n => { if (n) this.ovEl = n; },
       gDown: e => { const v = this.gv; if (!v) return; if (e.pointerType === 'mouse' && (e.shiftKey || e.button === 2)) { e.preventDefault(); this.openClose({ grab: e }); return; } const P = this.gPts || (this.gPts = new Map()); const [x, y] = this.gPt(e); P.set(e.pointerId, { x, y }); v.touch = performance.now(); v.fly = false; try { e.currentTarget.setPointerCapture(e.pointerId); } catch (x2) {} if (st.follow || !st.gTouched) this.setState({ follow: false, gTouched: true });
         if (P.size >= 2) { const [a, b] = [...P.values()], mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2; v.drag = null; v.pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, z0: v.zoom || 1, p: this.gUnproj(mx, my), moved: false }; }

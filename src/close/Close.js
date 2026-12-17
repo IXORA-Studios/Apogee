@@ -428,8 +428,8 @@ export class CloseView {
   dispose() {
     this.alive = false; cancelAnimationFrame(this.raf); clearTimeout(this.to);
     (this.offs || []).forEach(f => f()); try { this.ro && this.ro.disconnect(); } catch (e) {}
-    this.host.classList.remove('gc-on'); this.cv.remove(); this.ov.remove(); this.hud.remove();
-    if (this.crEl) this.crEl.remove(); if (this.img) { try { this.img.dispose(); } catch (e) {} this.img = null; }
+    this.host.classList.remove('gc-on', 'gc-split'); this.cv.remove(); this.ov.remove(); this.hud.remove();
+    if (this.crEl) this.crEl.remove(); if (this.promptEl) this.promptEl.remove(); if (this.paneEls) this.paneEls.forEach(e => e.remove()); if (this.img) { try { this.img.dispose(); } catch (e) {} this.img = null; }
     const x = this.gl && this.gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext();
   }
   // ---------------- the flight ----------------
@@ -441,7 +441,7 @@ export class CloseView {
     const p = yup(s.p), q = yup(s1.p), Y = nrm(p); let X = sub(q, p); X = nrm(sub(X, mul(Y, dot(X, Y)))); const Z = cross(X, Y);
     return (this.SF = { p, X, Y, Z, name: s.name, gen: genOf(s.name) });
   }
-  tgtPos() { if (this.target === 'sat') { const S = this.satFr(); return S ? S.p : null; } const f = this.F || this.flight(); if (!f) return null; if (this.target === 'tower') return f.pad ? add(f.pad.p, mul(f.pad.Y, 70 * M)) : null; if (this.target === 'pez') { const S = f.ship; return add(S.p, add(mul(S.Y, 24 * M), mul(S.Z, 6 * M))); } const T = this.target === 'booster' && f.boost ? f.boost : f.ship; return T.p; }
+  tgtPos() { if (this.target === 'sat') { const S = this.satFr(); return S ? S.p : null; } const f = this.F || this.flight(); if (!f) return null; if (this.target === 'tower') return f.pad ? add(f.pad.p, mul(f.pad.Y, 70 * M)) : null; if (this.target === 'pez') { const S = f.ship; return add(S.p, add(mul(S.Y, 24 * M), mul(S.Z, 6 * M))); } const B = this.target === 'booster' && f.boost, T = B ? f.boost : f.ship; return add(T.p, mul(T.Y, (B ? 36 : f.stacked ? 60 : 25) * M)); }   // the middle of the vehicle, so it sits whole in the frame
   // ---------------- fly-to (van Wijk & Nuij): zoom out, travel, zoom in ----------------
   flyTo(target) {
     this.target = target || 'ship';
@@ -579,12 +579,11 @@ export class CloseView {
     }
     if (dial.childElementCount) { h.append(dial); this.dialEl = dial; }
     const r = document.createElement('span'); r.className = 'gcread mono'; this.readEl = r; h.append(r);
-    if (this.promptEl) h.append(this.promptEl);
     this.paneDom();
   }
   free() { if (!this.focus && !this.fl) return; const p = this.focus ? this.tgtPos() : null; this.fl = null; this.focus = null; if (p) { const ll = toLL(p); snap(this.lon, ll[0]); snap(this.lat, ll[1]); this.setLd(Math.log(Math.exp(this.ld.x) + this.alt)); } this.alt = 0; }
   // ---------------- split screen: Super Heavy and the ship side by side, each its own camera ----------------
-  canSplit(f) { return !!(f && f.P && f.P.starship && f.P.booster && f.boost && !f.stacked); }
+  canSplit(f) { return !!(f && f.P && f.P.starship && f.P.booster && f.boost && f.t > f.P.booster.tSep - 1.5); }   // from the moment of staging (the offer comes a second before)
   camSave() { const o = {}; for (const k of CAMK) o[k] = this[k]; return o; }
   camLoad(o) { for (const k of CAMK) this[k] = o[k]; }
   camKey() { return [this.lon.x.toFixed(6), this.lat.x.toFixed(6), this.ld.x.toFixed(5), this.tilt.x.toFixed(3), this.head.x.toFixed(3), this.alt.toFixed(9), this.focus || ''].join(','); }
@@ -596,8 +595,8 @@ export class CloseView {
   }
   /** the two panes in CSS px: side by side on a wide view, one above the other on a tall one */
   paneRects() {
-    const W = this.FW || this.W, H = this.FH || this.H, r = this.split ? this.split.ratio : .5, g = 2;
-    if (W >= H * .9) { const a = Math.round(W * r); return [{ x: 0, y: 0, w: a - g / 2, h: H }, { x: a + g / 2, y: 0, w: W - a - g / 2, h: H }]; }
+    const ins = this.ins || { r: 0, b: 0 }, W = Math.max(200, (this.FW || this.W) - ins.r), H = Math.max(160, (this.FH || this.H) - ins.b), r = this.split ? this.split.ratio : .5, g = 2;   // the room the page leaves (the replay panel takes the right, or the bottom on a phone)
+    if (W >= H * .9 && W >= 560) { const a = Math.round(W * r); return [{ x: 0, y: 0, w: a - g / 2, h: H }, { x: a + g / 2, y: 0, w: W - a - g / 2, h: H }]; }
     const a = Math.round(H * r); return [{ x: 0, y: 0, w: W, h: a - g / 2 }, { x: 0, y: a + g / 2, w: W, h: H - a - g / 2 }];
   }
   /** run fn as pane i: its size, its place, its camera (pane 0 owns the view's own camera; pane 1 keeps its own) */
@@ -620,7 +619,7 @@ export class CloseView {
   startSplit() {
     const f = this.F || this.flight(); if (!this.canSplit(f) || this.split) return;
     const keep = this.camSave(), mk = () => { const o = this.camSave(); o.lon = sp(this.lon.x); o.lat = sp(this.lat.x); o.ld = sp(this.ld.x); o.tilt = sp(this.tilt.x); o.head = sp(this.head.x); o.fl = null; o.g = null; return o; };
-    this.split = { ratio: .5, cam: mk(), active: 0 }; void keep;
+    this.split = { ratio: .5, cam: mk(), active: 0 }; void keep; this.host.classList.add('gc-split'); this.ins = this.api.inset ? this.api.inset() : null;
     this.inPane(0, () => this.flyTo('booster')); this.inPane(1, () => this.flyTo('ship'));
     this.api.say && this.api.say('Split screen: Super Heavy on the ' + (this.paneRects()[0].w < (this.FW || this.W) ? 'left' : 'top') + ', the ship on the ' + (this.paneRects()[0].w < (this.FW || this.W) ? 'right' : 'bottom') + '. Escape for one view.');
     this.dirty = true; this.hudDraw(); this.kick();
@@ -628,7 +627,7 @@ export class CloseView {
   /** back to one view, keeping pane i's camera */
   endSplit(i = 0) {
     if (!this.split) return; if (i === 1) this.swapPanes(true);
-    this.split = null; this.vpR = null; this.po = null; this.gPane = null; this.size(); this.W = this.FW; this.H = this.FH;
+    this.split = null; this.host.classList.remove('gc-split'); this.vpR = null; this.po = null; this.gPane = null; this.size(); this.W = this.FW; this.H = this.FH;
     const c = this.c2; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, this.ov.width, this.ov.height);
     this.dirty = true; this.hudDraw(); this.kick();
   }
@@ -670,26 +669,26 @@ export class CloseView {
       const d = els[i], tg = this.inPane(i, () => this.focus ? this.target : null), S = tg === 'booster' ? T.booster : tg === 'ship' || tg === 'pez' ? T.ship : null;
       const name = tg === 'booster' ? 'Super Heavy' : tg === 'ship' ? (T.stacked ? 'The stack' : 'Starship') : tg === 'pez' ? 'Payload door' : tg === 'tower' ? 'Tower' : 'Free look';
       const km2 = h => h < 1 ? Math.round(h * 1000) + ' m' : h < 100 ? h.toFixed(1) + ' km' : Math.round(h) + ' km';
-      const val = S ? Math.round(S.speed).toLocaleString('en') + ' km/h · ' + km2(S.alt) : '', st = !S ? '' : tg === 'booster' && T.cat && T.cat.caught ? 'Caught' : S.landed ? 'Down' : S.n ? S.n + ' engines burning' : 'Coasting';
+      const val = S ? Math.round(S.speed).toLocaleString('en') + ' km/h · ' + km2(S.alt) : '', st = !S ? '' : tg === 'booster' && (T.cat && T.cat.caught || S.landed && F.catchAt != null) ? 'Caught' : S.landed ? 'Down' : S.n ? S.n + ' engines burning' : 'Coasting';
       const q = d.querySelectorAll('.gcpn, .gcpv, .gcps'), tx = [name, val, st]; q.forEach((e, k) => { if (e.textContent !== tx[k]) e.textContent = tx[k]; });
       d.classList.toggle('on', this.split.active === i);
       // the booster's part is over: say so, and offer the ship
       const done = tg === 'booster' && F.P.booster && F.t > F.P.booster.tLand + 8, dn = d.querySelector('.gcpdone');
-      if (dn.hidden === done) { dn.hidden = !done; d.querySelector('.gcpdt').textContent = T.cat ? 'Super Heavy is caught. Its flight is over.' : 'Super Heavy has landed. Its flight is over.'; }
+      if (dn.hidden === done) { dn.hidden = !done; d.querySelector('.gcpdt').textContent = F.catchAt != null ? 'Super Heavy is caught. Its flight is over.' : 'Super Heavy is down. Its flight is over.'; }
     }
   }
   // when Super Heavy turns for home, offer to watch it and the ship side by side (once per flight)
   promptCheck(F) {
-    const L = F && this.api.launch(), id = L && L.l ? L.l.id : null, want = !!(F && this.canSplit(F) && !this.split && F.t < F.tSep + 50 && F.t > F.tSep - 1 && !(this.asked && this.asked[id]));
+    const L = F && this.api.launch(), id = L && L.l ? L.l.id : null, asked = this.api.asked || (this.asked = this.asked || {}), want = !!(F && this.canSplit(F) && !this.split && !this.leaving && F.t < F.tSep + 50 && F.t > F.tSep - 1 && !asked[id]);
     if (want === !!this.promptEl) return;
     if (!want) { this.promptEl.remove(); this.promptEl = null; return; }
     const home = F.catchAt != null ? 'back to the tower' : 'down to the sea';
     const d = document.createElement('div'); d.className = 'gcprompt glass'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Watch both');
-    d.innerHTML = '<span class="mono gcpk">Stage separation</span><span class="gcpq">Super Heavy is heading ' + home + '. Watch it and the ship side by side?</span><span class="gcpb"><button type="button" class="lchip raised gcpy" data-lit="1">Split screen</button><button type="button" class="lquiet gcpnn">Not now</button></span>';
-    const close = () => { (this.asked = this.asked || {})[id] = true; if (this.promptEl) { this.promptEl.remove(); this.promptEl = null; } };
+    d.innerHTML = '<span class="mono gcpk">Stage separation</span><span class="gcpq">Super Heavy is heading ' + home + '. Watch it and the ship side by side?</span><span class="gcpb"><button type="button" class="lchip raised gcpy" data-lit="1">Split screen</button><button type="button" class="gcpno gcpnn">Not now</button></span>';
+    const close = () => { asked[id] = true; if (this.promptEl) { this.promptEl.remove(); this.promptEl = null; } };
     d.querySelector('.gcpy').onclick = () => { close(); this.startSplit(); };
     d.querySelector('.gcpnn').onclick = close;
-    this.promptEl = d; this.hud.append(d);
+    this.promptEl = d; this.host.append(d);
   }
   // ---------------- per frame ----------------
   loop() {
@@ -703,7 +702,7 @@ export class CloseView {
     this.last = performance.now(); this.raf = requestAnimationFrame(f);
   }
   frame(dt, now) {
-    this.size(); this.tFrame = this.api.now();
+    this.size(); this.tFrame = this.api.now(); this.ins = this.api.inset ? this.api.inset() : null;
     // the textures the app has by now
     this.texSet('elev', this.api.elev, false); if (this.hiImg && !this.tex.elevHi) { this.texSet('elevHi', this.hiImg, false); this.hiAt = performance.now(); } this.texSet('day', this.api.day && this.api.day(), true); this.texSet('night', this.api.night && this.api.night(), true);
     const F = this.F = this.flight();
