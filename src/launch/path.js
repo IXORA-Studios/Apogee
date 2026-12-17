@@ -54,10 +54,11 @@ export function launchPath(l) {
   let booster = null;
   const b = (l.boosters || [])[0], tSep = find(ev, /stage sep|hot.?stag|meco/i, 0);
   if (b && b.landing && b.landing.attempt && tSep != null) {
-    const L = b.landing, tLand = find(ev, /catch|touchdown|splash/i, tSep + 30) ?? find(ev, /landing(?!\s*burn)/i, tSep + 30) ?? find(ev, /landing/i, tSep + 30) ?? tSep + 420;   // the moment it is down, not the burn before
+    const L = b.landing, bev = ev.filter(e => e[0] < tSep + 1800 && !/starship|\bship\b|stage 2|seco/i.test(e[1]));   // the booster's own events, not the ship's catch hours later
+    const tLand = find(bev, /catch|touchdown|splash/i, tSep + 30) ?? find(bev, /landing(?!\s*burn)/i, tSep + 30) ?? find(bev, /landing/i, tSep + 30) ?? tSep + 420;   // the moment it is down, not the burn before
     let gL = null;
     if (L.lat != null && L.lon != null) gL = ecef(L.lat, L.lon);
-    else if (/^(RTLS|catch)$/i.test(L.kindAbbr || '') || /^LZ|landing zone|tower|mechazilla|chopstick|\bpad\b/i.test((L.whereAbbr || '') + ' ' + (L.where || ''))) gL = p0;
+    else if (/^(RTLS|catch)$/i.test(L.kindAbbr || '') || /^LZ|^OL[MP]\b|landing zone|launch mount|tower|mechazilla|chopstick|\bpad\b/i.test((L.whereAbbr || '') + ' ' + (L.where || ''))) gL = p0;
     else if (L.km) { const k = L.km / R_E; gL = [0, 1, 2].map(i => p0[i] * Math.cos(k) + d0[i] * Math.sin(k)); }
     if (gL) {
       const s0 = at(tSep), g0 = spin(nrm(spin(s0.p, -tSep)), 0); // where it separated, over the ground at that moment (Earth-fixed)
