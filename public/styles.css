@@ -296,3 +296,41 @@ body{margin:0}
 }
 .gccredit{position:absolute;left:14px;bottom:10px;z-index:3;font-size:9.5px;letter-spacing:.04em;color:rgba(236,232,223,.72);text-decoration:none;text-shadow:0 1px 2px rgba(0,0,0,.5);max-width:calc(100% - 28px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.gccredit:hover{color:#fff;text-decoration:underline}
 @container (min-width:900px){.gccredit{left:48px;bottom:16px}}
+/* Wide windows: the side panel is frosted glass floating over the page, not a column beside it. The hero's background
+   (planet, haze, fuse light, topo field) and the globe run on under it to the window's edge; content, the globe and
+   the sky chart are laid out in the space the panel leaves (--pw: the panel and its margin). */
+@container (min-width:900px){
+  .ap .xcontent{--pw:426px}   /* a container query styles what is inside the container, never .ap itself */
+  .ap:not(.ambient) .body{position:relative}
+  .ap:not(.ambient) .side{position:absolute;right:26px;top:10px;bottom:16px;width:400px;margin:0!important;z-index:3;
+    background:rgba(250,249,245,.62)!important;-webkit-backdrop-filter:blur(22px) saturate(1.25);backdrop-filter:blur(22px) saturate(1.25);
+    border:1px solid rgba(255,255,255,.7);box-shadow:inset 0 1px 0 #fff,0 22px 50px -18px rgba(29,32,33,.35)!important}
+  .ap.dk:not(.ambient) .side{background:rgba(22,24,25,.58)!important;border-color:rgba(236,232,223,.1);box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 22px 50px -18px rgba(0,0,0,.7)!important}
+  .ap:not(.ambient) .side::after{content:"";position:absolute;inset:0;border-radius:inherit;background-image:url(tex/grain.svg);opacity:.55;mix-blend-mode:multiply;pointer-events:none;z-index:0}
+  .ap.dk:not(.ambient) .side::after{mix-blend-mode:screen;opacity:.18}
+  .ap:not(.ambient) .side>*{position:relative;z-index:1}
+  .ap:not(.ambient) .hero{padding-right:calc(48px + var(--pw))!important}
+  .ap:not(.ambient) .hero .edge{margin-right:calc(-48px - var(--pw))!important;--G:calc(96px + var(--pw))}
+  .ap:not(.ambient) .hero .skybig{right:var(--pw)}
+  .ap:not(.ambient):not(.rpm) .okeys{right:calc(var(--pw) + 24px)}
+  .ap:not(.ambient):not(.rpm) .omenu{right:calc(var(--pw) + 24px)}
+  .ap:not(.ambient) .gcprompt{left:calc((100% - var(--pw)) / 2)}
+}
+/* The light reaches the layers inside a key. --sx --sy --hx --hy are registered as not inherited (so a change restyles
+   only the lit element), which left the prism and the glass under it at angle 0: the same ring whatever the pointer did.
+   They now take the key's values, so the prism sits on the side away from the light and swings as the pointer moves. */
+.lens .pr,.lens .gl,.lens .gl::after,.lens .gl .hi{--sx:inherit;--sy:inherit;--hx:inherit;--hy:inherit}
+/* Keys on hover: no rainbow bar under the button. The key sinks a little into the surface (the walls throw more shadow
+   inward) and the walls glow with the prism, which diffuses inward from the rim on the side away from the light, the
+   same language as the switch and the lens. Dark: a white beam with colour only at its edges. */
+.key{overflow:hidden}
+.key::after{inset:0;left:0;right:0;bottom:0;height:auto;border-radius:inherit;--hx:inherit;--hy:inherit;
+  background:conic-gradient(from calc(atan2(var(--hy,0),var(--hx,0)) + 163deg),rgba(184,150,240,0) 0deg,#b896f0 30deg,#82b4fa 70deg,#5adcaa 110deg,#fad76e 150deg,#faa078 185deg,rgba(250,160,120,0) 215deg,rgba(184,150,240,0) 360deg);
+  filter:blur(5px);-webkit-mask:linear-gradient(180deg,#000,rgba(0,0,0,.18) 38%,rgba(0,0,0,.18) 62%,#000);mask:linear-gradient(180deg,#000,rgba(0,0,0,.18) 38%,rgba(0,0,0,.18) 62%,#000);
+  mix-blend-mode:multiply;transition:opacity .24s cubic-bezier(.45,.05,.35,1)}
+.key:hover::after,.key:focus-visible::after{opacity:.55}
+.dk .key::after{background:conic-gradient(from calc(atan2(var(--hy,0),var(--hx,0)) + 163deg),rgba(255,255,255,0) 0deg,rgba(184,150,240,.9) 34deg,#fff 70deg,#fff 140deg,rgba(250,160,120,.9) 180deg,rgba(255,255,255,0) 215deg,rgba(255,255,255,0) 360deg);mix-blend-mode:screen}
+.dk .key:hover::after,.dk .key:focus-visible::after{opacity:.4}
+.key.raised:hover{transform:translateY(.5px);box-shadow:inset calc(var(--sx,0)*2px) calc(1px + var(--sy,0)*2px) 5px rgba(36,48,44,.2),inset calc(var(--hx,0)*1px) calc(var(--hy,0)*1px) 0 rgba(255,255,255,.9),calc(var(--sx,0)*1px) calc(var(--sy,0)*1px) 3px rgba(36,48,44,.12)}
+.dk .key.raised:hover{box-shadow:inset calc(var(--sx,0)*2px) calc(1px + var(--sy,0)*2px) 6px rgba(0,0,0,.55),inset calc(var(--hx,0)*1px) calc(var(--hy,0)*1px) 0 rgba(255,255,255,.1),calc(var(--sx,0)*1px) calc(var(--sy,0)*1px) 3px rgba(0,0,0,.4)}
+.key>*{position:relative;z-index:1}

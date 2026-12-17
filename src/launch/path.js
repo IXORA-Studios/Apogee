@@ -35,20 +35,46 @@ export function launchPath(l) {
   const tS = find(ev, /seco|sec[o0]-1|engine cutoff/i, 60) ?? (starship ? 520 : 540), hI = starship ? 180 : 200, vI = 7.6;
   const tEnt = starship ? find(ev, /^entry|reentry|atmospheric entry/i, tS) : null;
   const tEnd = Math.max(ev.length ? ev[ev.length - 1][0] : tS + 600, tS + 60);
+  // a ship that comes home to the tower: its entry ends over the pad, caught by the chopsticks
+  const shipC = tEnt != null ? find(ev, /(star)?ship\s*catch|catch.*(star)?ship/i, tEnt) : null, tE = shipC ?? tEnd;
+  const tLbS = shipC != null ? (find(ev, /landing burn|flip/i, shipC - 120) ?? shipC - 18) : null, tF = shipC != null ? Math.max(tEnt + 30, shipC - 150) : null;
   const nO = Math.sqrt(398600.4 / Math.pow(R_E + hI, 3)); // rad/s once in orbit
   // ascent: height rises fast then flattens; speed grows toward orbital at cutoff; distance is its integral
   // the first minute climbs from rest (a rocket clears its tower in about 8 s and passes max-Q near 12-15 km), then the curve above takes over
   const asc = t => { const x = Math.max(0, Math.min(1, t / tS)), e = 1 - Math.exp(-Math.pow(x / .15, 2)); return { h: hI * (1 - Math.pow(1 - x, 1.6)) * e, v: vI * Math.pow(x, 1.5), s: vI * tS * Math.pow(x, 2.5) / 2.5 * e }; };
   const sI = asc(tS).s / R_E;
-  const at = t => {
-    let th, h, v;
+  const hEnt = u => hI * (1 - u * u * (3 - 2 * u)) * (1 - .6 * u);
+  // home to the tower: from the end of the hot part of entry a steady belly-flop fall at about 80 m/s, then the flip and
+  // landing burn from 1.2 km, slowing to a stop where the chopsticks take it
+  const hHome = t => { const hF = hEnt(Math.min(1, (tF - tEnt) / Math.max(60, shipC - tEnt))), hL = 1.2;
+    if (t < tLbS) return hF + (hL - hF) * (t - tF) / Math.max(1, tLbS - tF);
+    const Tb = Math.max(4, shipC - tLbS), x = Math.min(1, (t - tLbS) / Tb), vb = Math.min(.08, 3 * hL / Tb); return Math.max(0, hL * (2 * x * x * x - 3 * x * x + 1) - vb * Tb * (x * x * x - 2 * x * x + x)); };
+  // the ground under the plotted path (Earth-fixed, unit), its arc angle, height and speed, before any steering home
+  const raw = t => {
+    let th, h, v, sT = 0;
     if (t <= tS) { const a = asc(Math.max(0, t)); th = a.s / R_E; h = a.h; v = a.v; }
-    else { th = sI + nO * (t - tS); h = hI; v = vI;
-      // entry: the air takes the speed away (it reaches the water slow), so the ground covered grows ever more slowly
-      if (tEnt != null && t > tEnt) { const Dn = Math.max(60, tEnd - tEnt), u = Math.min(1, (t - tEnt) / Dn); h = hI * (1 - u * u * (3 - 2 * u)) * (1 - .6 * u); v = vI * Math.pow(1 - u, 1.6); th = sI + nO * (tEnt - tS) + nO * Dn * (1 - Math.pow(1 - u, 2.6)) / 2.6; } }
-    const k = 1 + h / R_E, c = Math.cos(th), s = Math.sin(th), q = [0, 1, 2].map(i => (p0[i] * c + d0[i] * s) * k);
+    else { th = sI + nO * (t - tS); h = hI; v = vI; sT = t - tS;
+      // entry: the air takes the speed away (it reaches the water slow), so the ground covered grows ever more slowly,
+      // and the air carries it round with the turning Earth: once down it stays put, it does not drift at the Earth's spin
+      if (tEnt != null && t > tEnt) { const Dn = Math.max(60, tE - tEnt), u = Math.min(1, (t - tEnt) / Dn), w = Dn * (1 - Math.pow(1 - u, 2.6)) / 2.6; h = hEnt(u); v = vI * Math.pow(1 - u, 1.6); th = sI + nO * (tEnt - tS) + nO * w; sT = tEnt - tS + w;
+        if (shipC != null && t > tF) h = hHome(t); } }
+    const c = Math.cos(th), s = Math.sin(th);
     // the climb is laid out over the turning ground (a rocket starts with the Earth's spin); the orbit turns away from it
-    return { p: spin(q, Math.max(0, t - tS)), h, v, dr: th * R_E };
+    return { g: spin([0, 1, 2].map(i => p0[i] * c + d0[i] * s), Math.max(0, sT)), th, h, v };
+  };
+  // a ship caught at the tower: over the hours in orbit the ground track is eased round the Earth's axis (far too slowly to
+  // see) so that its entry ends over the pad, arriving from the west as a real return does; what is left (a little in
+  // latitude) is taken out over the entry
+  let home = null;
+  const homeFix = () => { if (home) return home; const G = nrm(raw(tE).g), lonG = Math.atan2(G[1], G[0]), lonP = Math.atan2(p0[1], p0[0]);
+    let b = lonP - lonG; b = Math.atan2(Math.sin(b), Math.cos(b)); const R1 = spin(G, -b / W_E), ax = [R1[1] * p0[2] - R1[2] * p0[1], R1[2] * p0[0] - R1[0] * p0[2], R1[0] * p0[1] - R1[1] * p0[0]];
+    const sn = Math.hypot(...ax), ang = Math.atan2(sn, R1[0] * p0[0] + R1[1] * p0[1] + R1[2] * p0[2]); return (home = { b, ax: sn > 1e-12 ? ax.map(x => x / sn) : [0, 0, 1], ang }); };
+  const rot = (v, k, a) => { const c = Math.cos(a), s = Math.sin(a), d = k[0] * v[0] + k[1] * v[1] + k[2] * v[2], x = [k[1] * v[2] - k[2] * v[1], k[2] * v[0] - k[0] * v[2], k[0] * v[1] - k[1] * v[0]]; return [0, 1, 2].map(i => v[i] * c + x[i] * s + k[i] * d * (1 - c)); };
+  const at = t => {
+    const r = raw(t); let g = r.g;
+    if (shipC != null && t > tS) { const H = homeFix(), f = Math.min(1, (t - tS) / Math.max(1, tEnt - tS)); g = spin(g, -H.b * f / W_E);
+      if (t > tEnt) { const u = Math.min(1, (t - tEnt) / Math.max(60, tE - tEnt)); g = rot(g, H.ax, H.ang * (1 - Math.pow(1 - u, 2.6))); } }
+    const k = 1 + r.h / R_E; return { p: g.map(x => x * k), h: r.h, v: r.v, dr: r.th * R_E };
   };
   // the booster: from separation back along a short arc to where it lands (a ship downrange, a pad, the tower)
   let booster = null;
@@ -88,5 +114,5 @@ export function launchPath(l) {
     }
   }
   const marks = ev.filter(e => e[0] > 0 && e[0] <= tEnd).map(e => ({ t: e[0], name: e[1], booster: booster && e[0] > booster.tSep && /boostback|entry burn|landing|catch|booster/i.test(e[1]) && !/ship|seco|deploy/i.test(e[1]) }));
-  return { at, booster, marks, tS, tEnd, pad: p0, inc: g.inc, why: g.why, hI, starship };
+  return { at, booster, marks, tS, tEnd, pad: p0, inc: g.inc, why: g.why, hI, starship, shipCatch: shipC };
 }

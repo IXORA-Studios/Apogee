@@ -45,6 +45,9 @@ self.addEventListener('fetch', e => {
       .catch(() => caches.match(r.mode === 'navigate' ? './' : r, { ignoreSearch: true, ignoreVary: true })));
     return;
   }
+  // a file asked for by a newer version than this worker knows (the page came from a new deploy first): the network, never an old copy
+  { const f = u.href.startsWith(SCOPE) ? u.href.slice(SCOPE.length).split('?')[0] : null, v = u.searchParams.get('v');
+    if (f && v && VERS[f] && v !== VERS[f]) { e.respondWith(fetch(r)); return; } }
   // everything else is named by its content, so the cached copy is always right
   e.respondWith(caches.match(r, { ignoreSearch: true, ignoreVary: true }).then(hit => hit || fetch(r).then(res => { if (res.ok && res.status === 200) { const c = res.clone(); caches.open(APP).then(x => x.put(keyOf(r.url) || r, c)); } return res; })));
 });

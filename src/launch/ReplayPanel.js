@@ -99,6 +99,8 @@ function Catch({ c, dark }) {
 export class ReplayPanel extends Component {
   constructor(p) { super(p); this.state = { t: p.start ?? 0, playing: false, sp: SPEEDS[0], pick: null, auto: null }; this.last = 0; }
   componentWillUnmount() { cancelAnimationFrame(this.rf); }
+  // the drum hands itself over through `api` (Preact 11 passes `ref` on as a prop, so a ref never reached it and Play and speed did nothing)
+  drumRef = d => { this.drum = d; if (d && SPEEDS[d.state.sp] !== this.state.sp) this.setState({ sp: SPEEDS[d.state.sp] }); };   // show the speed the drum really plays at
   onTime = s => {
     this.t = s; this.props.onTime && this.props.onTime(s);
     const now = performance.now();
@@ -128,7 +130,7 @@ export class ReplayPanel extends Component {
           <button class="rpk rpsp raised mono" data-lit="1" aria-label=${'Replay speed: ' + this.state.sp + ' times'} onClick=${() => this.drum && this.drum.speed()}>${this.state.sp}×</button>
         </div>
       </div>
-      <div class="rpdrum"><${VDrum} ref=${d => (this.drum = d)} l=${l} dark=${dark} preview=${true} replay=${true} start=${start} autoplay=${true} onTime=${this.onTime} onPlay=${on => this.setState({ playing: on })} onSpeed=${sp => this.setState({ sp })} /></div>
+      <div class="rpdrum"><${VDrum} api=${this.drumRef} l=${l} dark=${dark} preview=${true} replay=${true} start=${start} autoplay=${true} onTime=${this.onTime} onPlay=${on => this.setState({ playing: on })} onSpeed=${sp => this.setState({ sp })} /></div>
       <div class="rpcards">
         ${stages.filter(([w]) => w === open).map(card)}
         ${T && T.cat ? html`<${Catch} c=${T.cat} dark=${dark} />` : null}
