@@ -3,6 +3,9 @@ import { Component } from 'preact';
 import { catalog, onCatalog, ecef, facts, swarmAt, gmst as realGmst, GROUP_LABEL, find } from '../sky/catalog';
 import { makeSwarm } from '../sky/swarm';
 import { launchDayOn, inPlan } from '../launch/LaunchDay.js';
+// @ts-ignore
+import { eventTitle } from '../launch/ics.mjs';
+import { LimbFX, spring } from './limbfx.js';
 // launches whose day can be on: the coming ones, and those Launch Library has already moved to its recent list while
 // their plan still runs (a ship a day in orbit)
 const dayLaunches = () => { const up = allLaunches(), ids = new Set(up.map(l => l.id)); return [...up, ...recentLaunches().filter(l => !ids.has(l.id))]; };
@@ -137,7 +140,7 @@ export class Logic extends Component {
     };
     this.lloop = loop; this.raf = requestAnimationFrame(loop);
   }
-  componentWillUnmount() { window.removeEventListener('keydown', this.onPalKey, true); window.removeEventListener('pointerdown', this.onPalPress, true); window.removeEventListener('popstate', this.onHist); window.removeEventListener('hashchange', this.onHist); this.offTips && this.offTips(); this.offSnd && this.offSnd(); this.offFirst && this.offFirst(); clearTimeout(this.lto); clearTimeout(this.gTo); window.removeEventListener('resize', this.onDoorResize); this.offIn && this.offIn(); this.offHome && this.offHome(); this.offSt && this.offSt(); this.offLL && this.offLL(); this.offCat && this.offCat(); clearInterval(this.iv); clearTimeout(this.nt); cancelAnimationFrame(this.raf); cancelAnimationFrame(this.lr); cancelAnimationFrame(this.lq); this.gStop(); clearTimeout(this.idT); this.limbTok = -1; window.removeEventListener('keydown', this.onKey); document.removeEventListener('fullscreenchange', this.onFs); if (this.bodyEl) this.bodyEl.removeEventListener('scroll', this.onScroll); try { this.ro && this.ro.disconnect(); this.io && this.io.disconnect(); } catch (e) {} this.releaseWake(); }
+  componentWillUnmount() { window.removeEventListener('keydown', this.onPalKey, true); window.removeEventListener('pointerdown', this.onPalPress, true); window.removeEventListener('popstate', this.onHist); window.removeEventListener('hashchange', this.onHist); this.offTips && this.offTips(); this.offSnd && this.offSnd(); this.offFirst && this.offFirst(); clearTimeout(this.lto); clearTimeout(this.gTo); window.removeEventListener('resize', this.onDoorResize); this.offIn && this.offIn(); this.offHome && this.offHome(); this.offSt && this.offSt(); this.offLL && this.offLL(); this.offCat && this.offCat(); clearInterval(this.iv); clearTimeout(this.nt); cancelAnimationFrame(this.raf); cancelAnimationFrame(this.lr); cancelAnimationFrame(this.lq); this.fx && this.fx.remove(); this.fx = null; this.gStop(); clearTimeout(this.idT); this.limbTok = -1; window.removeEventListener('keydown', this.onKey); document.removeEventListener('fullscreenchange', this.onFs); if (this.bodyEl) this.bodyEl.removeEventListener('scroll', this.onScroll); try { this.ro && this.ro.disconnect(); this.io && this.io.disconnect(); } catch (e) {} this.releaseWake(); }
   componentDidUpdate(pp) {
     if (this.state.rpm && ((this.state.tab || 'now') !== 'orbit' || !String(this.state.osel || '').startsWith('L:'))) this.exitRp();
     if (pp.tab !== this.props.tab && this.props.tab && TAB_OF_PROP(this.props.tab) !== this.state.tab) this.setState({ tab: TAB_OF_PROP(this.props.tab) });
@@ -501,11 +504,13 @@ export class Logic extends Component {
     if (!el) return;
     if (!this.tex || !p) return;
     const W0 = el.clientWidth, H0 = el.clientHeight; if (!W0 || !H0) return;
-    const dpr = Math.min(2, window.devicePixelRatio || 1), sig = [W0, H0, p.lat, p.lon, dpr].join('|'); if (sig === this.topoSig) return; this.topoSig = sig;
+    // the ground is centred on the planet: in the space the side window leaves on a wide window
+    const pw = this.sideW();
+    const dpr = Math.min(2, window.devicePixelRatio || 1), sig = [W0, H0, pw, p.lat, p.lon, dpr].join('|'); if (sig === this.topoSig) return; this.topoSig = sig;
     const W = Math.round(W0 * dpr), H = Math.round(H0 * dpr), cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
     const tex = this.tex, TW = this.TW, TH = this.TH;
     const smp = (la, lo, ch) => { let x = ((lo + 180) / 360) * TW - .5, y = Math.min(TH - 1.001, Math.max(0, ((90 - la) / 180) * TH - .5)); x = ((x % TW) + TW) % TW; const x0 = x | 0, y0 = y | 0, x1 = (x0 + 1) % TW, fx = x - x0, fy = y - y0, A = tex[(y0 * TW + x0) * 4 + ch], B = tex[(y0 * TW + x1) * 4 + ch], C = tex[((y0 + 1) * TW + x0) * 4 + ch], D = tex[((y0 + 1) * TW + x1) * 4 + ch]; return ((A * (1 - fx) + B * fx) * (1 - fy) + (C * (1 - fx) + D * fx) * fy) / 255; };
-    const k = Math.max(W0 / 20, 14), cs = Math.cos(p.lat * Math.PI / 180), ox = W0 * .5, oy = H0 * .8;
+    const k = Math.max(W0 / 20, 14), cs = Math.cos(p.lat * Math.PI / 180), ox = (W0 - pw) * .5, oy = H0 * .8;
     const st = 6, nx = Math.ceil(W0 / st) + 1, ny = Math.ceil(H0 / st) + 1, hg = new Float32Array(nx * ny), mg = new Float32Array(nx * ny);
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const la = p.lat - (j * st - oy) / k, lo = p.lon + (i * st - ox) / (k * cs); hg[j * nx + i] = smp(la, lo, 0) * 8848; mg[j * nx + i] = smp(la, lo, 1); }
     const T = [[], [0, 3], [0, 1], [1, 3], [1, 2], [0, 3, 1, 2], [0, 2], [2, 3], [2, 3], [0, 2], [0, 1, 2, 3], [1, 2], [1, 3], [0, 1], [0, 3], []];
@@ -517,31 +522,59 @@ export class Logic extends Component {
         for (let q = 0; q < sg.length; q += 2) { const u = E[sg[q]], w = E[sg[q + 1]]; P.moveTo(u[0] * dpr, u[1] * dpr); P.lineTo(w[0] * dpr, w[1] * dpr); }
       }
     };
-    const fade = g.createLinearGradient(0, 0, 0, H); fade.addColorStop(0, 'rgba(0,0,0,.28)'); fade.addColorStop(.55, 'rgba(0,0,0,.8)'); fade.addColorStop(1, '#000');
-    g.strokeStyle = fade; g.lineCap = 'round';
-    const thin = new Path2D(), bold = new Path2D(), coast = new Path2D();
-    for (let lv = 500; lv < 6000; lv += 500) iso(hg, lv, lv % 1500 ? thin : bold);
-    iso(mg, .5, coast);
-    g.lineWidth = .7 * dpr; g.stroke(thin); g.lineWidth = 1 * dpr; g.stroke(bold); g.lineWidth = 1.4 * dpr; g.stroke(coast);
-    // a faint graticule every 5 degrees, so open sea still reads as ground under the light
-    g.globalAlpha = .3; g.lineWidth = .7 * dpr; g.setLineDash([1.5 * dpr, 5 * dpr]); const gr = new Path2D();
-    for (let lo = Math.ceil((p.lon - ox / (k * cs)) / 5) * 5; lo <= p.lon + (W0 - ox) / (k * cs); lo += 5) { const x = (ox + (lo - p.lon) * k * cs) * dpr; gr.moveTo(x, 0); gr.lineTo(x, H); }
-    for (let la = Math.floor((p.lat + oy / k) / 5) * 5; la >= p.lat - (H0 - oy) / k; la -= 5) { const y = (oy - (la - p.lat) * k) * dpr; gr.moveTo(0, y); gr.lineTo(W, y); }
-    g.stroke(gr);
+    // the lines of one ground (or of two grounds part way from one to the other), with the graticule at alpha ga
+    const paint = (g, H1, M1, ga) => {
+      const fade = g.createLinearGradient(0, 0, 0, H); fade.addColorStop(0, 'rgba(0,0,0,.28)'); fade.addColorStop(.55, 'rgba(0,0,0,.8)'); fade.addColorStop(1, '#000');
+      g.strokeStyle = fade; g.lineCap = 'round'; g.setLineDash([]); g.globalAlpha = 1;
+      const thin = new Path2D(), bold = new Path2D(), coast = new Path2D();
+      for (let lv = 500; lv < 6000; lv += 500) iso(H1, lv, lv % 1500 ? thin : bold);
+      iso(M1, .5, coast);
+      g.lineWidth = .7 * dpr; g.stroke(thin); g.lineWidth = 1 * dpr; g.stroke(bold); g.lineWidth = 1.4 * dpr; g.stroke(coast);
+      if (ga <= 0) return;
+      // a faint graticule every 5 degrees, so open sea still reads as ground under the light
+      g.globalAlpha = .3 * ga; g.lineWidth = .7 * dpr; g.setLineDash([1.5 * dpr, 5 * dpr]); const gr = new Path2D();
+      for (let lo = Math.ceil((p.lon - ox / (k * cs)) / 5) * 5; lo <= p.lon + (W0 - ox) / (k * cs); lo += 5) { const x = (ox + (lo - p.lon) * k * cs) * dpr; gr.moveTo(x, 0); gr.lineTo(x, H); }
+      for (let la = Math.floor((p.lat + oy / k) / 5) * 5; la >= p.lat - (H0 - oy) / k; la -= 5) { const y = (oy - (la - p.lat) * k) * dpr; gr.moveTo(0, y); gr.lineTo(W, y); }
+      g.stroke(gr); g.globalAlpha = 1; g.setLineDash([]);
+    };
+    paint(g, hg, mg, 1);
+    const here = p.lat.toFixed(3) + ',' + p.lon.toFixed(3), old = this.topoG, moved = this.topoLL && this.topoLL !== here;
+    this.topoLL = here; this.topoG = { hg, mg, nx, ny, W0, H0 };
+    const flow = moved && old && old.nx === nx && old.ny === ny && old.W0 === W0 && old.H0 === H0 && this.motionOn() && el.parentNode;
+    // a new site: the contour lines flow into the new pad's relief, each easing to its new shape on the planet's spring.
+    // Drawn on a canvas the shape of the layer, in the layer's colours, for the 0.8 s; then the new mask takes over.
+    let fl = null;
+    if (flow) {
+      const ov = document.createElement('canvas'); ov.width = W; ov.height = H; ov.setAttribute('aria-hidden', 'true');
+      const cs0 = getComputedStyle(el); ov.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0;opacity:' + cs0.opacity;
+      el.parentNode.insertBefore(ov, el); el.style.visibility = 'hidden';
+      const og = ov.getContext('2d'), hx = parseFloat(cs0.getPropertyValue('--hx')) || 0, ang = (118 + hx * 60 - 90) * Math.PI / 180;
+      const len = Math.abs(W * Math.cos(ang)) + Math.abs(H * Math.sin(ang)), cx2 = W / 2, cy2 = H / 2;
+      const grad = og.createLinearGradient(cx2 - Math.cos(ang) * len / 2, cy2 - Math.sin(ang) * len / 2, cx2 + Math.cos(ang) * len / 2, cy2 + Math.sin(ang) * len / 2);
+      [[0, '#b7a6ea'], [.24, '#8cc6ec'], [.48, '#86dcb8'], [.72, '#efd28a'], [1, '#eaa6c6']].forEach(([o, c]) => grad.addColorStop(o, c));
+      const hT = new Float32Array(nx * ny), mT = new Float32Array(nx * ny), tok = this.topoFlowTok = (this.topoFlowTok || 0) + 1;
+      let t0 = 0, last = -1, aDone = false, mDone = false;
+      const end = () => { ov.remove(); el.style.visibility = ''; }, tryEnd = () => { if (aDone && mDone) end(); };
+      const frame = now => {
+        if (tok !== this.topoFlowTok || !ov.isConnected) { end(); return; }
+        if (!t0) t0 = now; if (last >= 0 && now - last < 32) { requestAnimationFrame(frame); return; } last = now;
+        const x = Math.min(1, (now - t0) / 800), e = spring(x);
+        for (let i = 0; i < hT.length; i++) { hT[i] = old.hg[i] + (hg[i] - old.hg[i]) * e; mT[i] = old.mg[i] + (mg[i] - old.mg[i]) * e; }
+        og.globalCompositeOperation = 'source-over'; og.clearRect(0, 0, W, H); paint(og, hT, mT, Math.max(0, (e - .6) / .4));
+        og.globalCompositeOperation = 'source-in'; og.fillStyle = grad; og.fillRect(0, 0, W, H);
+        if (x < 1) requestAnimationFrame(frame); else { aDone = true; tryEnd(); }
+      };
+      requestAnimationFrame(frame);
+      fl = { done: () => { mDone = true; tryEnd(); } };
+    }
     // encoded off the main thread; the mask goes on when it is ready (a frame or two later), the old one is let go after
     const apply = blob => {
-      if (!blob || this.topoSig !== sig || !el.isConnected) return;
-      const obj = URL.createObjectURL(blob), url = 'url(' + obj + ')', prev = el.style.maskImage || el.style.webkitMaskImage, here = p.lat.toFixed(3) + ',' + p.lon.toFixed(3), moved = this.topoLL && this.topoLL !== here, old = this.topoURL;
-      this.topoLL = here; this.topoURL = obj;
-      const drop = () => { if (old) URL.revokeObjectURL(old); };
-    // a new site: the old ground's lines dissolve while the new ones surface (0.9 s, the S-curve)
-    if (moved && prev && prev !== 'none' && this.motionOn() && el.parentNode && el.animate) {
-      const gh = el.cloneNode(false), op = getComputedStyle(el).opacity, ease = 'cubic-bezier(.45,.05,.35,1)';
-      gh.style.webkitMaskImage = prev; gh.style.maskImage = prev; el.parentNode.insertBefore(gh, el);
-      gh.animate([{ opacity: op, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(1.035)' }], { duration: 900, easing: ease, fill: 'forwards' }).onfinish = () => { gh.remove(); drop(); };
-      el.animate([{ opacity: 0, transform: 'scale(.97)' }, { opacity: op, transform: 'scale(1)' }], { duration: 900, easing: ease });
-    } else setTimeout(drop, 100);
-    el.style.webkitMaskImage = url; el.style.maskImage = url;
+      if (!blob || this.topoSig !== sig || !el.isConnected) { fl && fl.done(); return; }
+      const obj = URL.createObjectURL(blob), url = 'url(' + obj + ')', oldUrl = this.topoURL;
+      this.topoURL = obj;
+      el.style.webkitMaskImage = url; el.style.maskImage = url;
+      setTimeout(() => { if (oldUrl) URL.revokeObjectURL(oldUrl); }, 100);
+      fl && fl.done();
     };
     if (cv.toBlob) cv.toBlob(apply, 'image/png'); else fetch(cv.toDataURL('image/png')).then(r => r.blob()).then(apply);
   }
@@ -1373,36 +1406,54 @@ void main() {
       onTime: s => { if (!this.state.rpm) this.lpSetT(s, t0); }, rpTime: s => this.lpSetT(s, t0), onReplay: s => this.enterRp(s), start: this.lpS == null ? null : this.lpS };
   }
   poke() { if (!this.state.amb) return; if (this.state.idle) this.setState({ idle: false }); clearTimeout(this.idT); this.idT = setTimeout(() => { if (this.state.amb) this.setState({ idle: true }); }, 2600); }
+  /** the width the side window takes off the planet on a wide window (the globe, its contours and the pad's name centre
+   * in what is left); none on a phone, in ambient, or when the window is narrow */
+  sideW() { const r = this.rootEl; return r && r.clientWidth >= 900 && !r.classList.contains('ambient') ? 426 : 0; }
   drawLimb() {
     const cv = this.limbEl, p = this.lp; if (!cv || !this.tex || !p) return;
     const W0 = cv.clientWidth, H0 = cv.clientHeight; if (!W0 || !H0) return;
     // on a wide window the side panel floats over the right of the planet: centre and size it in the part left visible
-    const pw = this.rootEl && this.rootEl.clientWidth >= 900 && !this.rootEl.classList.contains('ambient') ? 426 : 0;
+    const pw = this.sideW();
     const dpr = Math.min(2, window.devicePixelRatio || 1), W = Math.round(W0 * dpr), H = Math.round(H0 * dpr), Wv = Math.round((W0 - pw) * dpr);
     const sig = [W, H, Wv, p.lat, p.lon, Math.round(p.t / 6e5), p.dark].join('|'); if (sig === this.limbSig) return; this.limbSig = sig;
-    const site = p.lat + ',' + p.lon, reveal = this.motionOn() && site !== this.limbSite; this.limbSite = site;
-    const o = { lat: p.lat, lon: p.lon, t: p.t, dark: p.dark, rF: 1.4, top: Math.round(10 * dpr), padY: .3, relief: 14, s: dpr, vw: Wv };
-    const buf = new Uint8ClampedArray(W * H * 4), mem = {}, tok = this.limbTok = (this.limbTok || 0) + 1, ctx = cv.getContext('2d'), band = Math.round(18 * dpr);
-    let done = H, shown = H, t0 = 0, r = null, padOn = false;
-    const setPad = () => { if (padOn || !r) return; padOn = true; this.setState({ pad: r.pad ? { x: r.pad.x / dpr, y: r.pad.y / dpr } : null, texOn: true }); };
-    // rows a..b out of the buffer; the top rows get the green scan, which only lights the planet, never the sky
-    const put = (a, b, tint) => {
-      if (b <= a) return; const img = new ImageData(buf.slice(a * W * 4, b * W * 4), W, b - a);
-      if (tint) { const d = img.data, bh = Math.min(b - a, band); for (let y = 0; y < bh; y++) { const k = Math.pow(1 - y / bh, 2.2) * .92, tr = 63 + 80 * k, tg = 224 + 23 * k, tb = 138 + 53 * k; for (let x = 0, i = y * W * 4; x < W; x++, i += 4) { if (!d[i + 3]) continue; d[i] += (tr - d[i]) * k; d[i + 1] += (tg - d[i + 1]) * k; d[i + 2] += (tb - d[i + 2]) * k; } } }
-      ctx.putImageData(img, 0, a);
+    const site = p.lat + ',' + p.lon, o = { lat: p.lat, lon: p.lon, t: p.t, dark: p.dark, rF: 1.4, top: Math.round(10 * dpr), padY: .3, relief: 14, s: dpr, vw: Wv };
+    // I1: the first planet of an opening gathers out of its points; a new pad turns the planet to it; anything else
+    // (a resize, the time, the look, coming back to Now) just draws. Reduced motion: the planet fades in.
+    const motion = this.motionOn(), prev = this.limbO, moved = prev && prev.site !== site && prev.W === W && prev.H === H && prev.Wv === Wv;
+    let mode = !prev && !this.gathered ? (motion ? 'gather' : 'fade') : moved && motion ? 'turn' : 'draw';
+    this.limbO = { ...o, site, W, H, Wv };
+    if (mode !== 'draw' && mode !== 'fade') { try { const host = cv.parentElement && cv.parentElement.parentElement; if (!this.fx || this.fx.host !== host) { this.fx && this.fx.remove(); this.fx = new LimbFX(host); } if (!this.fx.ensure(this.tex, this.TW, this.TH)) mode = 'draw'; } catch (e) { console.warn(e); mode = 'draw'; } }
+    if (this.fx && mode === 'draw') this.fx.stop();
+    const buf = new Uint8ClampedArray(W * H * 4), mem = {}, tok = this.limbTok = (this.limbTok || 0) + 1, ctx = cv.getContext('2d');
+    let done = H, r = null, fxDone = mode === 'draw' || mode === 'fade', drawn = false;
+    const pin = () => this.pinEl, lbl = () => this.padLblEl;
+    if (mode === 'gather' || mode === 'turn') { cv.style.opacity = '0'; [pin(), lbl()].forEach(e => { if (e) e.style.opacity = '0'; }); if (!this.state.texOn) this.setState({ texOn: true }); }
+    // the pin lands last: a small pearl drop onto the pad, then its name
+    const land = () => {
+      this.setState({ pad: r && r.pad ? { x: r.pad.x / dpr, y: r.pad.y / dpr } : null, texOn: true }, () => {
+        const pe = pin(), le = lbl(); if (pe) pe.style.opacity = ''; if (le) le.style.opacity = '';
+        if (mode === 'draw' || !motion) return;
+        if (pe && pe.animate) pe.animate([{ transform: 'translateY(-16px) scale(.55)', opacity: 0 }, { transform: 'translateY(1.5px) scale(1.08)', opacity: 1, offset: .62 }, { transform: 'none', opacity: 1 }], { duration: 420, easing: 'cubic-bezier(.45,.05,.35,1)' });
+        if (le && le.animate) le.animate([{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: 300, delay: 120, easing: 'cubic-bezier(.45,.05,.35,1)', fill: 'backwards' });
+      });
     };
-    const step = now => {
+    // the drawn planet takes over once both it and the move are done
+    const show = () => {
+      if (tok !== this.limbTok || !fxDone || !r || done > 0 || drawn) return; drawn = true;
+      cv.width = W; cv.height = H; ctx.putImageData(new ImageData(buf, W, H), 0, 0);
+      if (mode === 'fade') { cv.style.transition = 'none'; cv.style.opacity = '0'; void cv.offsetWidth; cv.style.transition = 'opacity .4s cubic-bezier(.45,.05,.35,1)'; cv.style.opacity = '1'; }
+      else { cv.style.transition = ''; cv.style.opacity = ''; }
+      if (mode === 'gather' || mode === 'turn') this.fx.fade(mode === 'turn' ? 160 : 220);
+      land();
+    };
+    if (mode === 'fade') this.gathered = true;
+    if (mode === 'gather') { this.gathered = true; this.fx.gather(o, W, H, () => { fxDone = true; show(); }); }
+    else if (mode === 'turn') this.fx.turn(prev, o, W, H, () => { fxDone = true; show(); });
+    const step = () => {
       if (tok !== this.limbTok || !this.tex) return;
-      if (!t0) { t0 = now; if (reveal) { cv.width = W; cv.height = H; this.setState({ texOn: true }); } }
       const end = performance.now() + 9;
       while (done > 0 && performance.now() < end) { const a = Math.max(0, done - 12); r = this.limbPx(this.tex, this.TW, this.TH, W, H, o, buf, a, done, mem); done = a; }
-      if (reveal) {
-        const y = Math.max(done, Math.round(H * (1 - (now - t0) / 1400)), 0);
-        put(y, Math.min(H, shown + band), true); shown = y;
-        if (r && r.pad && y <= r.pad.y) setPad();
-        if (y > 0) this.lr = requestAnimationFrame(step); else { put(0, Math.min(H, band + 1), false); setPad(); }
-      } else if (done > 0) this.lr = requestAnimationFrame(step);
-      else { cv.width = W; cv.height = H; ctx.putImageData(new ImageData(buf, W, H), 0, 0); setPad(); }
+      if (done > 0) this.lr = requestAnimationFrame(step); else show();
     };
     cancelAnimationFrame(this.lr); this.lr = requestAnimationFrame(step);
   }
@@ -1629,6 +1680,23 @@ void main() {
     else if (sc.startsWith('Moved') && !st.movedSeen) banner = { cut: 'pearl', title: 'Moved 2 h later.', text: 'Now ' + this.siteTime(tms, ev.tz) + ' ' + ev.tzn + ', was ' + this.siteTime(tms - 2 * H * 1000, ev.tz) + '.', act: () => this.setState({ movedSeen: true }), actLabel: 'Seen' };
     else if (sky) banner = { cut: 'lit', title: 'Sky mode.', text: 'Dimmed so your eyes stay used to the dark.', act: () => this.setState({ skyLeft: true, skyPreview: false }), actLabel: 'Leave' };
     const rows = E.filter(e => e.id !== ev.id).map(e => { const d = new Date(st.start + e.off * 1000), wd = st.watched[e.id]; return { ...e, when: this.dayStr(d) + ' · ' + this.p2(d.getHours()) + ':' + this.p2(d.getMinutes()), inTxt: wd ? 'Watching' : 'in ' + this.inStr(e.off - el), tagColor: wd ? (dark ? '#8ff7bf' : '#157a47') : 'var(--q)', pick: () => this.setState({ sel: e.id === 'ss' ? null : e.id, skyPreview: false }) }; });
+    // the side window (N2): the launch after the hero as a tall slice with its rocket, and the coming week as an island of
+    // bars in 3-hour slots (dim: gone; tall: launches; lit: the slice's), with the next few listed under it
+    const nx = rows[0] || null, lNx = nx && String(nx.id).startsWith('ll:') ? launchById(nx.id.slice(3)) : null;
+    const dhm = s => { if (s <= 0) return 'now'; const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return (d ? d + 'd ' : '') + (d || h ? h + 'h ' : '') + this.p2(m) + 'm'; };
+    const nslice = nx ? { name: lNx && /starship/i.test(lNx.rocket || '') && /flight\s*\d+/i.test(lNx.mission || '') ? eventTitle(lNx) : nx.name, sub: nx.vehicle, site: nx.site, cd: dhm(nx.off - el), when: nx.when.toUpperCase(), rocket: lNx ? lNx.rocket : nx.vehicle, pick: nx.pick,
+      label: 'Next up: ' + nx.name + ', ' + nx.vehicle + ', ' + nx.when + ', in ' + this.inStr(nx.off - el) } : null;
+    const week = (() => {
+      const d0 = new Date(st.now); d0.setHours(0, 0, 0, 0); const t0 = d0.getTime(), slot = 3 * 36e5, n = 56, seen = new Set();
+      const all = sc === 'Live' ? [...allLaunches(), ...recentLaunches()].map(l => ({ t: Date.parse(l.net), id: 'll:' + l.id })) : E.map(e => ({ t: st.start + e.off * 1000, id: e.id }));
+      const inW = all.filter(x => x.t >= t0 && x.t < t0 + n * slot && !seen.has(x.id) && seen.add(x.id)), cnt = Array(n).fill(0), nowI = (st.now - t0) / slot;
+      inW.forEach(x => cnt[Math.floor((x.t - t0) / slot)]++);
+      const lit = nx ? Math.floor((st.start + nx.off * 1000 - t0) / slot) : -1, list = rows.slice(1, 4), shown = new Set([ev.id, nx && nx.id, ...list.map(r => r.id)]);
+      const left = inW.filter(x => x.t >= st.now).length;
+      return { bars: cnt.map((c, i) => ({ cls: i === lit ? 'lit' : c ? (t0 + (i + 1) * slot <= st.now ? 'did' : 'up') : i + 1 <= nowI ? 'past' : '', h: i === lit ? 100 : c ? Math.min(100, 46 + 18 * c) : 0 })),
+        days: Array.from({ length: 7 }, (_, k) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][(d0.getDay() + k) % 7]), nowX: (nowI / n * 100).toFixed(2) + '%', left, total: inW.length, list,
+        more: inW.filter(x => x.t >= st.now && !shown.has(x.id)).length, aria: left + ' launches still to come in the next 7 days, ' + inW.length + ' in all' };
+    })();
     const pt = new Date(st.start + passOff * 1000);
     const leadTxt = ['10 min', '1 h', '1 day'][st.lead], okC = dark ? '#8ff7bf' : '#157a47';
     // every launch you watch (not only this week's), soonest first; a tap opens it here if it's in the strip, else in Launches
@@ -1726,7 +1794,7 @@ void main() {
       glowBg, hazeBg, glowCls: motion ? 'breath' : '',
       helpOpen: st.helpOpen && gauge && !ambient, toggleHelp: () => { const o = !st.helpOpen; this.setState({ helpOpen: o }); try { localStorage.setItem('apogee.fuseHelp', '1'); } catch (e) {} },
       sky, skyBead, skyBigRef: n => { if (!n || n === this.skyBigEl) return; this.skyBigEl = n; requestAnimationFrame(() => this.paintSky()); }, skyMiniRef: n => { if (!n || n === this.skyMiniEl) return; this.skyMiniEl = n; requestAnimationFrame(() => this.paintSky()); }, skyLabel: 'ISS pass: appears WNW about 10 degrees up, climbs to 64 degrees in the south-south-west, and is gone ESE five and a half minutes later', planetOp: sky ? 0 : 1, limbBg, fallbackOp: st.texOn ? 0 : 1, limbShadow: dark ? 'inset 0 1.5px 0 rgba(255,255,255,.16)' : 'inset 0 1.5px 0 #fff',
-      limbRef: n => { if (!n || n === this.limbEl) return; this.limbSig = ''; this.limbSite = ''; this.limbEl = n; }, scanRef: n => { this.scanEl = n; }, pinX, pinY, padLabelTop, padLabel,
+      limbRef: n => { if (!n || n === this.limbEl) return; this.limbSig = ''; this.limbO = null; this.limbEl = n; }, pinRef: n => { this.pinEl = n; }, padLblRef: n => { this.padLblEl = n; }, scanRef: n => { this.scanEl = n; }, pinX, pinY, padLabelTop, padLabel, padR: this.sideW() + 'px',
       // launch day: a launch you watch takes over Now from 2 h before liftoff until an hour after (Hide for now puts Now back)
       ld: (() => { const w = readWatch(); return dayLaunches().filter(L => w[L.id] && launchDayOn(L) && st.ldOff !== L.id).sort((a, b) => Date.parse(a.net) - Date.parse(b.net))[0] || null; })(),
       ldOpen: () => { const w = readWatch(), L = dayLaunches().find(x => w[x.id] && launchDayOn(x)); this.navGo({ tab: 'launches', launch: L ? L.id : null }, 'Now'); },
@@ -1766,7 +1834,7 @@ void main() {
       gHint: st.zHint ? (/Mac|iPhone|iPad/.test(navigator.platform || '') ? 'Hold ⌘ and scroll to zoom' : 'Hold Ctrl and scroll to zoom') : st.gTouched ? '' : 'Drag to turn · Ctrl + scroll or pinch to zoom · tap space to clear',
       followOn: st.follow ? 'true' : 'false', followCls: st.follow ? 'on' : '', followLabel: this.isStarlinkSel() ? 'Fly to this Starlink' : String(st.osel).startsWith('L:') ? ((this.lpSel() || {}).P && this.lpSel().P.starship ? 'Fly to Starship and Super Heavy' : st.follow ? 'Stop following' : 'Follow the rocket') : st.osel === 'stl' || st.osel === 'none' || String(st.osel).startsWith('g:') ? 'Pick a craft to follow it' : st.follow ? 'Stop following' : 'Follow ' + ({ iss: 'the ISS', css: 'Tiangong', hst: 'Hubble' }[st.osel] || ''),
       toggleFollow: () => { if (st.osel === 'stl' || st.osel === 'none' || String(st.osel).startsWith('g:')) return; if (this.isStarlinkSel()) { this.openClose({ sat: true }); return; } { const L = this.lpSel(); if (L && L.P && L.P.starship) { this.openClose({ ship: true }); return; } } this.setState({ follow: !st.follow }); if (this.gv) { this.gv.fly = false; this.gv.touch = performance.now(); } },
-      rows, watchRows, watchEmpty: !watchRows.length, orbRef: n => { if (!n || n === this.orbEl) return; this.orbSig = ''; this.orbEl = n; }, passTime: (LP && new Date(LP.rise).toDateString() !== new Date().toDateString() && new Date(LP.rise).getHours() >= 6 ? new Date(LP.rise).toLocaleDateString('en', { weekday: 'short' }) + ' ' : '') + this.p2(pt.getHours()) + ':' + this.p2(pt.getMinutes()),
+      rows, nslice, week, watchRows, watchEmpty: !watchRows.length, orbRef: n => { if (!n || n === this.orbEl) return; this.orbSig = ''; this.orbEl = n; }, passTime: (LP && new Date(LP.rise).toDateString() !== new Date().toDateString() && new Date(LP.rise).getHours() >= 6 ? new Date(LP.rise).toLocaleDateString('en', { weekday: 'short' }) + ' ' : '') + this.p2(pt.getHours()) + ':' + this.p2(pt.getMinutes()),
       passNeedHome: sc === 'Live' && !home, passNone: sc === 'Live' && !!home && !LP, askHome: () => askHome().then(ok => { if (!ok) this.say('Location is off for this site. Allow it in the browser to see passes.'); }),
       passHead: (() => { if (!LP) return 'Tonight over home'; const d = new Date(LP.rise), h = d.getHours(), dd = Math.round((new Date(d.toDateString()) - new Date(new Date(st.now).toDateString())) / 864e5); return dd === 0 && h >= 12 || dd === 1 && h < 4 ? 'Tonight over home' : dd <= 1 && h >= 4 && h < 12 ? (dd === 0 ? 'This morning over home' : 'Tomorrow morning over home') : 'Next over home'; })(),
       passLine: Math.max(1, Math.round(pDur / 60)) + ' min · from ' + Lb.r + ', up to ' + Lb.he + '° in the ' + Lb.h + ', gone ' + Lb.g,

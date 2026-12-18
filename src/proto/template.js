@@ -3,6 +3,7 @@ import { html } from './html.js';
 import { LaunchesTab } from '../launch/LaunchesTab.js';
 import { LaunchDay, Drum } from '../launch/LaunchDay.js';
 import { ReplayPanel } from '../launch/ReplayPanel.js';
+import { rocketArt } from './rockets.js';
 
 export default function template(v) {
   return html`<div class="ap ${v.rootCls}" ref=${v.rootRef} onPointerMove=${v.onMove} onPointerLeave=${v.onLeave} onPointerDown=${v.onDown}>
@@ -62,7 +63,7 @@ ${v.banner ? html`
 <div role="status" class="sunk nonamb xbanner" data-lit="1" style="margin:6px 20px 0;padding:10px 12px 10px 14px;border-radius:14px;display:flex;align-items:center;gap:12px;font-size:13px;color:var(--ink2)"><span class="seam ${v.banner.cut}" style="width:4px;height:18px;flex:0 0 auto"></span><span style="flex:1"><b style="color:var(--ink)">${v.banner.title}</b> ${v.banner.text}</span>${v.banner.act ? html`<button onClick=${v.banner.act} style="min-height:36px;padding:0 6px;border:0;background:none;font:inherit;font-size:13px;font-weight:600;color:var(--ink);cursor:pointer">${v.banner.actLabel}</button>` : null}</div>
 ` : null}
 
-<div class="xcontent" style="flex:1;min-height:0;position:relative">
+<div class=${"xcontent" + (v.tabNow ? " xnow" : "")} style="flex:1;min-height:0;position:relative">
 <span class="dwp dwt" aria-hidden="true"></span><span class="dwp dwb" aria-hidden="true"></span>
 <div class="body" ref=${v.bodyRef} style="position:absolute;inset:0;display:flex;flex-direction:column;overflow-y:auto">
 ${v.tabNow ? html`
@@ -128,34 +129,41 @@ ${v.sky ? html`
 <div style="position:absolute;left:-50%;width:200%;top:10px;height:900px;border-radius:50%;background:${v.limbBg};box-shadow:${v.limbShadow};opacity:${v.fallbackOp}"></div>
 <canvas ref=${v.limbRef} style="position:absolute;left:0;top:0;width:100%;height:100%;display:block"></canvas>
 
-<div data-lit="1" style="position:absolute;left:${v.pinX};top:${v.pinY};width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:radial-gradient(circle at calc(36% + var(--hx,0)*22%) calc(30% + var(--hy,0)*22%),#fff,#d9d3e6 55%,#b8a6e0);box-shadow:0 0 0 2px #141617,calc(var(--sx,0)*2px) calc(2px + var(--sy,0)*2px) 6px rgba(36,48,44,.45)"></div>
-<div class="mono" style="position:absolute;left:0;right:0;top:${v.padLabelTop};text-align:center;color:var(--ink)">${v.padLabel}</div>
+<div data-lit="1" ref=${v.pinRef} style="position:absolute;left:${v.pinX};top:${v.pinY};width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:radial-gradient(circle at calc(36% + var(--hx,0)*22%) calc(30% + var(--hy,0)*22%),#fff,#d9d3e6 55%,#b8a6e0);box-shadow:0 0 0 2px #141617,calc(var(--sx,0)*2px) calc(2px + var(--sy,0)*2px) 6px rgba(36,48,44,.45)"></div>
+<div class="mono padlbl" ref=${v.padLblRef} style="position:absolute;left:0;right:${v.padR};top:${v.padLabelTop};text-align:center;color:var(--ink)">${v.padLabel}</div>
 </div>
 </div>
 `}
 </section>
 
-<section class="side" aria-label="This week and tonight" style="padding:6px 20px 24px;flex-direction:column;gap:10px;box-sizing:border-box">
-<div class="sidein" ref=${v.sideRef}>
-<div class="xsech" style="padding-top:4px"><span class="mono">This week</span><button class="xgo" onClick=${v.nav.launches}>All launches ›</button></div>
-${(v.rows || []).map((r) => html`
-<button class="raised row" data-lit="1" onClick=${r.pick} style="display:flex;align-items:center;gap:12px;min-height:64px;padding:10px 14px;border-radius:16px;text-align:left;width:100%">
-<span class="sunk" data-lit="1" style="width:40px;height:40px;border-radius:12px;display:grid;place-items:center;flex:0 0 auto"><svg width="20" height="20" aria-hidden="true"><use href="#${r.glyph}"></use></svg></span>
-<span style="flex:1;min-width:0"><span style="display:block;font-weight:600;font-size:15px">${r.name}</span><span style="display:block;font-size:13px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${r.vehicle} · ${r.site}</span></span>
-<span style="text-align:right;flex:0 0 auto"><span style="display:block;font-family:'Red Hat Mono',monospace;font-size:13px">${r.when}</span><span class="mono" style="display:block;color:${r.tagColor}">${r.inTxt}</span></span>
-</button>
-`)}
-<div class="xsech"><span class="mono">${v.passHead}</span><button class="xgo" onClick=${v.nav.orbit}>ISS on the globe ›</button></div>
-${v.passNeedHome ? html`<div class="sunk" data-lit="1" style="border-radius:18px;padding:16px">
+<section class="side nside" aria-label="Next up, this week and tonight">
+${v.nslice ? html`<button class="gt nslice" onClick=${v.nslice.pick} aria-label=${v.nslice.label}>
+<span class="nstab mono" aria-hidden="true">01</span>
+<span class="nstx"><span class="mono nsg">Next up</span><span class="nsn">${v.nslice.name}</span><span class="nss">${v.nslice.sub}<br/>${v.nslice.site}</span></span>
+<span class="nsr" aria-hidden="true"><i class="nsglow"></i>${rocketArt(v.nslice.rocket, 380, v.nslice.name)}</span>
+<span class="nsc"><span class="mono">In</span><span class="nscd">${v.nslice.cd}</span><span class="mono nsw">${v.nslice.when}</span></span>
+</button>` : null}
+<div class="sidein nstack" ref=${v.sideRef}>
+<div class="gt ntile">
+<div class="xsech"><span class="mono">This week</span><button class="xgo" onClick=${v.nav.launches}>All launches ›</button></div>
+<div class="nwc"><span class="nwn">${v.week.left}</span><span class="nwt">to go · ${v.week.total} in the next 7 days</span></div>
+<div class="nwb" role="img" aria-label=${v.week.aria}>${v.week.bars.map((b) => html`<i class=${b.cls} style=${b.h ? 'height:' + b.h + '%' : ''}></i>`)}<b style=${'left:' + v.week.nowX}></b></div>
+<div class="nwd mono" aria-hidden="true">${v.week.days.map((d) => html`<span>${d}</span>`)}</div>
+<div class="nwl">${v.week.list.map((r) => html`<button class="nwr" onClick=${r.pick}><span class="nwrn"><b>${r.name}</b><span>${r.vehicle} · ${r.site}</span></span><span class="nwrt">${r.when}<span style=${'color:' + r.tagColor}>${r.inTxt}</span></span></button>`)}</div>
+${v.week.more ? html`<div class="nwm">and ${v.week.more} more this week</div>` : null}
+</div>
+<div class="gt ntile">
+<div class="xsech"><span class="mono">${v.passHead}</span><button class="xgo" onClick=${v.nav.orbit} aria-label="The ISS on the globe">The globe ›</button></div>
+${v.passNeedHome ? html`<div class="ntb">
 <div style="font-weight:600;font-size:15px">See the ISS cross your sky</div>
 <div style="font-size:13px;color:var(--ink2);margin-top:4px;line-height:1.4">Apogee works out when it passes over and whether you can see it. Your location stays on this device.</div>
 <button class="raised key" data-lit="1" onClick=${v.askHome} style="margin-top:12px;font-weight:600;min-height:44px;padding:0 18px">Use my location</button>
 </div>
-` : v.passNone ? html`<div class="sunk" data-lit="1" style="border-radius:18px;padding:16px">
+` : v.passNone ? html`<div class="ntb">
 <div style="font-weight:600;font-size:15px">No visible ISS pass in the next 4 days</div>
 <div style="font-size:13px;color:var(--ink2);margin-top:4px;line-height:1.4">It crosses in daylight or in Earth’s shadow for now. This updates by itself.</div>
 </div>
-` : html`<div class="sunk" data-lit="1" style="border-radius:18px;padding:14px 16px">
+` : html`<div class="ntb">
 <div style="display:flex;gap:14px;align-items:center">
 <div ref=${v.skyMiniRef} aria-hidden="true" style="width:112px;height:72px;flex:0 0 auto"></div>
 <div style="min-width:0"><div style="font-weight:600;font-size:15px">ISS · ${v.passTime}</div><div style="font-size:13px;color:var(--ink2);margin-top:2px">${v.passLine}</div><div class="mono" style="margin-top:6px;color:var(--ink)">Visible · sunlit, sky dark</div></div>
@@ -164,8 +172,10 @@ ${v.passNeedHome ? html`<div class="sunk" data-lit="1" style="border-radius:18px
 <button onClick=${v.previewSky} style="margin-top:6px;min-height:36px;padding:0;border:0;background:none;font:inherit;font-size:13px;color:var(--ink2);cursor:pointer;text-decoration:underline;text-underline-offset:4px">Preview Sky mode</button>
 </div>
 `}
+</div>
+<div class="gt ntile">
 <div class="xsech"><span class="mono">In orbit now</span><button class="xgo" onClick=${v.nav.globe}>The globe ›</button></div>
-<div class="sunk" data-lit="1" style="border-radius:18px;padding:14px 16px;display:flex;gap:16px;align-items:center">
+<div class="ntb" style="display:flex;gap:16px;align-items:center">
 <span class="orb" aria-hidden="true">
 <svg viewBox="0 0 120 120" class="ob"><g transform="translate(60 60) rotate(-26)"><ellipse rx="53" ry="19" fill="none" stroke="var(--q)" stroke-width=".8" stroke-dasharray="1.5 3" opacity=".7"></ellipse></g><g transform="translate(60 60) rotate(-14)"><ellipse rx="52" ry="13" fill="none" stroke="var(--q)" stroke-width=".8" stroke-dasharray="1.5 3" opacity=".5"></ellipse></g></svg>
 <canvas ref=${v.orbRef}></canvas>
@@ -177,8 +187,10 @@ ${v.passNeedHome ? html`<div class="sunk" data-lit="1" style="border-radius:18px
 <button class="xname mono" onClick=${v.nav.starlink} style="font-weight:400">${v.slUp}<svg width="12" height="12" aria-hidden="true" style="transform:rotate(-90deg);opacity:.6"><use href="#ic-chev"></use></svg></button>
 </div>
 </div>
+</div>
+<div class="gt ntile">
 <div class="xsech"><span class="mono">Your watch list</span>${v.watchEmpty ? null : html`<button class="xgo" onClick=${v.nav.watching}>All watched ›</button>`}</div>
-${v.watchEmpty ? html`<div class="sunk" data-lit="1" style="border-radius:18px;padding:14px 16px;font-size:13px;line-height:1.45;color:var(--ink2)">Nothing yet. Tap <b style="color:var(--ink)">Watch</b> on a launch: it lands here and in your calendar, and moves when the launch moves.<button class="raised key" data-lit="1" onClick=${v.nav.launches} style="display:flex;margin-top:12px;font-weight:600;min-height:44px;padding:0 18px">Find a launch to watch</button></div>` : null}
+${v.watchEmpty ? html`<div class="ntb" style="font-size:13px;line-height:1.45;color:var(--ink2)">Nothing yet. Tap <b style="color:var(--ink)">Watch</b> on a launch: it lands here and in your calendar, and moves when the launch moves.<button class="raised key" data-lit="1" onClick=${v.nav.launches} style="display:flex;margin-top:12px;font-weight:600;min-height:44px;padding:0 18px">Find a launch to watch</button></div>` : null}
 ${(v.watchRows || []).map((wr) => html`
 <button class="raised row" data-lit="1" onClick=${wr.pick} style="display:flex;align-items:center;gap:12px;min-height:60px;padding:10px 14px;border-radius:16px;text-align:left;width:100%">
 <span class="seam ${wr.cut}" style="width:4px;height:28px;flex:0 0 auto"></span>
@@ -187,6 +199,8 @@ ${(v.watchRows || []).map((wr) => html`
 </button>
 `)}
 </div>
+</div>
+<div class="nfade" aria-hidden="true"></div>
 </section>
 ` : null}
 ${v.tabLaunches ? html`<${LaunchesTab} say=${v.sayFn} dark=${v.darkOn} openPath=${v.openPath} />` : null}

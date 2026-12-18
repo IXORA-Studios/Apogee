@@ -3,7 +3,7 @@ import { Starbase } from './starbase';
 import { Plumes, Trails, Puffs, ENGINES } from './plume';
 import { Imagery, IMAGERY_GLSL, EOX } from './imagery';
 import { makeSwarm } from '../sky/swarm';
-import { flightAt, add, sub, mul, dot, cross, nrm, v3, toLL, yup, frame, ease } from './flight';
+import { flightAt, add, sub, mul, dot, cross, nrm, v3, toLL, yup, frame, ease, CATCH } from './flight';
 import { telemetry } from '../launch/telemetry.js';
 // The close view: the In orbit globe seen through a real camera, so it can tilt toward the horizon, turn, and come
 // down to the surface (Google-Earth style), and so a Starship flight can be seen up close: ship and Super Heavy as
@@ -13,7 +13,6 @@ import { telemetry } from '../launch/telemetry.js';
 // Loaded only when first used. Draws only while something moves.
 
 const RE_KM = 6371, HR = 8848 / 6371000, M = 1 / 6371000, D2R = Math.PI / 180, T15 = Math.tan(15 * D2R);
-const BOOSTER_H = 71; // Super Heavy's height
 // a view's camera, as fields of the view: split screen keeps a second set for its other pane
 const CAMK = ['lon', 'lat', 'ld', 'tilt', 'head', 'alt', 'focus', 'target', 'fl', 'g'];
 const ICON = {
@@ -931,7 +930,7 @@ export class CloseView {
   catchCard(c, F, W, H, dark) {
     const w = Math.min(232, W - 28), h = 196, x0 = W - w - 14, y0 = H - h - 14, ink = dark ? 'rgba(236,232,223,' : 'rgba(29,32,33,', green = dark ? '#8ff7bf' : '#157a47';
     const pad = F.pad, B = F.boost, rel = sub(B.p, pad.p), hM = dot(rel, pad.Y) / M, off = [dot(rel, pad.X) / M, dot(rel, pad.Z) / M], dH = Math.hypot(...off);
-    const armY = 101, over = hM - 36.5, open = F.arms.open, caught = F.t >= F.catchAt;
+    const armY = 101, over = hM - CATCH, open = F.arms.open, caught = F.t >= F.catchAt;
     c.save(); c.globalAlpha = Math.min(1, (F.t - (F.catchAt - 40)) / 2, (F.catchAt + 12 - F.t) / 2);
     // the card: frosted, a hairline, the grain is the page's
     c.fillStyle = dark ? 'rgba(18,20,21,.62)' : 'rgba(246,244,239,.7)'; c.strokeStyle = ink + '.18)'; c.lineWidth = 1;

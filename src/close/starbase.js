@@ -1,6 +1,7 @@
+import { setStack } from './flight';
 // Starbase: the launch tower, its chopsticks (catch arms) and carriage, and the launch mount, drawn at the pad a
 // Starship flight leaves from; and from the same model, Super Heavy and the ship (scripts/build-stack.py). Geometry and textures come from a free CGTrader model (royalty-free licence),
-// cut into parts and shrunk for the web: tower and mount are fixed, the two arms swing about their hinges and
+// cut into parts (the textures at 2048 px): tower and mount are fixed, the two arms swing about their hinges and
 // ride the carriage up and down. Local frame: metres, +Y up, +Z out from the tower toward the mount; the mount's
 // axis is the origin.
 
@@ -17,14 +18,15 @@ void main(){
 }`;
 const FS = HEAD + `
 in vec3 vN; in vec2 vUV; in vec3 vW; in vec3 vLp; out vec4 o;
-uniform sampler2D uCol, uOrm; uniform vec3 uLs, uUp, uSky, uHor, uGnd, uLc; uniform float uA, uTint; uniform int uMode; uniform vec4 uFlat;
+uniform sampler2D uCol, uOrm; uniform vec3 uLs, uUp, uSky, uHor, uGnd, uLc; uniform float uA, uTint; uniform int uMode, uOwn; uniform vec4 uFlat;
 void main(){
   vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n; vec3 V = normalize(-vW);
   vec3 b = texture(uCol, vUV).rgb, orm = texture(uOrm, vUV).rgb;
   if (uFlat.a > 0.) { b = uFlat.rgb; orm = vec3(1., .92, 0.); } float ao = orm.r, ro = clamp(orm.g, .08, 1.), me = orm.b;
-  // the IXORA and Graphite globes keep their own palette: the steel goes pearl or graphite
+  // the IXORA and Graphite globes keep their own palette: the ground's steel goes pearl or graphite. The vehicles
+  // (uOwn) keep the model's own steel and tiles in every look
   float lum = dot(b, vec3(.3, .55, .15));
-  if (uMode == 0) b = mix(b, vec3(.9, .89, .86)*(.6 + .5*lum), .75); else if (uMode == 2) b = mix(b, vec3(.32, .34, .35)*(.6 + .6*lum), .7);
+  if (uOwn == 1) {} else if (uMode == 0) b = mix(b, vec3(.9, .89, .86)*(.6 + .5*lum), .75); else if (uMode == 2) b = mix(b, vec3(.32, .34, .35)*(.6 + .6*lum), .7);
   float h = dot(n, uUp); vec3 amb = h > 0. ? mix(uHor, uSky, h) : mix(uHor, uGnd, -h);
   float dif = max(dot(n, uLs), 0.);
   vec3 R = reflect(-uLs, n); float sp = pow(max(dot(R, V), 0.), mix(64., 6., ro))*(1. - ro)*.9;
@@ -52,6 +54,7 @@ export class Starbase {
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
     const u = {}, nu = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); for (let i = 0; i < nu; i++) { const a = gl.getActiveUniform(p, i); u[a.name] = gl.getUniformLocation(p, a.name); }
     this.p = p; this.u = u; this.parts = {};
+    if (meta.booster) setStack(meta.booster.max[1]);   // a new model (V3, V4) brings its own heights
     const pad4 = x => (x + 3) & ~3;
     for (const [k, e] of Object.entries(meta)) {
       let o = e.off; const P = new Float32Array(bin, o, e.nv * 3); o += e.nv * 12; const N = new Int8Array(bin, o, e.nv * 3); o = pad4(o + e.nv * 3);
@@ -80,14 +83,14 @@ export class Starbase {
   drawPart(k, fr, look) {
     const P = this.parts[k]; if (!this.ready || !P) return; const gl = this.gl, u = this.u;
     gl.useProgram(this.p); gl.disable(gl.CULL_FACE); this.setup(fr, look);
-    gl.uniform4f(u.uFlat, 0, 0, 0, 0); gl.uniform1f(u.uRot, 0); gl.uniform1f(u.uDy, 0);
+    gl.uniform4f(u.uFlat, 0, 0, 0, 0); gl.uniform1f(u.uRot, 0); gl.uniform1f(u.uDy, 0); gl.uniform1i(u.uOwn, 1);
     gl.bindVertexArray(P.vao); gl.drawElements(gl.TRIANGLES, P.n, gl.UNSIGNED_INT, 0); gl.bindVertexArray(null);
   }
   setup(fr, look) {
     const gl = this.gl, u = this.u;
     gl.uniformMatrix4fv(u.uVP, false, fr.VP); gl.uniform3fv(u.uO, fr.O); gl.uniform3fv(u.uX, fr.X); gl.uniform3fv(u.uY, fr.Y); gl.uniform3fv(u.uZ, fr.Z); gl.uniform1f(u.uS, fr.S);
     gl.uniform3fv(u.uLs, look.Ls); gl.uniform3fv(u.uUp, look.Up); gl.uniform3fv(u.uSky, look.env[0]); gl.uniform3fv(u.uHor, look.env[1]); gl.uniform3fv(u.uGnd, look.env[2]); gl.uniform3fv(u.uLc, look.env[3]);
-    gl.uniform1f(u.uA, look.a); gl.uniform1i(u.uMode, look.mode);
+    gl.uniform1f(u.uA, look.a); gl.uniform1i(u.uMode, look.mode); gl.uniform1i(u.uOwn, 0);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tCol); gl.uniform1i(u.uCol, 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.tOrm); gl.uniform1i(u.uOrm, 1);
   }
