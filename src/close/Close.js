@@ -907,16 +907,22 @@ export class CloseView {
     if (!F) return;
     if (F.catchAt != null && F.boost && F.t > F.catchAt - 40 && F.t < F.catchAt + 12 && !(this.api.panel && this.api.panel())) this.catchCard(c, F, W, H, dark);   // in a replay, the panel shows the catch
     const S = p => (this.occl(v, p) ? null : this.proj(v, p)), ink = dark ? 'rgba(236,232,223,' : 'rgba(29,32,33,', green = dark ? 'rgba(143,247,191,' : 'rgba(21,122,71,';
-    const path = (at, t0, t1, now, col) => {
-      const n = 220; let pen = false, last = null; c.lineCap = 'round'; c.lineJoin = 'round';
+    // samples: even through the flight, and close together where the view is likely looking (the climb, the moment
+    // shown, the entry and landing), so a flight of a day in orbit still draws its climb and return smoothly
+    const times = (t0, t1, now, P) => { const n = 220, out = []; const add = (a, b, k) => { a = Math.max(t0, a); b = Math.min(t1, b); if (b > a) for (let i = 0; i <= k; i++) out.push(a + (b - a) * i / k); };
+      add(t0, t1, n); if (t1 - t0 > 3000) { add(t0, P && P.tS ? P.tS + 60 : t0 + 600, 90); add(now - 300, now + 300, 90); if (P && P.tEnt != null) add(P.tEnt, t1, 120); }
+      return out.sort((a, b) => a - b); };
+    const path = (at, t0, t1, now, col, P) => {
+      const ts = times(t0, t1, now, P); let pen = false, last = null; c.lineCap = 'round'; c.lineJoin = 'round';
       for (const part of [[t0, Math.min(now, t1), true], [Math.max(t0, now), t1, false]]) {
         if (part[1] <= part[0]) continue; c.beginPath(); pen = false;
-        for (let i = 0; i <= n; i++) { const t = part[0] + (part[1] - part[0]) * i / n, q = S(yup(at(t).p)); if (q && q[2] > 0) { if (pen) c.lineTo(q[0], q[1]); else c.moveTo(q[0], q[1]); pen = true; last = q; } else pen = false; }
+        const tp = [part[0], ...ts.filter(t => t > part[0] && t < part[1]), part[1]];
+        for (const t of tp) { const q = S(yup(at(t).p)); if (q && q[2] > 0) { if (pen) c.lineTo(q[0], q[1]); else c.moveTo(q[0], q[1]); pen = true; last = q; } else pen = false; }
         c.setLineDash(part[2] ? [] : [2, 5]); c.strokeStyle = (part[2] ? col : ink) + (part[2] ? '.85)' : '.45)'); c.lineWidth = part[2] ? 2 : 1.4; c.stroke();
       }
       c.setLineDash([]); return last;
     };
-    path(F.P.at, 0, F.P.tEnd, F.t, green);
+    path(F.P.at, 0, F.P.tEnd, F.t, green, F.P);
     if (F.P.booster) path(F.P.booster.at, F.P.booster.tSep, F.P.booster.tLand, F.t, green);
     const pearl = (p, a) => { if (a < .02) return; const q = S(p); if (!q) return; c.globalAlpha = a; c.beginPath(); c.arc(q[0], q[1], 6, 0, Math.PI * 2); c.fillStyle = dark ? '#ece8df' : '#ffffff'; c.fill(); c.lineWidth = 1.5; c.strokeStyle = green + '1)'; c.stroke(); c.globalAlpha = 1; };
     pearl(F.ship.p, 1 - this.fadeS); if (F.boost && !F.stacked) pearl(F.boost.p, (1 - this.fadeB) * (F.boost.fade ?? 1));

@@ -36,7 +36,7 @@ const GENERIC = (l, strap) => [[0, 'Liftoff'], [70, 'Max-Q'], ...(strap ? [[140,
 export function landingKind(l) {
   const b = (l.boosters || [])[0], ld = b && b.landing; if (!ld || !ld.attempt) return null;
   const w = (ld.whereAbbr || ld.where || '').toUpperCase();
-  if (/TOWER|OLP|MECHAZILLA|CATCH/.test(w)) return 'tower';
+  if (/TOWER|\bOL[MP]\b|LAUNCH MOUNT|MECHAZILLA|CATCH/.test(w)) return 'tower';
   if (/^LZ|RTLS|LANDING ZONE/.test(w)) return 'rtls';
   return 'ship';
 }

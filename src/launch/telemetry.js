@@ -2,7 +2,7 @@
 // propellant left. Read from the same flight model the close view draws (close/flight.js), so the numbers and the
 // picture agree. Launch Library publishes no telemetry: all of it is an estimate from the flight plan, and the
 // panel says so.
-import { flightAt, sub, dot, nrm, mul, yup, RE_KM } from '../close/flight.js';
+import { flightAt, shipBurns, sub, dot, nrm, mul, yup, RE_KM } from '../close/flight.js';
 import { ENGINES } from '../close/engines.js';
 
 const DT = .5;
@@ -25,25 +25,33 @@ function litRings(eng, thr, starship, upper) {
 }
 const count = R => R.reduce((n, r) => n + r.filter(Boolean).length, 0);
 
-// propellant: the engine-seconds burned so far against the flight's total, worked out once per launch
+// propellant: the engine-seconds burned so far against the flight's total, worked out once per launch. Fine steps
+// where engines can burn (the climb and the trip home, each ship burn, the landing), coarse ones through a long coast,
+// so a flight of many hours costs no more to work out than a short one
 const PROP = new WeakMap();
 function propTable(L) {
   let T = PROP.get(L.P); if (T) return T;
-  const P = L.P, st = !!P.starship, S = stagesOf(P), step = 2, rows = [];
+  const P = L.P, st = !!P.starship, S = stagesOf(P), rows = [], ev = (L.l && L.l.timeline) || [];
+  const fine = [[-4, Math.max(P.tS || 0, P.booster ? P.booster.tLand : 0) + 120], ...shipBurns(ev, P.tS || 0).map(b => [b[0] - 4, b[1] + 4]), [Math.max(0, P.tEnd - 900), P.tEnd + 2]];
+  const stepAt = t => (fine.some(w => t >= w[0] && t < w[1]) ? 2 : Math.min(60, Math.max(2, (fine.filter(w => w[0] > t).map(w => w[0]).sort((a, b) => a - b)[0] ?? P.tEnd + 2) - t)));
   let ea = 0, ep = 0, es = 0;
-  for (let t = -4; t <= P.tEnd + step; t += step) {
+  for (let t = -4; t <= P.tEnd + 2;) {
     const F = flightAt(L, t); if (!F) break;
-    rows.push([ea, ep, es]);
+    const step = stepAt(t);
+    rows.push([t, ea, ep, es]);
     const bl = F.boost ? count(litRings(S.booster.eng, F.boost.thr || [], st, false)) : 0;
     if (F.stacked) ea += bl * step; else ep += bl * step;
     es += count(litRings(S.ship.eng, F.ship.thr || [], st, true)) * step;
+    t += step;
   }
-  T = { rows, step, ea, ep, es }; PROP.set(L.P, T); return T;
+  T = { rows, ea, ep, es }; PROP.set(L.P, T); return T;
 }
 function propAt(L, t) {
-  const T = propTable(L), r = T.rows[Math.max(0, Math.min(T.rows.length - 1, Math.floor((t + 4) / T.step)))] || [0, 0, 0];
+  const T = propTable(L), R = T.rows; let lo = 0, hi = R.length - 1;
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (R[m][0] <= t) lo = m; else hi = m - 1; }
+  const r = R[lo] || [0, 0, 0, 0];
   // the booster spends most of its load on the climb and keeps about a tenth for the trip home
-  const booster = 1 - .885 * (T.ea ? r[0] / T.ea : 0) - .11 * (T.ep ? r[1] / T.ep : 0), ship = 1 - .92 * (T.es ? r[2] / T.es : 0);
+  const booster = 1 - .885 * (T.ea ? r[1] / T.ea : 0) - .11 * (T.ep ? r[2] / T.ep : 0), ship = 1 - .92 * (T.es ? r[3] / T.es : 0);
   return { booster: Math.max(0, booster), ship: Math.max(0, ship) };
 }
 
