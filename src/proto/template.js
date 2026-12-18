@@ -3,7 +3,7 @@ import { html } from './html.js';
 import { LaunchesTab } from '../launch/LaunchesTab.js';
 import { LaunchDay, Drum } from '../launch/LaunchDay.js';
 import { ReplayPanel } from '../launch/ReplayPanel.js';
-import { rocketSvg } from './rockets.js';
+import { rocketArt } from './rockets.js';
 
 export default function template(v) {
   return html`<div class="ap ${v.rootCls}" ref=${v.rootRef} onPointerMove=${v.onMove} onPointerLeave=${v.onLeave} onPointerDown=${v.onDown}>
@@ -129,8 +129,8 @@ ${v.sky ? html`
 <div style="position:absolute;left:-50%;width:200%;top:10px;height:900px;border-radius:50%;background:${v.limbBg};box-shadow:${v.limbShadow};opacity:${v.fallbackOp}"></div>
 <canvas ref=${v.limbRef} style="position:absolute;left:0;top:0;width:100%;height:100%;display:block"></canvas>
 
-<div data-lit="1" style="position:absolute;left:${v.pinX};top:${v.pinY};width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:radial-gradient(circle at calc(36% + var(--hx,0)*22%) calc(30% + var(--hy,0)*22%),#fff,#d9d3e6 55%,#b8a6e0);box-shadow:0 0 0 2px #141617,calc(var(--sx,0)*2px) calc(2px + var(--sy,0)*2px) 6px rgba(36,48,44,.45)"></div>
-<div class="mono padlbl" style="position:absolute;left:0;right:0;top:${v.padLabelTop};text-align:center;color:var(--ink)">${v.padLabel}</div>
+<div data-lit="1" ref=${v.pinRef} style="position:absolute;left:${v.pinX};top:${v.pinY};width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:radial-gradient(circle at calc(36% + var(--hx,0)*22%) calc(30% + var(--hy,0)*22%),#fff,#d9d3e6 55%,#b8a6e0);box-shadow:0 0 0 2px #141617,calc(var(--sx,0)*2px) calc(2px + var(--sy,0)*2px) 6px rgba(36,48,44,.45)"></div>
+<div class="mono padlbl" ref=${v.padLblRef} style="position:absolute;left:0;right:${v.padR};top:${v.padLabelTop};text-align:center;color:var(--ink)">${v.padLabel}</div>
 </div>
 </div>
 `}
@@ -140,7 +140,7 @@ ${v.sky ? html`
 ${v.nslice ? html`<button class="gt nslice" onClick=${v.nslice.pick} aria-label=${v.nslice.label}>
 <span class="nstab mono" aria-hidden="true">01</span>
 <span class="nstx"><span class="mono nsg">Next up</span><span class="nsn">${v.nslice.name}</span><span class="nss">${v.nslice.sub}<br/>${v.nslice.site}</span></span>
-<span class="nsr" aria-hidden="true"><i class="nsglow"></i>${rocketSvg(v.nslice.rocket, 380)}</span>
+<span class="nsr" aria-hidden="true"><i class="nsglow"></i>${rocketArt(v.nslice.rocket, 380)}</span>
 <span class="nsc"><span class="mono">In</span><span class="nscd">${v.nslice.cd}</span><span class="mono nsw">${v.nslice.when}</span></span>
 </button>` : null}
 <div class="sidein nstack" ref=${v.sideRef}>

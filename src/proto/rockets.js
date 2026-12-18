@@ -1,5 +1,7 @@
-// Rocket silhouettes for the Now page's next-up slice: one simple, symmetric drawing per family, read from the rocket's
-// name. Drawn in a 30-wide box, as tall as the family is slender; the slice scales it to its height and shades it as metal.
+// The rocket in the Now page's next-up slice. Starship stands as the real model (Sam's Starbase model: renders of its
+// booster and ship, public/img/stack-*.webp, made with scripts/render-stack.html). A rocket with no model yet shows a
+// plain silhouette of its family, read from its name, and "Landing Soon" in the brand face: a silhouette, never an
+// imitation drawing. Silhouettes are drawn in a 30-wide box, as tall as the family is slender.
 import { html } from './html.js';
 
 // each: [viewBox height, body path (the metal), detail path (fins, flaps, bands: drawn darker)]
@@ -35,11 +37,10 @@ export function familyOf(rocket) {
   return 'generic';
 }
 
-let gid = 0;
-/** the silhouette as an inline SVG, h pixels tall (its width follows from the family's proportions) */
-export function rocketSvg(rocket, h) {
-  const f = F[familyOf(rocket)], id = 'rk' + (++gid), w = h * 30 / f[0];
-  return html`<svg class="nrk" aria-hidden="true" viewBox=${'0 0 30 ' + f[0]} width=${w.toFixed(1)} height=${h}>
-<defs><linearGradient id=${id} x1="0" x2="1"><stop offset="0" class="m0"></stop><stop offset=".42" class="m1"></stop><stop offset="1" class="m2"></stop></linearGradient></defs>
-<path d=${f[1]} fill=${'url(#' + id + ')'}></path><path class="nrkd" d=${f[2]}></path></svg>`;
+/** the slice's rocket, h px tall at most: the model where there is one, else the silhouette and "Landing Soon" */
+export function rocketArt(rocket, h) {
+  const fam = familyOf(rocket);
+  if (fam === 'starship') return html`<span class="nrm"><img class="nrk nrkl" src="img/stack-light.webp" alt="" decoding="async" width="117" height="820"/><img class="nrk nrkd" src="img/stack-dark.webp" alt="" decoding="async" width="117" height="820"/></span>`;
+  const f = F[fam], w = h * 30 / f[0];
+  return html`<span class="nrm nrs"><svg class="nrk" aria-hidden="true" viewBox=${'0 0 30 ' + f[0]} width=${w.toFixed(1)} height=${h}><path d=${f[1] + f[2]}></path></svg><span class="nrsoon">Landing Soon</span></span>`;
 }

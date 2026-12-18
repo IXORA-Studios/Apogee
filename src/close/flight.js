@@ -6,8 +6,8 @@
 import { sepTime } from '../launch/path.js';
 
 export const RE_KM = 6371, M = 1 / 6371000, D2R = Math.PI / 180;
-export const STACK = 71; // where the ship's base sits on Super Heavy: on top of its hot-staging ring
-export const MT = 27.6, CATCH = 36.5, SCATCH = 55; // metres: the stack stands on the mount; a caught booster's base hangs this high, a caught ship's (pins under its forward flaps, the arms at 101 m)
+export const STACK = 51.8; // where the ship's base sits on the booster: on top of its hot-staging ring (the model's booster, as modelled)
+export const MT = 27.6, CATCH = 55.7, SCATCH = 55; // metres: the stack stands on the mount; a caught booster's base hangs this high, a caught ship's (pins under its forward flaps, the arms at 101 m)
 export const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], mul = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
 export const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 export const nrm = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };

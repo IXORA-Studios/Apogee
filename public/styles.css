@@ -58,10 +58,10 @@ body{margin:0}
 .hdeco{-webkit-mask-image:linear-gradient(transparent,transparent);mask-image:linear-gradient(transparent,transparent);background:linear-gradient(calc(118deg + var(--hx,0)*60deg),#b7a6ea,#8cc6ec 24%,#86dcb8 48%,#efd28a 72%,#eaa6c6);opacity:.4;-webkit-mask-size:100% 100%;mask-size:100% 100%;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}.dk .hdeco{opacity:.3}
 .hfield{background:radial-gradient(380px 300px at var(--lx,90px) var(--ly,36px),rgba(255,255,255,.95),rgba(255,255,255,0) 70%),radial-gradient(55% 42% at 82% 20%,rgba(140,228,184,.55),rgba(140,228,184,0) 70%),radial-gradient(60% 44% at 18% 46%,rgba(186,168,236,.5),rgba(186,168,236,0) 70%),radial-gradient(50% 36% at 70% 58%,rgba(240,206,140,.4),rgba(240,206,140,0) 70%)}
 .dk .hfield{background:radial-gradient(55% 42% at 82% 20%,rgba(63,224,138,.28),rgba(63,224,138,0) 70%),radial-gradient(60% 44% at 18% 46%,rgba(150,120,230,.26),rgba(150,120,230,0) 70%),radial-gradient(50% 36% at 70% 58%,rgba(240,180,90,.16),rgba(240,180,90,0) 70%)}
-.hblk{position:relative;max-width:700px;box-sizing:border-box;margin:2px -6px 0;padding:16px 18px 12px;border-radius:26px;background:rgba(255,255,255,.5);-webkit-backdrop-filter:blur(24px) saturate(1.35);backdrop-filter:blur(24px) saturate(1.35);box-shadow:inset 0 1px 0 rgba(255,255,255,.9),calc(var(--sx,0)*8px) calc(6px + var(--sy,0)*8px) 28px -10px rgba(36,48,44,.35)}
+.hblk{position:relative;max-width:700px;box-sizing:border-box;margin:2px -6px 0;padding:16px 18px 12px;border-radius:26px;background:linear-gradient(180deg,rgba(255,255,255,.2),rgba(255,255,255,0) 40%),rgba(255,255,255,.5);-webkit-backdrop-filter:blur(24px) saturate(1.35);backdrop-filter:blur(24px) saturate(1.35);box-shadow:0 1px 3px rgba(36,48,44,.04),calc(var(--sx,0)*8px) calc(14px + var(--sy,0)*8px) 40px -14px rgba(36,48,44,.2)}
 .hblk::before{content:"";position:absolute;inset:0;border-radius:inherit;background-image:url(tex/grain.svg);opacity:.85;mix-blend-mode:multiply;pointer-events:none}
-.hblk::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:1.2px;background:conic-gradient(from calc(200deg + var(--hx,0)*70deg),rgba(255,255,255,.9),#b896f0,#82b4fa,#5adcaa,#fad76e,#faa078,rgba(255,255,255,.9) 40%,rgba(255,255,255,.5) 70%,rgba(255,255,255,.9));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);opacity:.75;pointer-events:none}
-.dk .hblk{background:rgba(30,34,36,.55);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 10px 30px -10px rgba(0,0,0,.7)}.dk .hblk::before{mix-blend-mode:overlay;opacity:.5}.dk .hblk::after{opacity:.4}
+.hblk::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;background:linear-gradient(calc(142deg + var(--hx,0)*40deg),rgba(255,255,255,0) 50%,rgba(184,150,240,.7) 64%,rgba(130,180,250,.7) 73%,rgba(90,220,170,.7) 82%,rgba(250,215,110,.62) 91%,rgba(250,160,120,.5) 100%);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);filter:blur(.45px);opacity:.75;pointer-events:none}   /* the same prism hairline as the glass tiles */
+.dk .hblk{background:linear-gradient(180deg,rgba(255,255,255,.08),rgba(255,255,255,0) 40%),rgba(30,34,36,.55);box-shadow:0 1px 3px rgba(0,0,0,.2),0 18px 44px -14px rgba(0,0,0,.55)}.dk .hblk::before{mix-blend-mode:overlay;opacity:.5}.dk .hblk::after{opacity:.4}
 .orb{position:relative;width:104px;height:104px;flex:0 0 auto}.orb canvas{position:absolute;left:4px;top:4px;width:96px;height:96px;display:block;border-radius:50%;background:radial-gradient(circle at 34% 30%,#fbfaf7,#e4e0d8 58%,#cfcac0);box-shadow:3px 5px 12px -4px rgba(36,48,44,.35)}.dk .orb canvas{background:radial-gradient(circle at 34% 30%,#3a3f42,#1f2325 60%,#121516);box-shadow:3px 5px 12px -4px rgba(0,0,0,.7)}.orb .ob{position:absolute;inset:-8px;width:120px;height:120px;overflow:visible}
 .odot{width:8px;height:8px;border-radius:50%;flex:none;background:#ece8df;box-shadow:0 0 0 1.5px #3fe08a,0 0 8px rgba(63,224,138,.6)}.odot.p{background:#fff;box-shadow:0 0 0 1.5px #b8a6e0}
 .opulse{animation:op 3s cubic-bezier(.45,.05,.35,1) infinite;transform-box:fill-box;transform-origin:center}@keyframes op{50%{opacity:.55}}
@@ -140,7 +140,7 @@ body{margin:0}
   box-shadow:inset calc(var(--sx,0)*2.5px) calc(3px + var(--sy,0)*2.5px) 9px rgba(36,48,44,.26),inset 0 1px 0 rgba(255,255,255,.6);
   transition:left var(--ddur,.3s) cubic-bezier(.45,.05,.35,1),width var(--ddur,.3s) cubic-bezier(.45,.05,.35,1)}
 .dk .dw{box-shadow:inset calc(var(--sx,0)*2.5px) calc(3px + var(--sy,0)*2.5px) 9px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.05)}
-.dwg{position:absolute;left:-40%;right:-40%;bottom:-14px;height:44px;background:radial-gradient(50% 60% at 50% 70%,rgba(63,224,138,.42),rgba(63,224,138,.14) 50%,rgba(63,224,138,0));filter:blur(2px)}
+.dwg{position:absolute;left:-46%;right:-46%;bottom:-18px;height:50px;background:radial-gradient(50% 58% at 50% 66%,rgba(110,250,170,.4),rgba(63,224,138,.18) 46%,rgba(63,224,138,.05) 72%,rgba(63,224,138,0));filter:blur(7px)}
 /* the light under the chosen tab (Haze + Pearl sheen, Dec 2026): a soft pool of pastel light spills out of the tab onto the
    page, lilac to mint to peach, diffused like daylight through frosted glass; no beam, no edges. It lies on the page under
    its content (z-index -1 inside the isolated .ap), so text always sits on top of the light */
@@ -165,13 +165,17 @@ body{margin:0}
 .dk .xbar .dw{background:linear-gradient(var(--well),var(--well)) padding-box,conic-gradient(from 20deg at 50% 0%,rgba(196,176,243,.8),rgba(156,194,246,.8),rgba(148,226,191,.8),rgba(243,220,152,.8),rgba(242,178,154,.8),rgba(230,178,211,.8),rgba(196,176,243,.8)) border-box}
 .dsl,.dsr{position:absolute;height:4px;border-radius:2px;pointer-events:none;bottom:-2px;box-shadow:0 1px 0 rgba(255,255,255,.85)}
 .dk .dsl,.dk .dsr{box-shadow:0 1px 0 rgba(255,255,255,.08)}
-.dsl{left:14px;width:max(0px,calc(var(--dx,0px) - 18px));background:linear-gradient(270deg,rgba(110,250,170,.95),rgba(63,224,138,.45) 42px,#141617 120px);transition:width var(--ddur,.3s) cubic-bezier(.45,.05,.35,1)}
-.dsr{left:calc(var(--dx,0px) + var(--dw,0px) + 4px);right:14px;background:linear-gradient(90deg,rgba(110,250,170,.95),rgba(63,224,138,.45) 42px,#141617 120px);transition:left var(--ddur,.3s) cubic-bezier(.45,.05,.35,1)}
+.dsl{left:14px;width:max(0px,calc(var(--dx,0px) - 13px));background:linear-gradient(270deg,rgba(110,250,170,0),rgba(110,250,170,.9) 9px,rgba(63,224,138,.45) 46px,#141617 124px);transition:width var(--ddur,.3s) cubic-bezier(.45,.05,.35,1)}
+.dsr{left:calc(var(--dx,0px) + var(--dw,0px) - 1px);right:14px;background:linear-gradient(90deg,rgba(110,250,170,0),rgba(110,250,170,.9) 9px,rgba(63,224,138,.45) 46px,#141617 124px);transition:left var(--ddur,.3s) cubic-bezier(.45,.05,.35,1)}
+/* where each seam meets the doorway its green blooms and runs into the doorway's own glow */
+.dsl::after,.dsr::after{content:"";position:absolute;top:50%;width:64px;height:22px;margin-top:-11px;border-radius:50%;background:radial-gradient(closest-side,rgba(110,250,170,.55),rgba(63,224,138,.22) 55%,rgba(63,224,138,0));filter:blur(5px);pointer-events:none}
+.dsl::after{right:-30px}.dsr::after{left:-30px}
+.dk .dsl::after,.dk .dsr::after{background:radial-gradient(closest-side,rgba(110,250,170,.5),rgba(63,224,138,.2) 55%,rgba(63,224,138,0))}
 /* the phone bar: the same doorway, opening upward into the page */
 .xbar{position:relative}
 .xbar > button{z-index:1}
 .xbar .dw{top:-2px;height:auto;bottom:10px;border-radius:0 0 18px 18px}
-.xbar .dwg{bottom:auto;top:-14px}
+.xbar .dwg{bottom:auto;top:-18px}
 .xbar .dsl,.xbar .dsr{bottom:auto;top:-2px}
 .ambient .dw,.ambient .dsl,.ambient .dsr{display:none}
 
@@ -338,10 +342,13 @@ body{margin:0}
    Each tile is its own pane of glass: 18% fill, a deep 34 px blur so the page behind shows only as colour and light, a
    fine grain you can always see (quieter in dark), a prism fringe on the side away from the one light, and a top sheen.
    The page behind (the pad's contours, the haze, the fuse light, the planet) runs on under and between the tiles. */
-.gt{position:relative;isolation:isolate;border-radius:26px;box-sizing:border-box;background:linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,0) 40%),rgba(250,249,245,.18);-webkit-backdrop-filter:blur(34px) saturate(1.6);backdrop-filter:blur(34px) saturate(1.6);box-shadow:inset 0 1px 0 rgba(255,255,255,.95),inset 0 0 0 1px rgba(255,255,255,.35),0 22px 46px -22px rgba(36,48,44,.32)}
+.gt{position:relative;isolation:isolate;border-radius:26px;box-sizing:border-box;background:linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,0) 40%),rgba(250,249,245,.18);-webkit-backdrop-filter:blur(34px) saturate(1.6);backdrop-filter:blur(34px) saturate(1.6);box-shadow:0 1px 3px rgba(36,48,44,.04),0 18px 42px -14px rgba(36,48,44,.16)}
 .gt::before{content:"";position:absolute;inset:0;border-radius:inherit;background:url(tex/grain-fine.svg);opacity:.9;mix-blend-mode:multiply;pointer-events:none;z-index:-1}
-.gt::after{content:"";position:absolute;inset:-1px;border-radius:inherit;padding:1.5px;background:conic-gradient(from 200deg,rgba(184,150,240,0) 0deg,rgba(184,150,240,.8) 40deg,rgba(130,180,250,.8) 70deg,rgba(90,220,170,.8) 100deg,rgba(250,215,110,.7) 130deg,rgba(250,160,120,.6) 160deg,rgba(250,160,120,0) 200deg,rgba(255,255,255,0) 360deg);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);opacity:.7;pointer-events:none}
-.dk .gt{background:linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,0) 40%),rgba(22,24,25,.18);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),inset 0 0 0 1px rgba(255,255,255,.05),0 24px 50px -22px rgba(0,0,0,.65)}
+/* the prism: a hairline of spectrum on the side away from the one light, fading in and out along the curve (no hard
+   bands at the corners), softened half a pixel so the rounded corners stay clean */
+.gt::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;background:linear-gradient(142deg,rgba(255,255,255,0) 50%,rgba(184,150,240,.7) 64%,rgba(130,180,250,.7) 73%,rgba(90,220,170,.7) 82%,rgba(250,215,110,.62) 91%,rgba(250,160,120,.5) 100%);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);filter:blur(.45px);opacity:.75;pointer-events:none}
+.dk .gt{background:linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,0) 40%),rgba(22,24,25,.18);box-shadow:0 1px 3px rgba(0,0,0,.2),0 20px 46px -14px rgba(0,0,0,.5)}
+.dk .gt::after{opacity:.5}
 .dk .gt::before{mix-blend-mode:soft-light;opacity:.6}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.gt{background:rgba(250,249,245,.88)}.dk .gt{background:rgba(22,24,25,.9)}}
 @media (prefers-reduced-transparency:reduce){.gt{background:var(--blade)!important;-webkit-backdrop-filter:none;backdrop-filter:none}}
@@ -358,9 +365,12 @@ body{margin:0}
 .nsn{font-family:'Red Hat Display',sans-serif;font-weight:500;font-size:22px;line-height:1.1;margin-top:6px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 .nss{display:none;font-size:12px;color:var(--ink2);margin-top:6px;line-height:1.35}
 .nsr{position:absolute;right:34px;top:14px;bottom:0;display:flex;align-items:flex-end;justify-content:center;pointer-events:none}
-.nrk{height:100%;width:auto;display:block;position:relative}
-.nrk .m0{stop-color:#9aa0a3}.nrk .m1{stop-color:#fbfaf7}.nrk .m2{stop-color:#7d8386}.nrkd{fill:#7d8386}
-.dk .nrk .m0{stop-color:#4a5053}.dk .nrk .m1{stop-color:#ece8df}.dk .nrk .m2{stop-color:#33383a}.dk .nrkd{fill:#8f9497}
+.nrm{position:relative;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end}
+.nrk{height:100%;width:auto;display:block;position:relative;object-fit:contain}
+.nrkd,.dk .nrkl{display:none}.dk .nrkd{display:block}
+/* no model yet: a flat silhouette of the family, and the promise in the brand face */
+.nrs .nrk{height:calc(100% - 26px);opacity:.9}.nrs .nrk path{fill:rgba(29,32,33,.16)}.dk .nrs .nrk path{fill:rgba(236,232,223,.14)}
+.nrsoon{flex:none;margin-top:8px;font-family:'Red Hat Display',sans-serif;font-weight:500;font-size:12px;letter-spacing:.02em;white-space:nowrap;color:var(--ink2)}
 .nsglow{position:absolute;left:50%;bottom:-12px;width:110px;height:26px;margin-left:-55px;border-radius:50%;background:radial-gradient(closest-side,rgba(63,224,138,.45),transparent);filter:blur(4px)}.dk .nsglow{background:radial-gradient(closest-side,rgba(63,224,138,.55),transparent)}
 .nsc{display:flex;flex-direction:column;margin-top:auto;padding:16px 120px 16px 20px}
 .nscd{font-family:'Red Hat Display',sans-serif;font-weight:300;font-size:34px;line-height:1;margin-top:6px;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -392,8 +402,7 @@ body{margin:0}
 @container (min-width:900px){
   .ap:not(.ambient) .side.nside{background:none!important;border:0;box-shadow:none!important;-webkit-backdrop-filter:none;backdrop-filter:none;border-radius:0;padding:0!important;gap:12px;display:flex}
   .ap:not(.ambient) .side.nside::after{display:none}
-  .ap:not(.ambient) .xnow .hero .padlbl{right:var(--pw)!important}   /* the pad's name, centred in the space the window leaves */
-  .side .sidein.nstack{padding:2px 4px 16px;margin:0 -4px;-webkit-mask-image:linear-gradient(180deg,#000 calc(100% - 16px),transparent);mask-image:linear-gradient(180deg,#000 calc(100% - 16px),transparent)}
+  .side .sidein.nstack{padding:2px 4px 16px;margin:0 -4px;-webkit-mask-image:none;mask-image:none}   /* no mask: a mask would cut the tiles' frost off from the page behind */
 }
 @container (min-width:1180px){
   .ap .xcontent.xnow{--pw:516px}

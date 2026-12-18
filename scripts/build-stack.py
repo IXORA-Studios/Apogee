@@ -21,7 +21,8 @@ SCALE = 0.616            # model units to metres (the tower's scale, as for the 
 AXIS_Z = 25.5            # the mount's axis, in model units
 MOUNT_TOP = 27.6         # metres: the booster's base
 CUT = 79.4               # metres: the hot-staging ring's top, where the ship sits
-B_LO, B_HI, B_LEN = 9.0, 47.5, 71.0   # booster frame: stretch between these heights so its top lands at 71 m
+B_LO, B_HI = 9.0, 47.5
+B_LEN = CUT - MOUNT_TOP              # booster frame: as modelled (no stretch)
 
 def load(path):
     f = open(path, 'rb').read(); L = struct.unpack('<I', f[12:16])[0]; j = json.loads(f[20:20 + L]); b0 = 20 + L + 8

@@ -155,7 +155,7 @@
    Tablets and narrow windows (600–899 px), and phones on their side: a rail down the left, so the page keeps its height.
    Wide windows (900 px and up): the doorway tabs in the header, as before. */
 @media (min-width:600px) and (max-width:899.98px), (max-width:899.98px) and (max-height:499.98px) and (orientation:landscape){
-  .ap>nav.xbar{position:absolute;left:0;top:60px;bottom:0;width:88px;height:auto!important;flex-direction:column;justify-content:flex-start!important;gap:4px;padding:14px 0 12px 8px!important;border-radius:0 22px 22px 0!important;z-index:5}
+  .ap>nav.xbar{position:absolute;left:0;top:60px;bottom:0;width:88px;height:auto!important;flex-direction:column;justify-content:flex-start!important;gap:4px;padding:14px 0 12px 8px!important;border-radius:0!important;z-index:5}   /* square: the rail meets the page edge to edge, so no corner of the page behind shows past it */
   .ap>nav.xbar>button{flex:0 0 auto!important;min-height:64px!important;width:100%;padding:8px 8px 6px 0!important;justify-content:center}
   .ap>nav.xbar .dsl,.ap>nav.xbar .dsr{display:none!important}
   .ap>nav.xbar .dw{top:var(--dy,-999px)!important;left:var(--dx,-999px)!important;width:var(--dw,0)!important;height:var(--dh,0)!important;bottom:auto!important;border-radius:18px 0 0 18px!important;transition:top var(--ddur,.3s) cubic-bezier(.45,.05,.35,1),height var(--ddur,.3s) cubic-bezier(.45,.05,.35,1)}
