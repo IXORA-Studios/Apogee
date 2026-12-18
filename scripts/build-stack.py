@@ -56,6 +56,7 @@ def main(path):
         if y0 < 32 and r > 6.5: continue                            # bits of the mount's clamps
         if y0 >= 105 and r > 6.6: continue                          # the ship's quick-disconnect arm
         if 70 <= y0 and y1 < 77.6 and r > 5.6: continue             # the booster's quick-disconnect arm
+        if y1 < 70 and r > 4.75: continue                           # the rungs of spokes up the booster's side (not on the real vehicle)
         keep.append(c)
     tri_of = collections.defaultdict(list)
     sel = np.zeros(len(P), bool)

@@ -1,3 +1,4 @@
+import { setStack } from './flight';
 // Starbase: the launch tower, its chopsticks (catch arms) and carriage, and the launch mount, drawn at the pad a
 // Starship flight leaves from; and from the same model, Super Heavy and the ship (scripts/build-stack.py). Geometry and textures come from a free CGTrader model (royalty-free licence),
 // cut into parts (the textures at 2048 px): tower and mount are fixed, the two arms swing about their hinges and
@@ -53,6 +54,7 @@ export class Starbase {
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
     const u = {}, nu = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); for (let i = 0; i < nu; i++) { const a = gl.getActiveUniform(p, i); u[a.name] = gl.getUniformLocation(p, a.name); }
     this.p = p; this.u = u; this.parts = {};
+    if (meta.booster) setStack(meta.booster.max[1]);   // a new model (V3, V4) brings its own heights
     const pad4 = x => (x + 3) & ~3;
     for (const [k, e] of Object.entries(meta)) {
       let o = e.off; const P = new Float32Array(bin, o, e.nv * 3); o += e.nv * 12; const N = new Int8Array(bin, o, e.nv * 3); o = pad4(o + e.nv * 3);

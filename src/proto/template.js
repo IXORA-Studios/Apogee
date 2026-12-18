@@ -140,7 +140,7 @@ ${v.sky ? html`
 ${v.nslice ? html`<button class="gt nslice" onClick=${v.nslice.pick} aria-label=${v.nslice.label}>
 <span class="nstab mono" aria-hidden="true">01</span>
 <span class="nstx"><span class="mono nsg">Next up</span><span class="nsn">${v.nslice.name}</span><span class="nss">${v.nslice.sub}<br/>${v.nslice.site}</span></span>
-<span class="nsr" aria-hidden="true"><i class="nsglow"></i>${rocketArt(v.nslice.rocket, 380)}</span>
+<span class="nsr" aria-hidden="true"><i class="nsglow"></i>${rocketArt(v.nslice.rocket, 380, v.nslice.name)}</span>
 <span class="nsc"><span class="mono">In</span><span class="nscd">${v.nslice.cd}</span><span class="mono nsw">${v.nslice.when}</span></span>
 </button>` : null}
 <div class="sidein nstack" ref=${v.sideRef}>
@@ -200,6 +200,7 @@ ${(v.watchRows || []).map((wr) => html`
 `)}
 </div>
 </div>
+<div class="nfade" aria-hidden="true"></div>
 </section>
 ` : null}
 ${v.tabLaunches ? html`<${LaunchesTab} say=${v.sayFn} dark=${v.darkOn} openPath=${v.openPath} />` : null}

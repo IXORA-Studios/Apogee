@@ -1,8 +1,10 @@
-// The rocket in the Now page's next-up slice. Starship stands as the real model (Sam's Starbase model: renders of its
-// booster and ship, public/img/stack-*.webp, made with scripts/render-stack.html). A rocket with no model yet shows a
-// plain silhouette of its family, read from its name, and "Landing Soon" in the brand face: a silhouette, never an
-// imitation drawing. Silhouettes are drawn in a 30-wide box, as tall as the family is slender.
+// The rocket in the Now page's next-up slice. Until a rocket has a model that is right for it, the slice shows a plain
+// silhouette of its family, read from its name, and "Landing Soon" in the brand face: a silhouette, never an imitation
+// drawing. Starship's is drawn to scale for its generation (V3 now, V4 when a launch says so: src/launch/starship.js);
+// when Sam's V3 model lands, renders of it go in public/img (scripts/render-stack.html) and replace the silhouette.
+// Silhouettes are drawn in a 30-wide box, as tall as the family is slender.
 import { html } from './html.js';
+import { STARSHIP, starshipGen } from '../launch/starship.js';
 
 // each: [viewBox height, body path (the metal), detail path (fins, flaps, bands: drawn darker)]
 const F = {
@@ -37,10 +39,25 @@ export function familyOf(rocket) {
   return 'generic';
 }
 
-/** the slice's rocket, h px tall at most: the model where there is one, else the silhouette and "Landing Soon" */
-export function rocketArt(rocket, h) {
-  const fam = familyOf(rocket);
-  if (fam === 'starship') return html`<span class="nrm"><img class="nrk nrkl" src="img/stack-light.webp" alt="" decoding="async" width="117" height="820"/><img class="nrk nrkd" src="img/stack-dark.webp" alt="" decoding="async" width="117" height="820"/></span>`;
-  const f = F[fam], w = h * 30 / f[0];
+/** Starship and Super Heavy to scale for a generation: 9 m is 14 units across (x 8 to 22). Ogive nose with its
+ * forward flaps, the ship's aft flaps, the hot-staging ring, two of the three grid fins in profile, the engine skirt */
+export function starshipShape(gen = 'V3') {
+  const g = STARSHIP[gen] || STARSHIP.V3, k = 14 / 9, f = n => +n.toFixed(1), y0 = 3, nose = 13 * k;
+  const yS = y0 + g.ship * k, ring = 1.8 * k, yB = yS + g.booster * k, H = Math.ceil(yB + 5);
+  const a = y0 + nose * .55, b = yS - 1, c = yS + ring;
+  const body = `M15 ${y0}C20 ${f(y0 + nose * .3)} 22 ${f(y0 + nose * .62)} 22 ${f(y0 + nose)}V${f(yS)}H8V${f(y0 + nose)}C8 ${f(y0 + nose * .62)} 10 ${f(y0 + nose * .3)} 15 ${y0}Z` +
+    `M8 ${f(c + .7)}H22V${f(yB)}H8Z`;
+  const fl = 12 * k, af = 13 * k;
+  const det = `M8 ${f(a)} 4.2 ${f(a + 6)}V${f(a + fl)}L8 ${f(a + fl - 2)}ZM22 ${f(a)} 25.8 ${f(a + 6)}V${f(a + fl)}L22 ${f(a + fl - 2)}Z` +
+    `M8 ${f(b - af)} 2.8 ${f(b - af + 9)}V${f(b)}H8ZM22 ${f(b - af)} 27.2 ${f(b - af + 9)}V${f(b)}H22Z` +
+    `M8.6 ${f(yS + .5)}H21.4V${f(c)}H8.6Z` +
+    `M8 ${f(c + 3)}H3.8V${f(c + 10)}H8ZM22 ${f(c + 3)}H26.2V${f(c + 10)}H22Z` +
+    `M8 ${f(yB)} 7 ${f(yB + 4)}H23L22 ${f(yB)}Z`;
+  return [H, body, det];
+}
+
+/** the slice's rocket, h px tall at most: a silhouette and "Landing Soon" until the rocket has a model that's right */
+export function rocketArt(rocket, h, name) {
+  const fam = familyOf(rocket), f = fam === 'starship' ? starshipShape(starshipGen(rocket, name)) : F[fam], w = h * 30 / f[0];
   return html`<span class="nrm nrs"><svg class="nrk" aria-hidden="true" viewBox=${'0 0 30 ' + f[0]} width=${w.toFixed(1)} height=${h}><path d=${f[1] + f[2]}></path></svg><span class="nrsoon">Landing Soon</span></span>`;
 }
