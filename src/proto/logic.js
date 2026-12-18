@@ -286,6 +286,9 @@ export class Logic extends Component {
     const root = this.rootEl; if (!root) return; const r = root.getBoundingClientRect(); this.rw = r.width; this.rh = r.height;
     this.lit = Array.from(root.querySelectorAll('[data-lit]')).map(el => { const b = el.getBoundingClientRect(); return { el, x: b.left - r.left + b.width / 2, y: b.top - r.top + b.height / 2, k: el._lk || '' }; });
     for (const key in this.swEl) { const c = this.swEl[key]; if (c && c.isConnected) { const b = c.getBoundingClientRect(); this.sw[key] = this.sw[key] || {}; this.sw[key].cx = b.left - r.left + b.width / 2; this.sw[key].cy = b.top - r.top + b.height / 2; this.sw[key].sk = ''; } }
+    this.barOff = null;   // the scroll bar's place, measured again with everything else
+    // and the scroller's metrics, so the bar's frame reads none (a scroll, a resize or a new render measures again)
+    { const sc = this.scEl(), c = this.barEl; this.scM = sc && c && c.parentElement ? { sc, H: c.parentElement.clientHeight, VH: sc.clientHeight, SH: sc.scrollHeight, st: sc.scrollTop } : null; }
     this.mDirty = false; this.mAt = performance.now();
   }
   shade(p, q = 100) {
@@ -310,6 +313,9 @@ export class Logic extends Component {
     const nap = handOn ? 0 : busy || breathe || moving ? passive : 400;
     if (!handOn && now - this.lastDraw < passive - 4) return Math.max(4, passive - (now - this.lastDraw)); this.lastDraw = now;
     const Lk = Math.round(this.L.x / 2) + ',' + Math.round(this.L.y / 2);
+    // every layout read of the frame (the scroll bar's) comes before its style writes, so nothing forces a second style
+    // and layout pass inside the frame
+    this.Lk2 = Lk; this.stepScroll(dt, now);
     if (Lk !== this.Lk) {
       this.Lk = Lk;
       // the light's pool is its own layer, moved on the compositor: no repaint of the page, no style work
@@ -320,7 +326,6 @@ export class Logic extends Component {
     // the lit keys follow the light exactly under the hand; while it only breathes, a few times a second and in coarser steps
     const fine = handOn || this.inside; if (this.Lk !== this.shK && (fine || now - (this.shAt || 0) > 160)) { this.shK = this.Lk; this.shAt = now; for (const p of this.lit) this.shade(p, fine ? 100 : 25); }
     for (const key in this.sw) this.stepSwitch(key, dt, now);
-    this.stepScroll(dt, now);
     return nap;
   }
   // ---- the inset prism switch (Controls board, scaled to a 60 x 32 track) ----
@@ -422,11 +427,12 @@ export class Logic extends Component {
   stepScroll(dt, now) {
     const sc = this.scEl(), c = this.barEl; if (!sc || !c) return;
     if (sc !== this.lastSc) { this.lastSc = sc; this.y1 = null; this.barK = ''; }
-    const wrap = c.parentElement, H = wrap.clientHeight, VH = sc.clientHeight, SH = sc.scrollHeight, can = SH > VH + 4;
+    const M = this.scM && this.scM.sc === sc ? this.scM : { H: c.parentElement.clientHeight, VH: sc.clientHeight, SH: sc.scrollHeight, st: sc.scrollTop };
+    const wrap = c.parentElement, H = M.H, VH = M.VH, SH = M.SH, can = SH > VH + 4;
     if (can !== this.barCan) { this.barCan = can; this.forceUpdate(); }
     if (!can) { this.barBusy = false; return; }
     if (c.height !== H * 2) { c.height = H * 2; this.barK = ''; }
-    const max = Math.max(1, SH - VH), st = sc.scrollTop, p = Math.min(1, Math.max(0, st / max)), reduce = !this.motionOn();
+    const max = Math.max(1, SH - VH), st = M.st, p = Math.min(1, Math.max(0, st / max)), reduce = !this.motionOn();
     const v = (st - (this.lastSt == null ? st : this.lastSt)) / Math.max(dt, 1e-3); this.lastSt = st;
     this.vel = (this.vel || 0) + (v - (this.vel || 0)) * (1 - Math.exp(-dt * 10)); if (!isFinite(this.vel)) this.vel = 0;
     const pad = 8, track = H - pad * 2, len = Math.max(64, track * VH / SH), t1 = pad + p * (track - len), t2 = t1 + len;
@@ -441,8 +447,9 @@ export class Logic extends Component {
     this.energy = (this.energy || 0) + (speed - (this.energy || 0)) * (1 - Math.exp(-dt * (speed > this.energy ? 12 : 3)));
     const e = this.energy; this.barBusy = e > .01 || Math.abs(this.y1 - t1) > .2 || Math.abs(this.y2 - t2) > .2 || Math.abs(W - (this.barHover || this.barDrag ? 10 : 6)) > .05;
     const now100 = Math.round(p * 100); if (now100 !== this.state.barNow && now - (this.lastBarSet || 0) > 250) { this.lastBarSet = now; this.setState({ barNow: now100 }); }
-    const rr = this.rootEl.getBoundingClientRect(), wr = wrap.getBoundingClientRect(), ox = wr.right - rr.left - 70, oy = wr.top - rr.top, Lx = this.L.x - ox, Ly = this.L.y - oy;
-    const bk = [this.Lk, Math.round(this.y1 * 4), Math.round(this.y2 * 4), Math.round(W * 10), Math.round(e * 200), Math.round(p * 400), H, this.rootEl.className].join();
+    if (!this.barOff || this.barOff.w !== wrap) { const rr = this.rootEl.getBoundingClientRect(), wr = wrap.getBoundingClientRect(); this.barOff = { w: wrap, ox: wr.right - rr.left - 70, oy: wr.top - rr.top }; }
+    const ox = this.barOff.ox, oy = this.barOff.oy, Lx = this.L.x - ox, Ly = this.L.y - oy;
+    const bk = [this.Lk2, Math.round(this.y1 * 4), Math.round(this.y2 * 4), Math.round(W * 10), Math.round(e * 200), Math.round(p * 400), H, this.rootEl.className].join();
     if (bk === this.barK) return; this.barK = bk;
     const CW = 70, cx = CW - 11, y1 = this.y1, y2 = Math.max(this.y1 + W + 4, this.y2);
     const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); g.setTransform(2, 0, 0, 2, 0, 0);
@@ -452,8 +459,13 @@ export class Logic extends Component {
     // a soft prism cast on the page beside the thumb, fading to nothing
     const spread = 60 + 50 * e, hy1 = Math.max(4, y1 - spread * .35), hy2 = Math.min(H - 4, y2 + spread * .35);
     g.save(); g.globalAlpha = .16 + .42 * e;
-    const hg = g.createLinearGradient(0, hy1, 0, hy2); spec.forEach((col, k) => hg.addColorStop(Math.min(1, Math.max(0, .08 + k * .21 + phase)), 'rgba(' + col + ',1)'));
-    if ('filter' in g) g.filter = 'blur(10px)'; g.fillStyle = hg; g.beginPath(); g.ellipse(cx - 18, (hy1 + hy2) / 2, 16, (hy2 - hy1) / 2, 0, 0, Math.PI * 2); g.fill(); if ('filter' in g) g.filter = 'none'; g.restore();
+    { const q = 4, m = 32, hw = 16 + m, x0 = cx - 18 - hw, ya = hy1 - m, hh = hy2 - hy1 + 2 * m, bw = Math.ceil(2 * hw * 2 / q), bh = Math.ceil(hh * 2 / q);
+      const b = this.haloC || (this.haloC = document.createElement('canvas')); if (b.width !== bw) b.width = bw; if (b.height !== bh) b.height = bh;
+      const bg = b.getContext('2d'); bg.setTransform(1, 0, 0, 1, 0, 0); bg.clearRect(0, 0, bw, bh); bg.setTransform(2 / q, 0, 0, 2 / q, -x0 * 2 / q, -ya * 2 / q);
+      const hg = bg.createLinearGradient(0, hy1, 0, hy2); spec.forEach((col, k) => hg.addColorStop(Math.min(1, Math.max(0, .08 + k * .21 + phase)), 'rgba(' + col + ',1)'));
+      if ('filter' in bg) bg.filter = 'blur(' + (10 / q) + 'px)'; bg.fillStyle = hg; bg.beginPath(); bg.ellipse(cx - 18, (hy1 + hy2) / 2, 16, (hy2 - hy1) / 2, 0, 0, Math.PI * 2); bg.fill(); if ('filter' in bg) bg.filter = 'none';
+      g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(b, 0, 0, bw, bh, x0, ya, bw * q / 2, bh * q / 2); }
+    g.restore();
     const dk = this.rootEl.classList.contains('dk'); g.fillStyle = dk ? 'rgba(0,0,0,.6)' : 'rgba(64,68,82,.16)'; g.fillRect(cx - .5, pad, 1, H - pad * 2); g.fillStyle = dk ? 'rgba(255,255,255,.07)' : 'rgba(255,255,255,.85)'; g.fillRect(cx + .5, pad, 1, H - pad * 2);
     const fw = W * (.62 - .22 * Math.min(1, stretch * 2)), sat = .35 + .55 * e, R = (W + 3) / 2;
     const sxo = Math.max(-3, Math.min(3, 4 * (cx - Lx) / 330)), syo = Math.max(-3, Math.min(3, 4 * ((y1 + y2) / 2 - Ly) / 330));
@@ -516,16 +528,22 @@ export class Logic extends Component {
     for (let lo = Math.ceil((p.lon - ox / (k * cs)) / 5) * 5; lo <= p.lon + (W0 - ox) / (k * cs); lo += 5) { const x = (ox + (lo - p.lon) * k * cs) * dpr; gr.moveTo(x, 0); gr.lineTo(x, H); }
     for (let la = Math.floor((p.lat + oy / k) / 5) * 5; la >= p.lat - (H0 - oy) / k; la -= 5) { const y = (oy - (la - p.lat) * k) * dpr; gr.moveTo(0, y); gr.lineTo(W, y); }
     g.stroke(gr);
-    const url = 'url(' + cv.toDataURL('image/png') + ')', prev = el.style.maskImage || el.style.webkitMaskImage, here = p.lat.toFixed(3) + ',' + p.lon.toFixed(3), moved = this.topoLL && this.topoLL !== here;
-    this.topoLL = here;
+    // encoded off the main thread; the mask goes on when it is ready (a frame or two later), the old one is let go after
+    const apply = blob => {
+      if (!blob || this.topoSig !== sig || !el.isConnected) return;
+      const obj = URL.createObjectURL(blob), url = 'url(' + obj + ')', prev = el.style.maskImage || el.style.webkitMaskImage, here = p.lat.toFixed(3) + ',' + p.lon.toFixed(3), moved = this.topoLL && this.topoLL !== here, old = this.topoURL;
+      this.topoLL = here; this.topoURL = obj;
+      const drop = () => { if (old) URL.revokeObjectURL(old); };
     // a new site: the old ground's lines dissolve while the new ones surface (0.9 s, the S-curve)
     if (moved && prev && prev !== 'none' && this.motionOn() && el.parentNode && el.animate) {
       const gh = el.cloneNode(false), op = getComputedStyle(el).opacity, ease = 'cubic-bezier(.45,.05,.35,1)';
       gh.style.webkitMaskImage = prev; gh.style.maskImage = prev; el.parentNode.insertBefore(gh, el);
-      gh.animate([{ opacity: op, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(1.035)' }], { duration: 900, easing: ease, fill: 'forwards' }).onfinish = () => gh.remove();
+      gh.animate([{ opacity: op, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(1.035)' }], { duration: 900, easing: ease, fill: 'forwards' }).onfinish = () => { gh.remove(); drop(); };
       el.animate([{ opacity: 0, transform: 'scale(.97)' }, { opacity: op, transform: 'scale(1)' }], { duration: 900, easing: ease });
-    }
+    } else setTimeout(drop, 100);
     el.style.webkitMaskImage = url; el.style.maskImage = url;
+    };
+    if (cv.toBlob) cv.toBlob(apply, 'image/png'); else fetch(cv.toDataURL('image/png')).then(r => r.blob()).then(apply);
   }
   // one pass across the sky: a great circle peaking at 64 degrees in the SSW, 10 degrees up at each end
   passGeo() {
@@ -1120,7 +1138,7 @@ void main() {
     this.gLoop = loop; this.graf = requestAnimationFrame(loop);
     try { this.gio && this.gio.disconnect(); this.gio = new IntersectionObserver(es => { this.gOff = !es[es.length - 1].isIntersecting; if (!this.gOff) this.gKick(); }); this.gio.observe(this.gEl); } catch (e) {}
   }
-  gStop() { globeSandStop(); this.gRun = false; cancelAnimationFrame(this.graf); clearTimeout(this.gTo); this.gTo = 0; try { this.gio && this.gio.disconnect(); } catch (e) {} this.gGL = null; this.gTried = false; this.gCpuSig = ''; this.gm = null; }
+  gStop() { try { this.gRO && this.gRO.disconnect(); } catch (e) {} this.gRO = null; this.gSzEl = null; this.gSz = null; globeSandStop(); this.gRun = false; cancelAnimationFrame(this.graf); clearTimeout(this.gTo); this.gTo = 0; try { this.gio && this.gio.disconnect(); } catch (e) {} this.gGL = null; this.gTried = false; this.gCpuSig = ''; this.gm = null; }
   // ---- the close view (src/close): a real camera over the same planet, for tilting down to the surface and for
   // watching a Starship flight up close. Opened by Shift-drag (or right-drag), by zooming past the flat globe's
   // closest, or by the focus key on a Starship flight; it hands back at the same view.
@@ -1156,7 +1174,7 @@ void main() {
   panelR() {
     const now = performance.now(); if (this.pRc && now - this.pRc.t < 300) return this.pRc.r;
     let r = 0; const st = this.gEl && this.gEl.closest('.ostage'), root = this.rootEl;
-    if (st && root && root.clientWidth >= 900) { const pn = root.querySelector(this.state.rpm ? '.rpanel' : '.oside');
+    if (st && root && (this.rw || root.clientWidth) >= 900) { const pn = root.querySelector(this.state.rpm ? '.rpanel' : '.oside');
       if (pn && pn.offsetParent) { const a = st.getBoundingClientRect(), b = pn.getBoundingClientRect(); if (b.width && b.left > a.left + a.width * .4 && b.top < a.bottom) r = Math.max(0, a.right - b.left + 8); } }
     this.pRc = { t: now, r }; return r;
   }
@@ -1170,7 +1188,9 @@ void main() {
     if (this.closeOn && this.closeV && this.closeV.host && !this.closeV.host.isConnected) { const s2 = this.closeV; this.closeV = null; this.closeOn = false; try { s2.dispose(); } catch (e) {} if (this.gv) { this.gv.lon = s2.lon.x; this.gv.lat = s2.lat.x; } this.setState({ closeOn: false }); this.gK = ''; }
     if (this.closeOn && this.closeV && this.closeV.fadeIn >= 1 && !this.closeV.leaving) return 400; // the close view covers it
     const v = this.gv, dt = Math.min(.1, (now - v.last) / 1000); v.last = now;
-    const W0 = cv.clientWidth, H0 = cv.clientHeight; if (!W0 || !H0) return 250;
+    // the canvas's size from a resize observer: reading it here would force the page's style and layout again mid-frame
+    if (this.gSzEl !== cv) { this.gSzEl = cv; this.gSz = null; try { this.gRO && this.gRO.disconnect(); this.gRO = new ResizeObserver(es => { const r = es[es.length - 1].contentRect; this.gSz = [Math.round(r.width), Math.round(r.height)]; }); this.gRO.observe(cv); } catch (e) { this.gRO = null; } }
+    const W0 = this.gSz ? this.gSz[0] : cv.clientWidth, H0 = this.gSz ? this.gSz[1] : cv.clientHeight; if (!W0 || !H0) return 250;
     const dpr = Math.min(this.lowPower() ? 1.25 : 2, window.devicePixelRatio || 1), motion = this.motionOn(), idle = now - v.touch > 8000 && motion && !v.drag && !v.pinch;
     // zoom eases toward its target, keeping the point under the cursor (or the fingers) where it is
     const pR = this.panelR(), Wv = W0 - pR;   // the side panel floats over the globe on a wide window: centre and size the globe in what it leaves
@@ -1208,7 +1228,7 @@ void main() {
     if (busy && !ga && !hand && now - (this.gLast || 0) < passive - 4) return passive - (now - (this.gLast || 0)); this.gK = key; this.gLast = now;
     // in a replay the globe is centred in what the replay panel leaves free
     const br = ga && ga.kind === 4 ? .02 * Math.sin(Math.PI * Math.min(1, Math.max(0, (tt - (ga.spread + .22 + ga.dur - .15)) / .6))) : 0;
-    const W = Math.round(W0 * dpr), H = Math.round(H0 * dpr), R0 = baseR * v.zoom * (1 + br), wide = (this.rootEl ? this.rootEl.clientWidth : W0) >= 900, cx0 = wide ? Wv / 2 : W0 / 2, cy0 = this.state.rpm && !wide ? H0 * .2 : H0 * .53, R = R0 * dpr; this.gR = R0; this.gBase = baseR; this.gC = [cx0, cy0];
+    const W = Math.round(W0 * dpr), H = Math.round(H0 * dpr), R0 = baseR * v.zoom * (1 + br), wide = (this.rootEl ? this.rw || this.rootEl.clientWidth : W0) >= 900, cx0 = wide ? Wv / 2 : W0 / 2, cy0 = this.state.rpm && !wide ? H0 * .2 : H0 * .53, R = R0 * dpr; this.gR = R0; this.gBase = baseR; this.gC = [cx0, cy0];
     const B = this.gBasis(), dark = gm.cur !== 'ixora';
     const Lv = [-.55, .62, .56], ll = Math.hypot(...Lv), Lw = [0, 1, 2].map(i => (Lv[0] * B.E[i] + Lv[1] * B.N[i] + Lv[2] * B.C[i]) / ll);
     const dd = new Date(t), doy = (t - Date.UTC(dd.getUTCFullYear(), 0, 0)) / 864e5, rr = Math.PI / 180, dec = 23.44 * Math.sin(2 * Math.PI * (284 + doy) / 365) * rr, sLon = -((dd.getUTCHours() + dd.getUTCMinutes() / 60) - 12) * 15 * rr, S = [Math.cos(dec) * Math.cos(sLon), Math.cos(dec) * Math.sin(sLon), Math.sin(dec)];
