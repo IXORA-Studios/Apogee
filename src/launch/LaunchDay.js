@@ -8,15 +8,22 @@ import { html } from '../proto/html.js';
 import { eventTitle, shortRocket } from './ics.mjs';
 import { haptic, uiSound, listening, listenStart, listenStop, settings as sndS, setSettings as sndSet } from '../sound/engine';
 import { launchById } from '../sky/launches';
+import { sepTime, ENTRY } from './path.js';
 
 const p2 = n => String(n).padStart(2, '0');
 export const tStr = s => { const a = Math.abs(Math.round(s)), h = Math.floor(a / 3600), m = Math.floor(a % 3600 / 60), x = a % 60; return `T${s < 0 ? '−' : '+'}${h ? h + ':' : ''}${p2(m)}:${p2(x)}`; };
 const DONE = new Set(['Success', 'Failure', 'Partial Failure']);
 
-/** is this launch's day on? firm time, from 2 h before to 1 h after (or while in flight) */
+/** when a flight's published plan is over (ms): its last event and a quarter of an hour, and never under an hour.
+ *  A ship that spends a day in orbit before it comes home keeps its flight open that long. */
+export function planEnd(l) { const ev = (l && l.timeline) || [], last = ev.reduce((m, e) => Math.max(m, e[0]), 0); return Date.parse(l.net) + Math.max(3600, last + 900) * 1000; }
+/** still inside its plan: launched, not failed, and the plan not yet over (Launch Library may call a flight a success
+ *  long before its ship is home) */
+export const inPlan = (l, now = Date.now()) => !!l && l.status !== 'Failure' && l.status !== 'Hold' && now >= Date.parse(l.net) && now < planEnd(l);
+/** is this launch's day on? firm time, from 2 h before to the end of its plan (or while in flight) */
 export function launchDayOn(l, now = Date.now()) {
   if (!l) return false; const t = Date.parse(l.net), firm = l.prec === 'SEC' || l.prec === 'MIN';
-  return l.status === 'In Flight' || (firm && (l.status === 'Go' || l.status === 'Hold') && t - now < 2 * 3600e3 && now - t < 3600e3) || (DONE.has(l.status) && now - t < 1800e3 && now - t > -60e3);
+  return l.status === 'In Flight' || (firm && (l.status === 'Go' || l.status === 'Hold') && t - now < 2 * 3600e3 && now - t < 3600e3) || (firm && inPlan(l, now) && l.status !== 'TBD' && l.status !== 'TBC') || (DONE.has(l.status) && now - t < 1800e3 && now - t > -60e3);
 }
 
 // ---- the drum, as on the guide's board "Timeline · the drum" (v4) ----
@@ -25,30 +32,43 @@ export const Z = [[1, 10], [5, 30], [10, 60], [30, 300], [60, 600]]; // seconds 
 export const SPEEDS = [1, 10, 60]; // replay: real time, ten times, a minute a second
 export const GL = { tower: 'M5 21.5V3.5 M9 21.5V3.5 M5 3.5H9 M7 3.5V2 M5 7 9 10.5 5 14 9 17.5 5 21 M9 8.5H11V11.5H9 M11 9.3 16.5 7.6 M11 10.7 16.5 12.4 M3.5 21.5H10.5 M12 21.5V18.5H19V21.5', booster: 'M9 2.5H15V19.5H9Z M9 5H15 M9 7.5H5.5V11H9 M15 7.5H18.5V11H15 M9 19.5 8.2 21.4H15.8L15 19.5', catch: 'M4 21.5V3.5 M8 21.5V3.5 M4 3.5H8 M6 3.5V2 M4 7 8 10.5 4 14 8 17.5 4 21 M8 8.5H10V11.5H8 M10 10H11.5 M16.5 10H18.5 M11.5 4H16.5V17H11.5Z M11.5 6.5H16.5 M2.5 21.5H9.5 M11 21.5V19.5H17V21.5', ship: 'M9.5 10C9.5 6.2 10.6 3.7 12 2.5C13.4 3.7 14.5 6.2 14.5 10V19.5H9.5Z M9.7 8.2 8 9.8V11.6H9.5 M14.3 8.2 16 9.8V11.6H14.5 M9.5 14.8 7 17V20H9.5 M14.5 14.8 17 17V20H14.5 M11 19.5V21.3 M13 19.5V21.3' };
 let PATHS = null;
-export const glyphOf = (name, starship) => /catch/i.test(name) ? 'catch' : /lift ?off/i.test(name) ? 'tower' : /meco|stage sep|hot.?stag|boostback|booster|^landing( burn)?$|entry burn/i.test(name) && !(starship && /^(landing|landing burn)$/i.test(name)) ? 'booster' : starship && /seco|relight|entry|splash|landing|ship/i.test(name) ? 'ship' : null;
+export const glyphOf = (name, starship) => /catch/i.test(name) ? 'catch' : /lift ?off/i.test(name) ? 'tower'
+  : /load|propellant|chill/i.test(name) ? null   // the countdown's tanking steps name a stage but are no stage's event
+  : /meco|stage\s*\d?\s*sep|hot.?stag|boostback|booster|stage 1|first stage|^landing( burn)?$|entry burn/i.test(name) && !(starship && /^(landing|landing burn)$/i.test(name)) ? 'booster'
+  : starship && /seco|relight|entry|splash|landing|ship|flip|orbit|insertion|deploy|payload|transonic|subsonic|seb-?\d/i.test(name) ? 'ship' : null;
 const find = (ev, re, after = -1e9) => { const e = ev.find(x => x[0] > after && re.test(x[1])); return e ? e[0] : null; };
 /** the flight's phases, read from the published event names */
 export function phasesOf(ev, a, b, starship) {
-  const sep = find(ev, /stage sep|hot.?stag|meco/i, 0), seco = find(ev, /seco/i, sep ?? 0), ret = ev.filter(e => e[0] > (sep ?? 0) && /boostback|entry burn|landing|catch/i.test(e[1]) && !(starship && e[0] > (seco ?? 1e9)));
+  const sep = sepTime(ev), seco = find(ev, /seco/i, sep ?? 0), ret = ev.filter(e => e[0] > (sep ?? 0) && /boostback|entry burn|landing|catch/i.test(e[1]) && !(starship && e[0] > (seco ?? 1e9)));
   const P = [[a, 0, 'COUNTDOWN']]; let t = 0;
   if (sep != null) { P.push([0, sep, 'ASCENT']); t = sep; }
   if (seco != null && seco > t) { P.push([t, seco, ret.length ? (starship ? 'SHIP ASCENT · BOOSTER RETURN' : 'SECOND STAGE · BOOSTER RETURN') : 'SECOND STAGE']); t = seco; }
-  if (starship) { const en = find(ev, /^entry$/i, t), lb = find(ev, /landing burn|flip/i, en ?? t); if (en != null) { P.push([t, en, 'COAST'], [en, lb ?? b, 'ENTRY']); t = lb ?? b; } if (lb != null) { P.push([lb, b, 'LANDING']); t = b; } }
+  if (starship) {
+    // between cutoff and entry: in orbit when the plan inserts the ship into one, else a coast
+    const en = find(ev, ENTRY, t), lb = find(ev, /landing burn|flip/i, en ?? t), cs = find(ev, /insertion|circulari[sz]/i, t) != null && (en ?? lb ?? b) > t + 3600 ? 'ORBIT' : 'COAST';
+    if (en != null) { P.push([t, en, cs], [en, lb ?? b, 'ENTRY']); t = lb ?? b; } else if (lb != null && lb > t) { P.push([t, lb, cs]); t = lb; }
+    if (lb != null) { P.push([lb, b, 'LANDING']); t = b; }
+  }
   else { const dp = find(ev, /deploy|spacecraft sep|payload sep/i, t); if (dp != null && dp > t) { P.push([t, dp, 'COAST']); t = dp; } }
   if (t < b) P.push([t, b, t ? (starship ? 'COAST' : 'PAYLOAD') : 'ASCENT']);
   return P.filter(p => p[1] > p[0]);
 }
-/** the strip's collapsed scale: countdown, the busy part, a break before a long quiet coast */
+/** the strip's collapsed scale: the countdown, then the flight with every long quiet stretch (over 20 minutes between
+ *  events) squeezed, so a day in orbit leaves room for the climb and the return. Rows: [t0, t1, x0, x1, squeezed] */
 function stripScale(ev, a, b) {
-  let gs = null, gl = 0; const pos = ev.filter(e => e[0] >= 0);
-  for (let i = 0; i + 1 < pos.length; i++) { const g = pos[i + 1][0] - pos[i][0]; if (g > gl) { gl = g; gs = pos[i][0]; } }
-  const k = a < 0 ? .12 : 0;
-  if (gl > 1200 && gs != null) { const br = gs + Math.min(120, gl * .1); return [[a, 0, 0, k], [0, br, k, .62], [br, b, .645, 1]]; }
-  return [[a, 0, 0, k], [0, b, k, 1]];
+  const k = a < 0 ? .12 : 0, ts = [...new Set([0, ...ev.filter(e => e[0] > 0 && e[0] < b).map(e => e[0]), b])].sort((x, y) => x - y);
+  const G = 1200, w = g => (g <= G ? g : G * (1 + Math.log(g / G) * .5));   // a long gap keeps a little of its length
+  let segs = [], run = 0;
+  for (let i = 0; i + 1 < ts.length; i++) { const g = ts[i + 1] - ts[i]; if (g > G) { const br = ts[i] + Math.min(120, g * .1); segs.push([ts[i], br, br - ts[i], false], [br, ts[i + 1], w(g) - (br - ts[i]), true]); } else segs.push([ts[i], ts[i + 1], g, false]); }
+  // merge neighbouring unsqueezed rows
+  segs = segs.reduce((o, s) => { const p = o[o.length - 1]; if (p && !p[3] && !s[3]) { p[1] = s[1]; p[2] += s[2]; } else o.push(s.slice()); return o; }, []);
+  const tot = segs.reduce((n, s) => n + s[2], 0) || 1, out = [[a, 0, 0, k, false]]; let x = k;
+  for (const s of segs) { const x1 = x + (1 - k) * s[2] / tot; out.push([s[0], s[1], x, x1, s[3]]); x = x1; }
+  return out;
 }
 /** a rough altitude profile (the feed gives none): climbs to orbit by cutoff, comes down for entry */
 function altAt(t, ev, starship) {
-  if (t <= 0) return 0; const seco = find(ev, /seco/i, 0) ?? 540, ent = starship ? find(ev, /^entry$/i, seco) : null, end = ev.length ? ev[ev.length - 1][0] : seco;
+  if (t <= 0) return 0; const seco = find(ev, /seco/i, 0) ?? 540, ent = starship ? find(ev, ENTRY, seco) : null, end = ev.length ? ev[ev.length - 1][0] : seco;
   if (ent != null && t > ent) return Math.max(0, 1 - (t - ent) / Math.max(60, end - ent));
   return Math.min(1, 1 - Math.exp(-3 * t / seco));
 }
@@ -83,11 +103,11 @@ export class Drum extends Component {
   half() { return this.R() * TH / SIN / this.pps(); }
   xOf(t) { let u = (t - this.s) / this.half(); if (Math.abs(u) > 1 + 1e-9) return null; u = Math.max(-1, Math.min(1, u)); return this.W() / 2 + this.R() * Math.sin(u * TH) / SIN; }
   tAt(x) { const q = Math.max(-1, Math.min(1, (x - this.W() / 2) / this.R() * SIN)); return this.s + Math.asin(q) / TH * this.half(); }
-  seg() { const [a, b] = this.span(); return stripScale(this.ev(), a, b); }
+  seg() { const [a, b] = this.span(), ev = this.ev(), c = this.segC; if (c && c.ev === ev && c.a === a && c.b === b) return c.S; const S = stripScale(ev, a, b); this.segC = { ev, a, b, S }; return S; }
   ox(t) { const w = this.state.sw || 1; for (const [a, b, u, v] of this.seg()) if (t >= a && t <= b) return (u + (t - a) / (b - a) * (v - u)) * w; return t < this.span()[0] ? 0 : w; }
   otAt(x) { const f = x / (this.state.sw || 1), S = this.seg(); for (const [a, b, u, v] of S) if (f >= u && f <= v) return a + (f - u) / (v - u) * (b - a); for (const [a, , , v] of S) if (f < v) return a; return this.span()[1]; }
   lab(t) { return Math.abs(t) < .5 ? 'T0' : tStr(t).slice(1); }
-  evAt(s, win) { let k = -1, bd = 1e9; this.ev().forEach((e, i) => { const d = Math.abs(e[0] - s); if (d < bd) { bd = d; k = i; } }); return bd <= win ? k : -1; }
+  evAt(s, win) { const ev = this.ev(), st = /starship/i.test(this.props.l.rocket || ''); let k = -1, bd = 1e9; ev.forEach((e, i) => { const d = Math.abs(e[0] - s); if (d < bd || (d === bd && glyphOf(e[1], st) && !glyphOf(ev[k][1], st))) { bd = d; k = i; } }); return bd <= win ? k : -1; }   // a tie goes to the event with a glyph (Liftoff, not the slogan beside it)
   autoZoom() { // until you zoom, the drum shows the next event
     if (this.zoomed || !this.W()) return; const s = this.s, nx = this.ev().find(e => e[0] > s + .5); let z = 2;
     while (nx && z < Z.length - 1 && nx[0] - s > (this.R() * TH / SIN / (16 / Z[z][0])) * .8) z++;
@@ -139,7 +159,7 @@ export class Drum extends Component {
     ev.forEach((e, i) => { const x = this.xOf(e[0]); if (x != null) vis.push({ e, i, x, d: Math.abs(e[0] - s), g: glyphOf(e[1], starship) }); });
     c.font = '500 10.5px "Red Hat Mono", monospace'; ls('1.4px');
     vis.forEach(v => { v.co = Math.cos((v.e[0] - s) / H * TH); v.w = (c.measureText(v.e[1].toUpperCase()).width + (v.g ? 20 : 0) + 9) * v.co; });
-    vis.slice().sort((a, b) => a.d - b.d).forEach((v, n, arr) => { v.show = v.x + v.w < Wd - 2 && !arr.slice(0, n).some(o => o.show && v.x < o.x + o.w + 10 && o.x < v.x + v.w + 10); });
+    vis.slice().sort((a, b) => a.d - b.d || (b.g ? 1 : 0) - (a.g ? 1 : 0)).forEach((v, n, arr) => { v.show = v.x + v.w < Wd - 2 && !arr.slice(0, n).some(o => o.show && v.x < o.x + o.w + 10 && o.x < v.x + v.w + 10); });
     vis.forEach(v => {
       const e = v.e, x = v.x, co = v.co, on = v.i === now, past = e[0] < s - .5;
       c.fillStyle = on ? '#0f1112' : `rgba(${INK},${(.25 + .55 * co).toFixed(3)})`; c.fillRect(x - 1.5 * co, 74, 3 * co, 34);
@@ -245,12 +265,12 @@ export class Drum extends Component {
       const n = Math.floor(sw / 8.2), S = this.seg();
       fins = Array.from({ length: n }, (_, i) => { const x = 2 + i * 8.2, h = 3 + 22 * altAt(this.otAt(x + 1), ev, starship); return [x, h]; });
       ticks = ev.map(e => `M${this.ox(e[0]).toFixed(1)} 0 V5`).join(' ');
-      if (S.length === 3) { const bx = (S[1][3] + S[2][2]) / 2 * sw; brk = `M${(bx - 1).toFixed(1)} 3 l-3 28 M${(bx + 5).toFixed(1)} 3 l-3 28`; }
-      const cand = [A, 0, 300, 600, 1200, 1800, 3600, 5400, 7200].filter(t => t >= A && t < B - 60).concat([B]); let lastX = -1e9;
+      brk = S.filter(r => r[4]).map(r => { const bx = (r[2] + r[3]) / 2 * sw; return `M${(bx - 1).toFixed(1)} 3 l-3 28 M${(bx + 5).toFixed(1)} 3 l-3 28`; }).join(' ');
+      const cand = [A, 0, 300, 600, 1200, 1800, 3600, 5400, 7200, 3 * 3600, 6 * 3600, 12 * 3600, 18 * 3600].filter(t => t >= A && t < B - 60).concat([B]); let lastX = -1e9;
       for (const t of cand) { const x = this.ox(t); if (x - lastX >= 46 || t === B) { if (t === B && x - lastX < 46) labs.pop(); labs.push([t, x]); lastX = x; } }
     }
     const fin = col => html`<svg width=${sw} height="34" aria-hidden="true">${fins && fins.map(([x, h]) => html`<rect x=${x.toFixed(1)} y=${(30 - h).toFixed(1)} width="2" height=${h.toFixed(1)} rx="1" fill=${col} />`)}</svg>`;
-    const lt = t => t === 0 ? 'T0' : (t < 0 ? 'T−' : '+') + Math.round(Math.abs(t) / 60) + (t === B ? ' MIN' : '');
+    const lt = t => t === 0 ? 'T0' : t >= 7200 ? '+' + Math.round(t / 3600) + (t === B ? ' H' : 'H') : (t < 0 ? 'T−' : '+') + Math.round(Math.abs(t) / 60) + (t === B ? ' MIN' : '');
     return html`<div class="ldrum">
       <div class="ldro"><span class="ldrt mono" ref=${n => (this.rdT = n)}></span><span class="ldrp mono" ref=${n => (this.rdP = n)}></span><span class="ldctl">
         ${this.props.replay ? html`<button class="zk raised ${this.state.playing ? 'zon' : ''}" data-lit="1" aria-pressed=${this.state.playing ? 'true' : 'false'} aria-label=${this.state.playing ? 'Pause the replay' : 'Replay the flight'} data-tip=${this.state.playing ? 'Pause' : 'Replay the flight'} onClick=${this.play}><svg aria-hidden="true"><use href=${this.state.playing ? '#ic-pause' : '#ic-replay'}></use></svg></button><button class="zk zsp raised mono" data-lit="1" aria-label=${'Replay speed: ' + SPEEDS[this.state.sp] + ' times'} data-tip="Replay speed" onClick=${this.speed}>${SPEEDS[this.state.sp]}×</button>` : null}
@@ -278,7 +298,7 @@ export class LaunchDay extends Component {
   state = { off: 0 };
   render() {
     const { l, dark, onOpen, onPath, onHide } = this.props, t = Date.parse(l.net), met = (Date.now() - t) / 1000, ev = l.timeline || [];
-    const nx = ev.find(e => e[0] > met), last = [...ev].reverse().find(e => e[0] <= met), vid = (l.vids || [])[0], hold = l.status === 'Hold', done = DONE.has(l.status);
+    const nx = ev.find(e => e[0] > met), last = [...ev].reverse().find(e => e[0] <= met), vid = (l.vids || [])[0], hold = l.status === 'Hold', done = DONE.has(l.status) && !(l.status !== 'Failure' && inPlan(l) && nx);   // a ship still on its way home keeps the clock
     const lis = listening(), mine = lis && lis.id === l.id, canListen = !done && met < 33 && typeof AudioContext !== 'undefined';
     const listen = () => {
       if (mine) return listenStop();

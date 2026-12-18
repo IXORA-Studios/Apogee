@@ -4,9 +4,16 @@
 // along it until cutoff, then circling; the Earth turns underneath. The booster gets its own short arc home.
 const R_E = 6371, W_E = 2 * Math.PI / 86164.1, D = Math.PI / 180;
 const find = (ev, re, after = -1e9) => { const e = ev.find(x => x[0] > after && re.test(x[1])); return e ? e[0] : null; };
+/** staging: the plan's own separation ("Stage Separation", "Stage 2 Separation", hot staging), or main-engine cutoff when it names none */
+export const sepTime = ev => find(ev, /stage\s*\d?\s*sep|hot.?stag/i, 0) ?? find(ev, /\bmeco\b/i, 0);
+/** the start of entry, however the plan words it ("Entry", "Atmospheric Entry", "Reentry") */
+export const ENTRY = /^entry$|atmospheric entry|^re-?entry/i;
+// the height a long flight's ship is said to fly at, from the mission's description ("approximately 275 km above Earth")
+const saidHeight = l => { const m = /(?:altitude|fly at|orbit)[^.]{0,40}?(\d{3,4})\s*km|(\d{3,4})\s*km above/i.exec(l.missionDesc || l.desc || ''); const h = m ? Number(m[1] || m[2]) : null; return h && h > 150 && h < 2000 ? h : null; };
 const ecef = (lat, lon) => [Math.cos(lat * D) * Math.cos(lon * D), Math.cos(lat * D) * Math.sin(lon * D), Math.sin(lat * D)];
 const nrm = v => { const h = Math.hypot(...v); return v.map(x => x / h); };
 const spin = (p, t) => { const a = W_E * t, c = Math.cos(a), s = Math.sin(a); return [p[0] * c + p[1] * s, -p[0] * s + p[1] * c, p[2]]; };
+const ease = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
 const slerp = (a, b, u) => { const d = Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])), w = Math.acos(d); if (w < 1e-6) return a.slice(); const s = Math.sin(w), ka = Math.sin((1 - u) * w) / s, kb = Math.sin(u * w) / s; return [0, 1, 2].map(i => a[i] * ka + b[i] * kb); };
 
 /** the target orbit's tilt and which way to leave the pad, guessed from the orbit's name, the mission and the site */
@@ -33,12 +40,16 @@ export function launchPath(l) {
   const p0 = ecef(lat, lon), E = [-Math.sin(lon * D), Math.cos(lon * D), 0], N = [-Math.sin(lat * D) * Math.cos(lon * D), -Math.sin(lat * D) * Math.sin(lon * D), Math.cos(lat * D)];
   const d0 = [0, 1, 2].map(i => Math.sin(az) * E[i] + Math.cos(az) * N[i]);
   const tS = find(ev, /seco|sec[o0]-1|engine cutoff/i, 60) ?? (starship ? 520 : 540), hI = starship ? 180 : 200, vI = 7.6;
-  const tEnt = starship ? find(ev, /^entry|reentry|atmospheric entry/i, tS) : null;
+  const tEnt = starship ? find(ev, /^entry|re-?entry|atmospheric entry/i, tS) : null;
   const tEnd = Math.max(ev.length ? ev[ev.length - 1][0] : tS + 600, tS + 60);
   // a ship that comes home to the tower: its entry ends over the pad, caught by the chopsticks
   const shipC = tEnt != null ? find(ev, /(star)?ship\s*catch|catch.*(star)?ship/i, tEnt) : null, tE = shipC ?? tEnd;
   const tLbS = shipC != null ? (find(ev, /landing burn|flip/i, shipC - 120) ?? shipC - 18) : null, tF = shipC != null ? Math.max(tEnt + 30, shipC - 150) : null;
   const nO = Math.sqrt(398600.4 / Math.pow(R_E + hI, 3)); // rad/s once in orbit
+  // a flight that raises its orbit (an insertion burn after cutoff) climbs to the height its mission names over half an
+  // orbit, and comes back down to the usual entry start after its deorbit burn
+  const hO = saidHeight(l), tIns = hO ? find(ev, /insertion burn|circulari[sz]|orbit rais/i, tS) : null, tDe = tIns != null ? find(ev, /deorbit/i, tIns) : null;
+  const hOrb = t => { if (tIns == null || t <= tIns) return hI; const up = ease((t - tIns) / 2700), dn = tDe != null && tEnt != null ? ease((t - tDe) / Math.max(60, tEnt - tDe)) : 0; return hI + (hO - hI) * up * (1 - dn); };
   // ascent: height rises fast then flattens; speed grows toward orbital at cutoff; distance is its integral
   // the first minute climbs from rest (a rocket clears its tower in about 8 s and passes max-Q near 12-15 km), then the curve above takes over
   const asc = t => { const x = Math.max(0, Math.min(1, t / tS)), e = 1 - Math.exp(-Math.pow(x / .15, 2)); return { h: hI * (1 - Math.pow(1 - x, 1.6)) * e, v: vI * Math.pow(x, 1.5), s: vI * tS * Math.pow(x, 2.5) / 2.5 * e }; };
@@ -53,7 +64,7 @@ export function launchPath(l) {
   const raw = t => {
     let th, h, v, sT = 0;
     if (t <= tS) { const a = asc(Math.max(0, t)); th = a.s / R_E; h = a.h; v = a.v; }
-    else { th = sI + nO * (t - tS); h = hI; v = vI; sT = t - tS;
+    else { th = sI + nO * (t - tS); h = hOrb(t); v = vI; sT = t - tS;
       // entry: the air takes the speed away (it reaches the water slow), so the ground covered grows ever more slowly,
       // and the air carries it round with the turning Earth: once down it stays put, it does not drift at the Earth's spin
       if (tEnt != null && t > tEnt) { const Dn = Math.max(60, tE - tEnt), u = Math.min(1, (t - tEnt) / Dn), w = Dn * (1 - Math.pow(1 - u, 2.6)) / 2.6; h = hEnt(u); v = vI * Math.pow(1 - u, 1.6); th = sI + nO * (tEnt - tS) + nO * w; sT = tEnt - tS + w;
@@ -78,7 +89,7 @@ export function launchPath(l) {
   };
   // the booster: from separation back along a short arc to where it lands (a ship downrange, a pad, the tower)
   let booster = null;
-  const b = (l.boosters || [])[0], tSep = find(ev, /stage sep|hot.?stag|meco/i, 0);
+  const b = (l.boosters || [])[0], tSep = sepTime(ev);
   if (b && b.landing && b.landing.attempt && tSep != null) {
     const L = b.landing, bev = ev.filter(e => e[0] < tSep + 1800 && !/starship|\bship\b|stage 2|seco/i.test(e[1]));   // the booster's own events, not the ship's catch hours later
     const tLand = find(bev, /catch|touchdown|splash/i, tSep + 30) ?? find(bev, /landing(?!\s*burn)/i, tSep + 30) ?? find(bev, /landing/i, tSep + 30) ?? tSep + 420;   // the moment it is down, not the burn before
@@ -113,6 +124,7 @@ export function launchPath(l) {
       void g0; void gs;
     }
   }
-  const marks = ev.filter(e => e[0] > 0 && e[0] <= tEnd).map(e => ({ t: e[0], name: e[1], booster: booster && e[0] > booster.tSep && /boostback|entry burn|landing|catch|booster/i.test(e[1]) && !/ship|seco|deploy/i.test(e[1]) }));
-  return { at, booster, marks, tS, tEnd, pad: p0, inc: g.inc, why: g.why, hI, starship, shipCatch: shipC };
+  // the booster's own events: after staging, until it is down (the ship's "Landing Flip" hours later is not one)
+  const marks = ev.filter(e => e[0] > 0 && e[0] <= tEnd).map(e => ({ t: e[0], name: e[1], booster: booster && e[0] > booster.tSep && e[0] <= booster.tLand + 60 && /boostback|entry burn|landing|catch|booster|stage 1/i.test(e[1]) && !/ship|seco|deploy/i.test(e[1]) }));
+  return { at, booster, marks, tS, tEnd, tEnt, pad: p0, inc: g.inc, why: g.why, hI, hO, starship, shipCatch: shipC };
 }

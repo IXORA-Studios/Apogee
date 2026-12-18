@@ -2,10 +2,13 @@
 import { Component } from 'preact';
 import { catalog, onCatalog, ecef, facts, swarmAt, gmst as realGmst, GROUP_LABEL, find } from '../sky/catalog';
 import { makeSwarm } from '../sky/swarm';
-import { launchDayOn } from '../launch/LaunchDay.js';
+import { launchDayOn, inPlan } from '../launch/LaunchDay.js';
+// launches whose day can be on: the coming ones, and those Launch Library has already moved to its recent list while
+// their plan still runs (a ship a day in orbit)
+const dayLaunches = () => { const up = allLaunches(), ids = new Set(up.map(l => l.id)); return [...up, ...recentLaunches().filter(l => !ids.has(l.id))]; };
 import { launchPath } from '../launch/path.js';
 import { anyLaunch, archived } from '../launch/archive.js';
-import { liveEvents, nextOf, onLaunches, allLaunches, launchesAt, readWatch, onWatch, watch as watchLaunch, unwatch as unwatchLaunch, setWatch, launchById } from '../sky/launches';
+import { liveEvents, nextOf, onLaunches, allLaunches, recentLaunches, launchesAt, readWatch, onWatch, watch as watchLaunch, unwatch as unwatchLaunch, setWatch, launchById } from '../sky/launches';
 import { getHome, onHome, askHome, nextVisible, nextAny, compass as cmp16, fists as fistsOf } from '../sky/passes';
 import { station, dockedLine, onStations } from '../sky/stations';
 import { indexOfNorad } from '../sky/catalog';
@@ -1656,7 +1659,7 @@ void main() {
       const pick = id => () => { this.setState({ osel: id, ddOpen: false }); if (this.gv) { this.gv.fly = id !== 'stl' && !id.startsWith('g:'); this.gv.touch = performance.now(); } };
       const eye = (id, name) => { const hid = this.isHidden(id); return { hideId: id, hidden: hid, eyeIc: hid ? 'ic-eye-off' : 'ic-eye', eyeLabel: (hid ? 'Show ' : 'Hide ') + name, eyeOn: hid ? 'false' : 'true', toggleEye: e => { e.stopPropagation(); this.toggleHide(id); } }; };
       const gRows = cat ? this.groupDefs().filter(d => d[0] !== 'g:starlink').map(d => { const g2 = this.groupStats(d[2]); return g2 && g2.n ? { name: d[1], sub: g2.n.toLocaleString('en') + ' in orbit' + (d[4] ? ' · ' + d[4] : ''), alt: g2.lo === g2.hi ? g2.lo + ' km' : g2.lo.toLocaleString('en') + '–' + g2.hi.toLocaleString('en') + ' km', pos: 'live', dot: d[3], on: st.osel === d[0] ? 'true' : 'false', cls: (st.osel === d[0] ? 'sunk' : 'raised') + (this.isHidden(d[0]) ? ' ohid' : ''), pick: pick(d[0]), ...eye(d[0], d[1]) } : null; }).filter(Boolean) : [];
-      const wl = readWatch(), soonL = allLaunches().filter(x => Date.parse(x.net) > Date.now() - 2 * 3600e3 && x.lat != null).sort((a, b) => (wl[b.id] ? 1 : 0) - (wl[a.id] ? 1 : 0) || Date.parse(a.net) - Date.parse(b.net)).filter((x, i) => wl[x.id] || i === 0).slice(0, 3);
+      const wl = readWatch(), soonL = dayLaunches().filter(x => (Date.parse(x.net) > Date.now() - 2 * 3600e3 || inPlan(x)) && x.lat != null).sort((a, b) => (wl[b.id] ? 1 : 0) - (wl[a.id] ? 1 : 0) || Date.parse(a.net) - Date.parse(b.net)).filter((x, i) => wl[x.id] || i === 0).slice(0, 3);
       const lRows = soonL.map(x => { const dtS = (Date.parse(x.net) - Date.now()) / 1000, id = 'L:' + x.id; return { name: x.mission || x.rocket, sub: 'Launch · ' + (x.rocket || '').replace(/ Block \d+$/, '') + (wl[x.id] ? ' · watching' : ''), alt: dtS > 0 ? 'T−' + this.inStr(dtS) : 'T+' + this.inStr(-dtS), pos: 'path', dot: 'x', on: st.osel === id ? 'true' : 'false', cls: st.osel === id ? 'sunk' : 'raised', pick: () => this.openPath(x.id) }; });
       orows = lRows.concat(OB.map(x => ({ name: x.name, sub: x.crew ? x.crew + ' aboard · ' + x.chips.length + ' docked' : x.kind, alt: x.alt + ' km', pos: ll(x), dot: x.dot, on: st.osel === x.id ? 'true' : 'false', cls: (st.osel === x.id ? 'sunk' : 'raised') + (this.isHidden(x.id) ? ' ohid' : ''), pick: pick(x.id), ...eye(x.id, x.name) }))
         .concat([{ name: 'Starlink', sub: nSL + ' in orbit · all drawn', alt: (() => { const g2 = this.groupStats(['starlink']); return g2 ? g2.lo + '–' + g2.hi + ' km' : '340–570 km'; })(), pos: cat ? 'live' : 'sample shown', dot: 's', on: st.osel === 'stl' ? 'true' : 'false', cls: (st.osel === 'stl' ? 'sunk' : 'raised') + (this.isHidden('g:starlink') ? ' ohid' : ''), pick: pick('stl'), ...eye('g:starlink', 'Starlink') }, ...gRows,
@@ -1705,11 +1708,11 @@ void main() {
       sky, skyBead, skyBigRef: n => { if (!n || n === this.skyBigEl) return; this.skyBigEl = n; requestAnimationFrame(() => this.paintSky()); }, skyMiniRef: n => { if (!n || n === this.skyMiniEl) return; this.skyMiniEl = n; requestAnimationFrame(() => this.paintSky()); }, skyLabel: 'ISS pass: appears WNW about 10 degrees up, climbs to 64 degrees in the south-south-west, and is gone ESE five and a half minutes later', planetOp: sky ? 0 : 1, limbBg, fallbackOp: st.texOn ? 0 : 1, limbShadow: dark ? 'inset 0 1.5px 0 rgba(255,255,255,.16)' : 'inset 0 1.5px 0 #fff',
       limbRef: n => { if (!n || n === this.limbEl) return; this.limbSig = ''; this.limbSite = ''; this.limbEl = n; }, scanRef: n => { this.scanEl = n; }, pinX, pinY, padLabelTop, padLabel,
       // launch day: a launch you watch takes over Now from 2 h before liftoff until an hour after (Hide for now puts Now back)
-      ld: (() => { const w = readWatch(); return allLaunches().filter(L => w[L.id] && launchDayOn(L) && st.ldOff !== L.id).sort((a, b) => Date.parse(a.net) - Date.parse(b.net))[0] || null; })(),
-      ldOpen: () => { const w = readWatch(), L = allLaunches().find(x => w[x.id] && launchDayOn(x)); this.navGo({ tab: 'launches', launch: L ? L.id : null }, 'Now'); },
+      ld: (() => { const w = readWatch(); return dayLaunches().filter(L => w[L.id] && launchDayOn(L) && st.ldOff !== L.id).sort((a, b) => Date.parse(a.net) - Date.parse(b.net))[0] || null; })(),
+      ldOpen: () => { const w = readWatch(), L = dayLaunches().find(x => w[x.id] && launchDayOn(x)); this.navGo({ tab: 'launches', launch: L ? L.id : null }, 'Now'); },
       openPath: (id, from) => this.openPath(id, from),
-      ldPath: () => { const w = readWatch(), L = allLaunches().find(x => w[x.id] && launchDayOn(x)); if (L) this.openPath(L.id); },
-      ldHide: () => { const w = readWatch(), L = allLaunches().find(x => w[x.id] && launchDayOn(x)); if (L) this.setState({ ldOff: L.id }); },
+      ldPath: () => { const w = readWatch(), L = dayLaunches().find(x => w[x.id] && launchDayOn(x)); if (L) this.openPath(L.id); },
+      ldHide: () => { const w = readWatch(), L = dayLaunches().find(x => w[x.id] && launchDayOn(x)); if (L) this.setState({ ldOff: L.id }); },
       tabNow: !tabOrbit && !tabLaunches && !tabExplore, tabOrbit, tabLaunches, tabExplore, sayFn: this.sayFn || (this.sayFn = t => this.say(t)), darkOn: !!this.props.dark, od: od || { facts: [], chips: [] }, rp, rpEpoch: st.rpEpoch || 0,
       splitAsk: st.splitAsk && !st.closeOn ? { home: (() => { const L = this.lpSel(); return L && L.l && L.l.boosters && L.l.boosters[0] && L.l.boosters[0].landing && /catch|\bol[mp]\b|tower|launch mount/i.test((L.l.boosters[0].landing.kindAbbr || '') + ' ' + (L.l.boosters[0].landing.whereAbbr || '') + ' ' + (L.l.boosters[0].landing.where || '')) ? 'back to the tower' : 'down to the sea'; })(),
         yes: this.splitYes || (this.splitYes = () => { const id = this.state.splitAsk; (this.splitAsked = this.splitAsked || {})[id] = true; this.setState({ splitAsk: null }); this.openClose({ split: true }); }),

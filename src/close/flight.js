@@ -3,6 +3,8 @@
 // and the replay panel reads its telemetry from it, so the two always agree.
 // Positions are in this view's y-up world (Earth radius 1); M is one metre in those units.
 
+import { sepTime } from '../launch/path.js';
+
 export const RE_KM = 6371, M = 1 / 6371000, D2R = Math.PI / 180;
 export const STACK = 71; // where the ship's base sits on Super Heavy: on top of its hot-staging ring
 export const MT = 27.6, CATCH = 36.5, SCATCH = 55; // metres: the stack stands on the mount; a caught booster's base hangs this high, a caught ship's (pins under its forward flaps, the arms at 101 m)
@@ -15,12 +17,23 @@ export const yup = p => [p[0], p[2], -p[1]]; // Apogee's Earth-fixed z-up → th
 export const frame = (lon, lat) => { const l = lon * D2R, f = lat * D2R; return { U: v3(lon, lat), E: [-Math.sin(l), 0, -Math.cos(l)], N: [-Math.sin(f) * Math.cos(l), Math.cos(f), Math.sin(f) * Math.sin(l)] }; };
 export const ease = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
 
+/** the ship's planned burns after cutoff, as [start, end] in seconds: "… Burn Start" to its "… Burn End" (or 6 s) */
+export function shipBurns(ev, after) {
+  const out = [];
+  ev.forEach((e, i) => {
+    if (e[0] <= after || !/relight|deorbit|insertion burn|orbit rais|raptor.*burn|\bseb-?\d/i.test(e[1]) || /end|shut|cut.?off/i.test(e[1])) return;
+    const end = ev.slice(i + 1).find(x => x[0] - e[0] < 600 && /burn.*(end|shut|cut.?off)|(end|shut|cut.?off).*burn/i.test(x[1]));
+    out.push([e[0], end ? Math.max(end[0], e[0] + 2) : e[0] + 6]);
+  });
+  return out;
+}
+
 /** L: { P: the launch path, l: the launch }. tt: seconds from liftoff. Returns null with no path. */
 export function flightAt(L, tt) {
     if (!L || !L.P) return null;
     const P = L.P, t = Math.max(-1, Math.min(P.tEnd, tt == null ? 0 : tt)), tr = Math.max(-60, Math.min(P.tEnd, tt == null ? 0 : tt)), ev = (L.l && L.l.timeline) || [];   // tr: the countdown too, for the engines
     const find = (re, after = -1e9) => { const e = ev.find(x => x[0] > after && re.test(x[1])); return e ? e[0] : null; };
-    const tSep = P.booster ? P.booster.tSep : find(/stage sep|hot.?stag|meco/i, 0);
+    const tSep = P.booster ? P.booster.tSep : sepTime(ev);
     const tSeco = find(/seco|ses.?cut|engine cutoff/i, tSep || 0) ?? (P.tS || 480);
     const bb = find(/boostback/i, tSep || 0), lb = find(/landing burn|catch|landing/i, tSep || 0);
     const pos = (at, s) => yup(at(s).p);
@@ -32,9 +45,10 @@ export function flightAt(L, tt) {
       let Z = sub(up, mul(Y, dot(up, Y))); if (Math.hypot(...Z) < 1e-6) { const F = frame(...toLL(p)); Z = F.N; } Z = nrm(Z);
       return { p, X: cross(Y, Z), Y, Z };
     };
-    // the ship after cutoff: a short in-space relight on the sea-level engines, and the flip and landing burn at the end
-    const rel = find(/relight|raptor.*burn|deorbit/i, tSeco + 1), lbS = P.starship ? find(/landing burn|flip/i, Math.max(tSeco + 1, (P.tEnd || 0) - 900)) : null;
-    const burnS = x => (rel != null && x >= rel && x < rel + 6) || (lbS != null && x >= lbS && x < lbS + 18) ? [ramp(x, rel != null && x < rel + 6 ? rel : lbS, .4), 0] : [0, 0];
+    // the ship after cutoff: its in-space burns on the sea-level engines (a relight, an orbit insertion, the deorbit burn),
+    // each as long as the plan's start and end say (6 s when it gives no end), and the flip and landing burn at the end
+    const lbS = P.starship ? find(/landing burn|flip/i, Math.max(tSeco + 1, (P.tEnd || 0) - 900)) : null, burns = shipBurns(ev, tSeco);
+    const burnS = x => { const w = burns.find(b => x >= b[0] && x < b[1]); return w ? [ramp(x, w[0], .4), 0] : lbS != null && x >= lbS && x < lbS + 18 ? [ramp(x, lbS, .4), 0] : [0, 0]; };
     const stacked = tSep == null || t < tSep;
     let ship, boost = null;
     // the pad: Starbase's tower and mount when the flight is a Starship one (local +Z: from the tower out to the mount)
@@ -43,7 +57,8 @@ export function flightAt(L, tt) {
     const shipCatchAt = pad && P.shipCatch != null ? P.shipCatch : null;
     // how hard each ring of engines pushes: Super Heavy [centre 3, middle 10, outer 20]; Starship [3 sea-level, 3 vacuum]
     const ramp = (x, a, d = .6) => Math.max(0, Math.min(1, (x - a) / d));
-    if (stacked) { const B = fr(P.at, t), on = t < (tSep ?? 1e9) ? 1 : 0; if (pad) { const hm = P.at(Math.max(0, t)).h * 1000; B.p = add(B.p, mul(nrm(B.p), MT * (1 - ease(hm / 600)) * M)); } boost = { ...B, thr: [ramp(tr, -3.1) * on, ramp(tr, -2.7) * on, ramp(tr, -2.3) * on] }; ship = { ...B, p: add(B.p, mul(B.Y, STACK * M)), thr: [0, 0] }; }
+    // stacked: past main-engine cutoff only the centre three burn on into hot staging
+    if (stacked) { const B = fr(P.at, t), on = t < (tSep ?? 1e9) ? 1 : 0, tMeco = find(/\bmeco\b/i, 0), all = tMeco != null && tSep != null && tMeco < tSep && t >= tMeco ? 0 : on; if (pad) { const hm = P.at(Math.max(0, t)).h * 1000; B.p = add(B.p, mul(nrm(B.p), MT * (1 - ease(hm / 600)) * M)); } boost = { ...B, thr: [ramp(tr, -3.1) * on, ramp(tr, -2.7) * all, ramp(tr, -2.3) * all] }; ship = { ...B, p: add(B.p, mul(B.Y, STACK * M)), thr: [0, 0] }; }
     else {
       ship = { ...fr(P.at, t), thr: t < tSeco ? [ramp(t, tSep - .4, .5), ramp(t, tSep - .2, .6)] : burnS(t) };
       // coming home to the tower: belly first through the fall, the flip at the landing burn, then upright onto the arms' axis
@@ -87,7 +102,9 @@ export function flightAt(L, tt) {
     let pez = null;
     if (P.starship && L.l && /starlink/i.test((L.l.mission || '') + ' ' + (L.l.name || ''))) {
       const tD = find(/deploy|payload|starlink/i, tSeco || 0) ?? (tSeco != null ? tSeco + 540 : null);
-      if (tD != null) { const sim = /sim|dummy|mass/i.test(L.l.missionDesc || ''), n = sim ? 8 : 26, dT = sim ? 60 : 45; pez = { n, gen: 'v3', t0: tD, dT, door: ease((t - (tD - 30)) / 10) * (1 - ease((t - (tD + n * dT + 20)) / 10)) }; }
+      // one every 45 s (60 for mass simulators), or spread over the plan's deployment sequence when it gives its end
+      const tDe = tD != null ? find(/deploy.*(end|complete)|payload.*(end|complete)/i, tD) : null;
+      if (tD != null) { const sim = /sim|dummy|mass/i.test(L.l.missionDesc || ''), n = sim ? 8 : 26, dT = tDe != null && tDe - tD > 120 ? Math.min(240, (tDe - tD - 20) / n) : sim ? 60 : 45; pez = { n, gen: 'v3', t0: tD, dT, door: ease((t - (tD - 30)) / 10) * (1 - ease((t - (tD + n * dT + 20)) / 10)) }; }
     }
     return { P, t, ship, boost, stacked, tSep, pad, arms, catchAt, shipCatchAt, pez, km: { h: P.at(Math.max(0, t)).h, v: P.at(Math.max(0, t)).v } };
 }
