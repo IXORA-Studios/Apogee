@@ -3,6 +3,8 @@ import { Component } from 'preact';
 import { catalog, onCatalog, ecef, facts, swarmAt, gmst as realGmst, GROUP_LABEL, find } from '../sky/catalog';
 import { makeSwarm } from '../sky/swarm';
 import { launchDayOn, inPlan } from '../launch/LaunchDay.js';
+// @ts-ignore
+import { eventTitle } from '../launch/ics.mjs';
 // launches whose day can be on: the coming ones, and those Launch Library has already moved to its recent list while
 // their plan still runs (a ship a day in orbit)
 const dayLaunches = () => { const up = allLaunches(), ids = new Set(up.map(l => l.id)); return [...up, ...recentLaunches().filter(l => !ids.has(l.id))]; };
@@ -1629,6 +1631,23 @@ void main() {
     else if (sc.startsWith('Moved') && !st.movedSeen) banner = { cut: 'pearl', title: 'Moved 2 h later.', text: 'Now ' + this.siteTime(tms, ev.tz) + ' ' + ev.tzn + ', was ' + this.siteTime(tms - 2 * H * 1000, ev.tz) + '.', act: () => this.setState({ movedSeen: true }), actLabel: 'Seen' };
     else if (sky) banner = { cut: 'lit', title: 'Sky mode.', text: 'Dimmed so your eyes stay used to the dark.', act: () => this.setState({ skyLeft: true, skyPreview: false }), actLabel: 'Leave' };
     const rows = E.filter(e => e.id !== ev.id).map(e => { const d = new Date(st.start + e.off * 1000), wd = st.watched[e.id]; return { ...e, when: this.dayStr(d) + ' · ' + this.p2(d.getHours()) + ':' + this.p2(d.getMinutes()), inTxt: wd ? 'Watching' : 'in ' + this.inStr(e.off - el), tagColor: wd ? (dark ? '#8ff7bf' : '#157a47') : 'var(--q)', pick: () => this.setState({ sel: e.id === 'ss' ? null : e.id, skyPreview: false }) }; });
+    // the side window (N2): the launch after the hero as a tall slice with its rocket, and the coming week as an island of
+    // bars in 3-hour slots (dim: gone; tall: launches; lit: the slice's), with the next few listed under it
+    const nx = rows[0] || null, lNx = nx && String(nx.id).startsWith('ll:') ? launchById(nx.id.slice(3)) : null;
+    const dhm = s => { if (s <= 0) return 'now'; const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return (d ? d + 'd ' : '') + (d || h ? h + 'h ' : '') + this.p2(m) + 'm'; };
+    const nslice = nx ? { name: lNx && /starship/i.test(lNx.rocket || '') && /flight\s*\d+/i.test(lNx.mission || '') ? eventTitle(lNx) : nx.name, sub: nx.vehicle, site: nx.site, cd: dhm(nx.off - el), when: nx.when.toUpperCase(), rocket: lNx ? lNx.rocket : nx.vehicle, pick: nx.pick,
+      label: 'Next up: ' + nx.name + ', ' + nx.vehicle + ', ' + nx.when + ', in ' + this.inStr(nx.off - el) } : null;
+    const week = (() => {
+      const d0 = new Date(st.now); d0.setHours(0, 0, 0, 0); const t0 = d0.getTime(), slot = 3 * 36e5, n = 56, seen = new Set();
+      const all = sc === 'Live' ? [...allLaunches(), ...recentLaunches()].map(l => ({ t: Date.parse(l.net), id: 'll:' + l.id })) : E.map(e => ({ t: st.start + e.off * 1000, id: e.id }));
+      const inW = all.filter(x => x.t >= t0 && x.t < t0 + n * slot && !seen.has(x.id) && seen.add(x.id)), cnt = Array(n).fill(0), nowI = (st.now - t0) / slot;
+      inW.forEach(x => cnt[Math.floor((x.t - t0) / slot)]++);
+      const lit = nx ? Math.floor((st.start + nx.off * 1000 - t0) / slot) : -1, list = rows.slice(1, 4), shown = new Set([ev.id, nx && nx.id, ...list.map(r => r.id)]);
+      const left = inW.filter(x => x.t >= st.now).length;
+      return { bars: cnt.map((c, i) => ({ cls: i === lit ? 'lit' : c ? (t0 + (i + 1) * slot <= st.now ? 'did' : 'up') : i + 1 <= nowI ? 'past' : '', h: i === lit ? 100 : c ? Math.min(100, 46 + 18 * c) : 0 })),
+        days: Array.from({ length: 7 }, (_, k) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][(d0.getDay() + k) % 7]), nowX: (nowI / n * 100).toFixed(2) + '%', left, total: inW.length, list,
+        more: inW.filter(x => x.t >= st.now && !shown.has(x.id)).length, aria: left + ' launches still to come in the next 7 days, ' + inW.length + ' in all' };
+    })();
     const pt = new Date(st.start + passOff * 1000);
     const leadTxt = ['10 min', '1 h', '1 day'][st.lead], okC = dark ? '#8ff7bf' : '#157a47';
     // every launch you watch (not only this week's), soonest first; a tap opens it here if it's in the strip, else in Launches
@@ -1766,7 +1785,7 @@ void main() {
       gHint: st.zHint ? (/Mac|iPhone|iPad/.test(navigator.platform || '') ? 'Hold ⌘ and scroll to zoom' : 'Hold Ctrl and scroll to zoom') : st.gTouched ? '' : 'Drag to turn · Ctrl + scroll or pinch to zoom · tap space to clear',
       followOn: st.follow ? 'true' : 'false', followCls: st.follow ? 'on' : '', followLabel: this.isStarlinkSel() ? 'Fly to this Starlink' : String(st.osel).startsWith('L:') ? ((this.lpSel() || {}).P && this.lpSel().P.starship ? 'Fly to Starship and Super Heavy' : st.follow ? 'Stop following' : 'Follow the rocket') : st.osel === 'stl' || st.osel === 'none' || String(st.osel).startsWith('g:') ? 'Pick a craft to follow it' : st.follow ? 'Stop following' : 'Follow ' + ({ iss: 'the ISS', css: 'Tiangong', hst: 'Hubble' }[st.osel] || ''),
       toggleFollow: () => { if (st.osel === 'stl' || st.osel === 'none' || String(st.osel).startsWith('g:')) return; if (this.isStarlinkSel()) { this.openClose({ sat: true }); return; } { const L = this.lpSel(); if (L && L.P && L.P.starship) { this.openClose({ ship: true }); return; } } this.setState({ follow: !st.follow }); if (this.gv) { this.gv.fly = false; this.gv.touch = performance.now(); } },
-      rows, watchRows, watchEmpty: !watchRows.length, orbRef: n => { if (!n || n === this.orbEl) return; this.orbSig = ''; this.orbEl = n; }, passTime: (LP && new Date(LP.rise).toDateString() !== new Date().toDateString() && new Date(LP.rise).getHours() >= 6 ? new Date(LP.rise).toLocaleDateString('en', { weekday: 'short' }) + ' ' : '') + this.p2(pt.getHours()) + ':' + this.p2(pt.getMinutes()),
+      rows, nslice, week, watchRows, watchEmpty: !watchRows.length, orbRef: n => { if (!n || n === this.orbEl) return; this.orbSig = ''; this.orbEl = n; }, passTime: (LP && new Date(LP.rise).toDateString() !== new Date().toDateString() && new Date(LP.rise).getHours() >= 6 ? new Date(LP.rise).toLocaleDateString('en', { weekday: 'short' }) + ' ' : '') + this.p2(pt.getHours()) + ':' + this.p2(pt.getMinutes()),
       passNeedHome: sc === 'Live' && !home, passNone: sc === 'Live' && !!home && !LP, askHome: () => askHome().then(ok => { if (!ok) this.say('Location is off for this site. Allow it in the browser to see passes.'); }),
       passHead: (() => { if (!LP) return 'Tonight over home'; const d = new Date(LP.rise), h = d.getHours(), dd = Math.round((new Date(d.toDateString()) - new Date(new Date(st.now).toDateString())) / 864e5); return dd === 0 && h >= 12 || dd === 1 && h < 4 ? 'Tonight over home' : dd <= 1 && h >= 4 && h < 12 ? (dd === 0 ? 'This morning over home' : 'Tomorrow morning over home') : 'Next over home'; })(),
       passLine: Math.max(1, Math.round(pDur / 60)) + ' min · from ' + Lb.r + ', up to ' + Lb.he + '° in the ' + Lb.h + ', gone ' + Lb.g,

@@ -334,3 +334,76 @@ body{margin:0}
 .key.raised:hover{transform:translateY(.5px);box-shadow:inset calc(var(--sx,0)*2px) calc(1px + var(--sy,0)*2px) 5px rgba(36,48,44,.2),inset calc(var(--hx,0)*1px) calc(var(--hy,0)*1px) 0 rgba(255,255,255,.9),calc(var(--sx,0)*1px) calc(var(--sy,0)*1px) 3px rgba(36,48,44,.12)}
 .dk .key.raised:hover{box-shadow:inset calc(var(--sx,0)*2px) calc(1px + var(--sy,0)*2px) 6px rgba(0,0,0,.55),inset calc(var(--hx,0)*1px) calc(var(--hy,0)*1px) 0 rgba(255,255,255,.1),calc(var(--sx,0)*1px) calc(var(--sy,0)*1px) 3px rgba(0,0,0,.4)}
 .key>*{position:relative;z-index:1}
+/* ---------- Now side window (N2, Round 3): S2's next-up slice beside S3's floating islands, in G3.2 lens glass ----------
+   Each tile is its own pane of glass: 18% fill, a deep 34 px blur so the page behind shows only as colour and light, a
+   fine grain you can always see (quieter in dark), a prism fringe on the side away from the one light, and a top sheen.
+   The page behind (the pad's contours, the haze, the fuse light, the planet) runs on under and between the tiles. */
+.gt{position:relative;isolation:isolate;border-radius:26px;box-sizing:border-box;background:linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,0) 40%),rgba(250,249,245,.18);-webkit-backdrop-filter:blur(34px) saturate(1.6);backdrop-filter:blur(34px) saturate(1.6);box-shadow:inset 0 1px 0 rgba(255,255,255,.95),inset 0 0 0 1px rgba(255,255,255,.35),0 22px 46px -22px rgba(36,48,44,.32)}
+.gt::before{content:"";position:absolute;inset:0;border-radius:inherit;background:url(tex/grain-fine.svg);opacity:.9;mix-blend-mode:multiply;pointer-events:none;z-index:-1}
+.gt::after{content:"";position:absolute;inset:-1px;border-radius:inherit;padding:1.5px;background:conic-gradient(from 200deg,rgba(184,150,240,0) 0deg,rgba(184,150,240,.8) 40deg,rgba(130,180,250,.8) 70deg,rgba(90,220,170,.8) 100deg,rgba(250,215,110,.7) 130deg,rgba(250,160,120,.6) 160deg,rgba(250,160,120,0) 200deg,rgba(255,255,255,0) 360deg);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);opacity:.7;pointer-events:none}
+.dk .gt{background:linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,0) 40%),rgba(22,24,25,.18);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),inset 0 0 0 1px rgba(255,255,255,.05),0 24px 50px -22px rgba(0,0,0,.65)}
+.dk .gt::before{mix-blend-mode:soft-light;opacity:.6}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.gt{background:rgba(250,249,245,.88)}.dk .gt{background:rgba(22,24,25,.9)}}
+@media (prefers-reduced-transparency:reduce){.gt{background:var(--blade)!important;-webkit-backdrop-filter:none;backdrop-filter:none}}
+.side.nside{flex-direction:column;gap:12px;padding:6px 20px 24px;box-sizing:border-box}
+.nstack{gap:12px}
+.ntile{padding:4px 20px 18px}
+.ntile .xsech{padding-top:10px}.ntile .xsech .mono{white-space:nowrap}
+/* the slice: the next launch, its rocket standing on the tile's floor over a soft green underglow */
+.nslice{display:flex;flex-direction:column;position:relative;flex:0 0 auto;min-height:200px;width:100%;padding:0;border:0;font:inherit;color:var(--ink);text-align:left;cursor:pointer;overflow:hidden}
+.nslice:focus-visible,.nwr:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.nstab{position:absolute;left:14px;top:0;width:30px;height:46px;border-radius:0 0 10px 10px;background:linear-gradient(180deg,#f7f5f0,#ddf3e7 55%,#e2eaf2);color:#141617;display:grid;place-items:center;font-weight:600;font-size:11px;letter-spacing:0;writing-mode:vertical-rl;box-shadow:0 6px 12px -6px rgba(0,0,0,.35)}
+.nstx{display:flex;flex-direction:column;padding:56px 120px 0 20px}
+.nsg{color:#157a47;font-size:10px;letter-spacing:.14em}.dk .nsg{color:#8ff7bf}
+.nsn{font-family:'Red Hat Display',sans-serif;font-weight:500;font-size:22px;line-height:1.1;margin-top:6px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.nss{display:none;font-size:12px;color:var(--ink2);margin-top:6px;line-height:1.35}
+.nsr{position:absolute;right:34px;top:14px;bottom:0;display:flex;align-items:flex-end;justify-content:center;pointer-events:none}
+.nrk{height:100%;width:auto;display:block;position:relative}
+.nrk .m0{stop-color:#9aa0a3}.nrk .m1{stop-color:#fbfaf7}.nrk .m2{stop-color:#7d8386}.nrkd{fill:#7d8386}
+.dk .nrk .m0{stop-color:#4a5053}.dk .nrk .m1{stop-color:#ece8df}.dk .nrk .m2{stop-color:#33383a}.dk .nrkd{fill:#8f9497}
+.nsglow{position:absolute;left:50%;bottom:-12px;width:110px;height:26px;margin-left:-55px;border-radius:50%;background:radial-gradient(closest-side,rgba(63,224,138,.45),transparent);filter:blur(4px)}.dk .nsglow{background:radial-gradient(closest-side,rgba(63,224,138,.55),transparent)}
+.nsc{display:flex;flex-direction:column;margin-top:auto;padding:16px 120px 16px 20px}
+.nscd{font-family:'Red Hat Display',sans-serif;font-weight:300;font-size:34px;line-height:1;margin-top:6px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.nsw{font-size:11px;letter-spacing:.06em;margin-top:6px}
+/* the week: a count, the bars, the days, the next few */
+.nwc{display:flex;align-items:baseline;gap:10px;margin-top:2px}
+.nwn{font-family:'Red Hat Display',sans-serif;font-weight:300;font-size:40px;line-height:1;font-variant-numeric:tabular-nums}
+.nwt{font-size:13px;color:var(--ink2)}
+.nwb{position:relative;height:40px;margin-top:12px;display:grid;grid-template-columns:repeat(56,minmax(0,1fr));gap:2px;align-items:end}
+.nwb i{display:block;height:4px;border-radius:1px;background:rgba(29,32,33,.16)}
+.nwb i.past,.nwb i.did{background:rgba(29,32,33,.1)}.nwb i.did{border-radius:2px}
+.nwb i.up{border-radius:2px;background:linear-gradient(180deg,#b8a6e0,#7fd1ae)}
+.nwb i.lit{border-radius:2px;background:linear-gradient(180deg,#8ff7bf,#3fe08a);box-shadow:0 0 0 1.5px #141617,0 0 12px rgba(63,224,138,.65)}
+.dk .nwb i{background:rgba(236,232,223,.2)}.dk .nwb i.past,.dk .nwb i.did{background:rgba(236,232,223,.1)}.dk .nwb i.up{background:linear-gradient(180deg,#d9d3e6,#cfe6dc)}
+.dk .nwb i.lit{background:linear-gradient(180deg,#8ff7bf,#3fe08a);box-shadow:0 0 0 1px rgba(63,224,138,.35),0 0 12px rgba(63,224,138,.65)}
+.nwb b{position:absolute;top:-4px;bottom:-4px;width:1.5px;margin-left:-.75px;border-radius:1px;background:var(--ink);opacity:.55}
+.nwd{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;margin-top:7px;font-size:10px;letter-spacing:.06em}.nwd span:first-child{color:var(--ink)}
+.nwl{display:flex;flex-direction:column;gap:6px;margin-top:12px}
+.nwr{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;min-height:44px;padding:6px 10px;border:0;border-radius:12px;background:rgba(255,255,255,.42);font:inherit;color:var(--ink);text-align:left;cursor:pointer;transition:background .2s cubic-bezier(.45,.05,.35,1)}
+.nwr:hover{background:rgba(255,255,255,.72)}.dk .nwr{background:rgba(255,255,255,.05)}.dk .nwr:hover{background:rgba(255,255,255,.1)}
+.nwrn{min-width:0;display:flex;flex-direction:column}
+.nwrn b{font-family:'Red Hat Display',sans-serif;font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nwrn span{font-size:12px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nwrt{flex:none;display:flex;flex-direction:column;align-items:flex-end;font-family:'Red Hat Mono',monospace;font-weight:500;font-size:11px;white-space:nowrap}
+.nwrt span{font-size:10px;letter-spacing:.06em;text-transform:uppercase;margin-top:2px}
+.nwm{font-size:12px;color:var(--ink2);margin-top:8px}
+/* wide windows: no panel of its own, the tiles float on the page; the slice stands full height beside the stack once
+   there is room for both (from 1180 px), above it as a band before that */
+@container (min-width:900px){
+  .ap:not(.ambient) .side.nside{background:none!important;border:0;box-shadow:none!important;-webkit-backdrop-filter:none;backdrop-filter:none;border-radius:0;padding:0!important;gap:12px;display:flex}
+  .ap:not(.ambient) .side.nside::after{display:none}
+  .ap:not(.ambient) .xnow .hero .padlbl{right:var(--pw)!important}   /* the pad's name, centred in the space the window leaves */
+  .side .sidein.nstack{padding:2px 4px 16px;margin:0 -4px;-webkit-mask-image:linear-gradient(180deg,#000 calc(100% - 16px),transparent);mask-image:linear-gradient(180deg,#000 calc(100% - 16px),transparent)}
+}
+@container (min-width:1180px){
+  .ap .xcontent.xnow{--pw:516px}
+  .ap:not(.ambient) .side.nside{width:490px;flex-direction:row;gap:14px}
+  .side.nside .nslice{flex:0 0 176px;height:auto;display:flex;flex-direction:column;border-radius:30px}
+  .side.nside .nstack{flex:0 0 300px}
+  .side.nside .nstx{padding:60px 14px 0 18px}
+  .side.nside .nsn{font-size:24px}
+  .side.nside .nss{display:block}
+  .side.nside .nsr{position:relative;inset:auto;flex:1 1 auto;min-height:0;margin:14px 18px 0;padding-bottom:0;border-bottom:1px solid rgba(93,99,102,.35);max-height:440px}
+  .side.nside .nsc{margin-top:0;padding:16px 14px 20px 18px}
+  .side.nside .nscd{font-size:28px}
+}
