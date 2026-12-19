@@ -24,7 +24,8 @@ export default {
   },
   /** the width the side window takes off the planet on a wide window (the globe, its contours and the pad's name centre
    * in what is left); none on a phone, in ambient, or when the window is narrow */
-  sideW() { const r = this.rootEl; return r && r.clientWidth >= 900 && !r.classList.contains('ambient') ? 426 : 0; },
+  // on very wide windows the side window grows (styles.css, smart scaling): the planet gives it the extra room too
+  sideW() { const r = this.rootEl; if (!r || r.clientWidth < 900 || r.classList.contains('ambient')) return 0; const x = r.querySelector('.xcontent.xnow'), pw = x ? parseFloat(getComputedStyle(x).getPropertyValue('--pw')) || 0 : 0; return 426 + Math.max(0, pw - 516); },
   p2(n) { return String(n).padStart(2, '0'); },
   hms(s) { s = Math.max(0, Math.floor(s)); return [Math.floor(s / 3600), Math.floor(s % 3600 / 60), s % 60].map(n => this.p2(n)); },
   siteTime(ms, tz) { const d = new Date(ms + tz * 36e5); return this.p2(d.getUTCHours()) + ':' + this.p2(d.getUTCMinutes()); },
@@ -265,7 +266,7 @@ export default {
       ambientOn: st.amb, enterAmbient: () => this.enterAmb(), exitAmbient: () => this.exitAmb(),
       banner, ev, sel: !!selEv, heroLabel: sky ? 'ISS pass' : 'Next launch',
       sndHero: { id: ev.id, status, rem, t0: tms, live, sky, up, watched: String(ev.id).startsWith('ll:') && !!readWatch()[ev.id.slice(3)], next: heroIsNext },
-      ...this.soundVals(),
+      ...this.soundVals(), ...this.fbVals(), noteTop: !!(st.fb || st.about || st.snd || st.sheet),   // a message over an open sheet goes to the top, clear of its controls
       eyebrow: sky ? 'Sky mode · ISS' : (selEv ? 'Selected · ' : live ? 'Live · ' : 'Next · ') + ev.vehicle,
       statusWord: words[status], statusDetail: details[status], cutCls: cut,
       cells, prefix: sky ? (up ? 'up' : 'in') : prefix, cdLabel, cdRef: n => { this.cdEl = n; }, cdColor: status === 'hold' ? (dark ? '#f0b45a' : '#7a5200') : 'var(--ink)',

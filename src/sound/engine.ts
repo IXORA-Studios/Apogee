@@ -1,5 +1,6 @@
 // Apogee's sound: one small engine for the interface, the event stings and Listen to Launch.
-// Every sound is IXORA's own (machinery from CC0 recordings, synthesis and the IXORA score); see public/sound/README.md.
+// Every sound is IXORA's own: the interface and event cues are the brand's eight synthesized cues (made here, no files);
+// Listen to Launch is the IXORA score (public/sound/launch/, see its README).
 // Rules: nothing plays before the first tap (browser rule); the context sleeps 2.5 s after the last sound;
 // interface and events follow the phone's silent switch (iOS "ambient" session); Listen to Launch may play
 // through it for that launch only, if the setting allows. Launch audio is downloaded only when it is needed.
@@ -12,8 +13,13 @@ export interface SoundSettings { on: boolean; level: 0 | 1 | 2; ui: boolean; eve
 const KEY = 'apogee.sound';
 const DEF: SoundSettings = { on: true, level: 1, ui: true, events: true, launch: true, launchMode: 'score', silent: true, mono: false, haptics: true, hover: 'hum' };
 const LEVEL = [.42, .7, 1];
-const UI_FILES: Record<string, string> = { press: 'press', release: 'release', on: 'on', off: 'off', tick0: 'tick0', tick1: 'tick1', tick2: 'tick2', tick3: 'tick3', open: 'open', close: 'close', confirm: 'confirm', alert: 'alert', error: 'error' };
-const STING_GAIN: Record<Sting, number> = { spool: 1, seal: 1, power: 1, scan: .8, go: 1, lift: 1, whoosh: 1, glint: 1 };
+// The IXORA cue set (brand guidelines, Gestures & feedback board): eight cues, one meaning each, made live from tones, so
+// nothing downloads. Each has its haptic pattern (crisp taps, never a long buzz).
+export type Cue = 'tick' | 'press' | 'on' | 'off' | 'done' | 'note' | 'warn' | 'err' | 'lift';
+export const CUE_HAPTIC: Record<Cue, number[]> = { tick: [8], press: [12], on: [10], off: [10], done: [10, 60, 18], note: [16], warn: [20, 90, 20], err: [24, 60, 24, 60, 24], lift: [14, 50, 22, 50, 40] };
+// what the app's moments say: interface (on the interface bus) and events (on the events bus); null is silence
+const UI_CUE: Record<Ui, Cue | null> = { press: 'press', release: null, on: 'on', off: 'off', tick: 'tick', open: null, close: null, confirm: 'done', alert: 'warn', error: 'err' };
+const STING_CUE: Record<Sting, Cue | null> = { spool: 'note', go: 'note', power: 'note', seal: 'done', glint: 'done', scan: 'tick', lift: 'lift', whoosh: null };
 // where liftoff (T−0) sits in each launch file: the score and the machines start 12.2 s before it; ignition-only 3.2 s before
 export const LAUNCH_T0 = { score: 12.2, seq: 12.2, ign: 3.2 } as const;
 
@@ -44,7 +50,36 @@ function build() {
   master = C.createGain(); mono = C.createGain(); master.connect(mono); mono.connect(lim); lim.connect(C.destination);
   ui = C.createGain(); ev = C.createGain(); launch = C.createGain(); [ui, ev, launch].forEach(g => g.connect(master));
   pv = C.createGain(); pv.connect(mono);   // previews from Settings: heard even with a tier switched off
-  ac = C; applyBus();
+  ac = C; vIn = {}; applyBus();
+}
+// the board's voice: every cue goes through one soft lowpass with a short echo, into the bus it belongs to
+let vIn: Record<string, AudioNode> = {};
+function voiceInto(bus: GainNode, key: string): AudioNode {
+  if (vIn[key]) return vIn[key];
+  const C = ac!, lp = C.createBiquadFilter(), dl = C.createDelay(), fb = C.createGain(), wet = C.createGain();
+  lp.type = 'lowpass'; lp.frequency.value = 3200; dl.delayTime.value = .13; fb.gain.value = .28; wet.gain.value = .22;
+  lp.connect(bus); lp.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(wet); wet.connect(bus);
+  return (vIn[key] = lp);
+}
+function tone(into: AudioNode, f: number, t0: number, dur: number, type: OscillatorType, peak: number, f2?: number) {
+  const C = ac!, o = C.createOscillator(), g = C.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t0); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t0 + dur * .8);
+  g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(peak, t0 + .012); g.gain.exponentialRampToValueAtTime(.0001, t0 + dur);
+  o.connect(g); g.connect(into); active++; o.onended = () => { active--; g.disconnect(); if (active <= 0) sleepSoon(); };
+  o.start(t0); o.stop(t0 + dur + .05);
+}
+/** one cue of the IXORA set, into a bus; gain scales it (fast ticks get quieter) */
+function voice(k: Cue, bus: GainNode, key: string, gain = 1) {
+  const C = wake(); if (!C) return; const into = voiceInto(bus, key), t = C.currentTime + .01, v = (x: number) => x * gain * 3;   // the board's levels sat under a .9 master; the buses here are quieter
+  if (k === 'tick') tone(into, 660, t, .05, 'sine', v(.07));
+  else if (k === 'press') { tone(into, 523, t, .14, 'sine', v(.1)); tone(into, 784, t + .01, .12, 'sine', v(.05)); }
+  else if (k === 'on') tone(into, 392, t, .12, 'triangle', v(.08), 587);
+  else if (k === 'off') tone(into, 587, t, .12, 'triangle', v(.07), 392);
+  else if (k === 'done') { tone(into, 523, t, .3, 'sine', v(.08)); tone(into, 659, t + .09, .3, 'sine', v(.08)); tone(into, 784, t + .18, .5, 'sine', v(.09)); }
+  else if (k === 'note') { tone(into, 880, t, .7, 'sine', v(.07)); tone(into, 1760, t, .35, 'sine', v(.02)); }
+  else if (k === 'warn') { tone(into, 330, t, .16, 'triangle', v(.1)); tone(into, 330, t + .24, .16, 'triangle', v(.1)); }
+  else if (k === 'err') { tone(into, 311, t, .2, 'triangle', v(.1)); tone(into, 277, t + .16, .32, 'triangle', v(.1)); }
+  else if (k === 'lift') { tone(into, 55, t, 1.4, 'sine', v(.22), 82); tone(into, 110, t + .05, 1.3, 'triangle', v(.06), 220); tone(into, 440, t + .5, .9, 'sine', v(.03), 660); }
 }
 function applyBus() {
   if (!ac) return;
@@ -101,13 +136,15 @@ function play(b: AudioBuffer, bus: GainNode, gain = 1, o: { at?: number; off?: n
 // ---------- the interface tier (Thrown Bolt) ----------
 const lastUi: Record<string, number> = {}; let tickN = 0, tickRate = 0, tickAt = 0;
 export function uiSound(e: Ui) {
+  // haptics have their own switch: they follow the moment, not the sound (switches and detents tap for themselves)
+  if ((e === 'confirm' || e === 'alert' || e === 'error') && UI_CUE[e]) haptic(CUE_HAPTIC[UI_CUE[e]!]);
   if (!S.on || !S.ui || !ac) return;   // never creates the context by itself: only a real tap does (see unlock)
   const now = performance.now();
   if (now - (lastUi[e] || 0) < (e === 'tick' ? 25 : 40)) return; lastUi[e] = now;
-  let name: string = e, g = 1;
-  if (e === 'tick') { const gap = now - tickAt; tickAt = now; tickRate = tickRate * .6 + (1000 / Math.max(8, gap)) * .4; g = tickRate > 14 ? Math.max(.25, 14 / tickRate) : 1; name = 'tick' + (tickN++ % 4); }
-  const b = bufs.get('ui/' + UI_FILES[name] + '.wav'); if (!b) return;
-  wake(); play(b, ui, g, { vary: true });
+  let g = 1;
+  if (e === 'tick') { const gap = now - tickAt; tickAt = now; tickRate = tickRate * .6 + (1000 / Math.max(8, gap)) * .4; g = tickRate > 14 ? Math.max(.25, 14 / tickRate) : 1; tickN++; }
+  const k = UI_CUE[e]; if (!k) return;
+  voice(k, ui, 'ui', g);
   if (!firstSoundSeen()) { markFirstSound(); firstFns.forEach(f => f()); }   // the one-time line: sounds are on, and where to change them
 }
 const firstFns = new Set<() => void>();
@@ -142,8 +179,10 @@ export function hoverSound(kind?: Hover, preview = false) {
 const HOVER_SEL = 'button, a[href], [role="button"], [role="option"], [role="tab"], [role="radio"], [role="switch"]';
 export function onFirstSound(fn: () => void) { firstFns.add(fn); return () => firstFns.delete(fn); }
 export function sting(k: Sting) {
+  const hc = STING_CUE[k]; if (hc && !document.hidden) haptic(CUE_HAPTIC[hc]);
   if (!S.on || !S.events || !ac || document.hidden) return;
-  get('sting/' + k + '.mp3').then(b => { if (b && S.on && S.events) { wake(); play(b, ev, STING_GAIN[k]); } });
+  const c = STING_CUE[k]; if (!c) return;
+  voice(c, ev, 'ev');
 }
 // the liftoff moment for a watched launch when Listen to Launch is off: the approved ignition, eased out after the first seconds
 export function liftoffHero(t0: number) {
@@ -166,14 +205,13 @@ export function replayIgnitionStop() {
   if (!rpIgn || !ac) return; const { s, g } = rpIgn; rpIgn = null;
   const t = ac.currentTime; g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + .35); try { s.stop(t + .4); } catch { /* already stopped */ }
 }
-export function haptic(ms: number) { if (S.haptics && navigator.vibrate) { try { navigator.vibrate(ms); } catch { /* not allowed here */ } } }
+export function haptic(ms: number | number[]) { if (S.haptics && navigator.vibrate) { try { navigator.vibrate(ms); } catch { /* not allowed here */ } } }
 export async function preview(what: 'ui' | 'events' | 'launch') {
   if (!wake()) return; pv.gain.value = LEVEL[S.level];
-  if (what === 'ui') { await loadUi(); const p = bufs.get('ui/press.wav'), r = bufs.get('ui/release.wav'); if (p) play(p, pv, .34); if (r) play(r, pv, .34, { at: ac!.currentTime + .16 }); return; }
-  if (what === 'events') { const b = await get('sting/go.mp3'); if (b && ac) play(b, pv, .8, { fadeAt: ac.currentTime + 2.5 }); return; }
+  if (what === 'ui') { voice('press', pv, 'pv', .34); return; }
+  if (what === 'events') { voice('note', pv, 'pv', .8); return; }
   const b = await get('launch/' + S.launchMode + '.mp3'); if (b && ac) play(b, pv, .9, { off: 9.5, fadeAt: ac.currentTime + 3 });   // the turbopumps, ba-thump and the first of the roar
 }
-function loadUi() { return Promise.all(Object.values(UI_FILES).map(f => get('ui/' + f + '.wav'))); }
 
 // ---------- Listen to Launch: the approved launch on the real clock ----------
 // file time LAUNCH_T0 = the launch's T−0. Re-timed when the launch moves; stops on a hold or a scrub; stops when the webcast opens.
@@ -228,7 +266,7 @@ function target(e: Event): Element | null {
 }
 export function installSound() {
   setSession('ambient');
-  const unlock = () => { if (!ac) { build(); loadUi(); } else wake(); };
+  const unlock = () => { if (!ac) build(); else wake(); };
   window.addEventListener('pointerdown', (e: PointerEvent) => {
     unlock(); if (e.button !== 0) return;
     const el = target(e); pressed = el; if (!el) return;

@@ -43,7 +43,7 @@ export class Logic extends Component {
     this.offCat = onCatalog(() => { this.OB = null; this.gK = ''; this.forceUpdate(); });
     this.reduce = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
     this.iv = setInterval(() => { if (!document.hidden) this.setState({ now: Date.now() }); }, 1000);
-    this.onKey = e => { this.poke(); if (e.key === 'Escape' && this.state.rpm) { this.exitRp(); return; } if (e.key === 'Escape' && (this.state.about || this.state.snd)) { this.setState({ about: false, snd: false }); return; } if (e.key === 'Escape' && (this.state.more || this.state.ddOpen)) { this.setState({ more: false, ddOpen: false }); return; } if (e.key === 'Escape' && this.state.gmenu) { this.setState({ gmenu: false }); return; } if (e.key === 'Escape' && (this.state.amb || this.state.sheet)) { if (this.state.amb) this.exitAmb(); this.setState({ sheet: false }); return; }
+    this.onKey = e => { this.poke(); if (e.key === 'Escape' && this.state.rpm) { this.exitRp(); return; } if (e.key === 'Escape' && (this.state.about || this.state.snd || this.state.fb)) { this.setState({ about: false, snd: false, fb: false }); return; } if (e.key === 'Escape' && (this.state.more || this.state.ddOpen)) { this.setState({ more: false, ddOpen: false }); return; } if (e.key === 'Escape' && this.state.gmenu) { this.setState({ gmenu: false }); return; } if (e.key === 'Escape' && (this.state.amb || this.state.sheet)) { if (this.state.amb) this.exitAmb(); this.setState({ sheet: false }); return; }
       const typing = e.target && e.target.closest && e.target.closest('input, textarea, select, [contenteditable]'); if (typing || this.state.tab !== 'orbit' || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === 'Escape') this.deselect(); else if ((e.key === '+' || e.key === '=') && this.gv) this.gZoomTo((this.gv.zt || 1) * 1.6); else if (e.key === '-' && this.gv) this.gZoomTo((this.gv.zt || 1) / 1.6); else if (e.key === '0' && this.gv) this.gZoomTo(1); };
     window.addEventListener('keydown', this.onKey);
@@ -96,6 +96,8 @@ export class Logic extends Component {
     if (pp.tab !== this.props.tab && this.props.tab && TAB_OF_PROP(this.props.tab) !== this.state.tab) this.setState({ tab: TAB_OF_PROP(this.props.tab) });
     if (pp.scenario !== this.props.scenario) { this.setState({ start: Date.now(), now: Date.now(), sel: null, skyPreview: false, skyLeft: false, movedSeen: false, skyStart: Date.now() }); return; }
     this.mDirty = true; this.kick(); this.queueLimb(); this.paintSky(); this.placeDoor(); this.setTitle();
+    // the frost at the stack's foot only where something runs under it
+    { const sc = this.sideEl, sd = sc && sc.isConnected && sc.closest('.side'); if (sd) { const fits = sc.scrollHeight <= sc.clientHeight + 2; if (sd.classList.contains('nfit') !== fits) sd.classList.toggle('nfit', fits); } }
     const el = this.cdEl; if (!el || !el.querySelectorAll) return;
     const cur = Array.from(el.querySelectorAll('[data-k]')).map(s => s.textContent).join('|');
     const prev = this.prevDigits ? this.prevDigits.split('|') : null; this.prevDigits = cur;

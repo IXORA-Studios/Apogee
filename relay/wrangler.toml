@@ -1,0 +1,19 @@
+# Apogee report relay (Cloudflare Workers, free plan is enough). See relay/README.md.
+name = "apogee-relay"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+REPO = "IXORA-Studios/Apogee"
+ORIGINS = "https://ixora-studios.github.io"
+
+# 30 posts a minute for the whole relay: plenty for real reports, a wall for a flood
+[[unsafe.bindings]]
+name = "LIMIT"
+type = "ratelimit"
+namespace_id = "1001"
+simple = { limit = 30, period = 60 }
+
+# Keep Cloudflare's own request logs off for this worker: it has nothing to log, and no addresses should be kept.
+[observability]
+enabled = false
