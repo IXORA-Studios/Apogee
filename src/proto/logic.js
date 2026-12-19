@@ -11,6 +11,7 @@ import { onSound, onFirstSound } from '../sound/engine';
 import { setNavHandler, setPaletteHandler, tabFromHash } from '../nav.js';
 import { installTips } from '../tips.js';
 import { TAB_OF_PROP } from './shared.js';
+const FROSTED = '.body, .lmain, .lside, .xwrap, .sidein';
 export { DEFAULTS, OPTIONS } from './shared.js';
 import routes from './routes.js';
 import globe from './globe.js';
@@ -38,6 +39,9 @@ export class Logic extends Component {
     this.offWW = onWatch(() => this.forceUpdate());
     this.offHome = onHome(() => { this.pg = null; this.pgK = null; this.forceUpdate(); });
     this.onDoorResize = () => { this.rootEl && this.rootEl.querySelectorAll('.xhead, .xbar').forEach(b => { b._dx = null; }); this.placeDoor(); requestAnimationFrame(() => this.placeDoor()); }; window.addEventListener('resize', this.onDoorResize); requestAnimationFrame(() => this.placeDoor());
+    /* the frost under the top shows once a page's frame has scrolled (styles.css, "The frost under the top"); an attribute, so a re-render never drops it */
+    this.onScFrost = e => { const t = e.target; if (t && t.matches && t.matches(FROSTED)) { const on = t.scrollTop > 2; if (on !== t.hasAttribute('data-scd')) t.toggleAttribute('data-scd', on); } };
+    document.addEventListener('scroll', this.onScFrost, { capture: true, passive: true });
     this.offIn = onInstallable(() => this.forceUpdate());
     this.offSt = onStations(() => { this.OB = null; this.forceUpdate(); });
     this.offCat = onCatalog(() => { this.OB = null; this.gK = ''; this.forceUpdate(); });
@@ -90,7 +94,7 @@ export class Logic extends Component {
     };
     this.lloop = loop; this.raf = requestAnimationFrame(loop);
   }
-  componentWillUnmount() { window.removeEventListener('keydown', this.onPalKey, true); window.removeEventListener('pointerdown', this.onPalPress, true); window.removeEventListener('popstate', this.onHist); window.removeEventListener('hashchange', this.onHist); this.offTips && this.offTips(); this.offSnd && this.offSnd(); this.offFirst && this.offFirst(); clearTimeout(this.lto); clearTimeout(this.gTo); window.removeEventListener('resize', this.onDoorResize); this.offIn && this.offIn(); this.offHome && this.offHome(); this.offSt && this.offSt(); this.offLL && this.offLL(); this.offCat && this.offCat(); clearInterval(this.iv); clearTimeout(this.nt); cancelAnimationFrame(this.raf); cancelAnimationFrame(this.lr); cancelAnimationFrame(this.lq); this.fx && this.fx.remove(); this.fx = null; this.gStop(); clearTimeout(this.idT); this.limbTok = -1; window.removeEventListener('keydown', this.onKey); document.removeEventListener('fullscreenchange', this.onFs); if (this.bodyEl) this.bodyEl.removeEventListener('scroll', this.onScroll); try { this.ro && this.ro.disconnect(); this.io && this.io.disconnect(); } catch (e) {} this.releaseWake(); }
+  componentWillUnmount() { window.removeEventListener('keydown', this.onPalKey, true); window.removeEventListener('pointerdown', this.onPalPress, true); window.removeEventListener('popstate', this.onHist); window.removeEventListener('hashchange', this.onHist); this.offTips && this.offTips(); this.offSnd && this.offSnd(); this.offFirst && this.offFirst(); clearTimeout(this.lto); clearTimeout(this.gTo); window.removeEventListener('resize', this.onDoorResize); this.offIn && this.offIn(); this.offHome && this.offHome(); this.offSt && this.offSt(); this.offLL && this.offLL(); this.offCat && this.offCat(); clearInterval(this.iv); clearTimeout(this.nt); cancelAnimationFrame(this.raf); cancelAnimationFrame(this.lr); cancelAnimationFrame(this.lq); this.fx && this.fx.remove(); this.fx = null; this.gStop(); clearTimeout(this.idT); this.limbTok = -1; window.removeEventListener('keydown', this.onKey); document.removeEventListener('fullscreenchange', this.onFs); if (this.bodyEl) this.bodyEl.removeEventListener('scroll', this.onScroll); try { this.ro && this.ro.disconnect(); this.io && this.io.disconnect(); } catch (e) {} this.releaseWake(); document.removeEventListener("scroll", this.onScFrost, { capture: true }); }
   componentDidUpdate(pp) {
     if (this.state.rpm && ((this.state.tab || 'now') !== 'orbit' || !String(this.state.osel || '').startsWith('L:'))) this.exitRp();
     if (pp.tab !== this.props.tab && this.props.tab && TAB_OF_PROP(this.props.tab) !== this.state.tab) this.setState({ tab: TAB_OF_PROP(this.props.tab) });

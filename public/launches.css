@@ -202,7 +202,7 @@
 .dk .ldov{background:#141617;box-shadow:inset 0 2px 4px rgba(0,0,0,.5),inset 1px 1px 0 rgba(255,255,255,.05)}
 .dk .ldovwin{background:rgba(255,255,255,.1);box-shadow:inset 0 0 0 1px rgba(255,255,255,.22),0 0 0 1px rgba(184,166,224,.35)}
 .dk .ldovnow{background:#3fe08a}
-.dk .ldovl span{color:#8f9497}
+.dk .ldovl span{color:#a9aeb1}
 @media (prefers-reduced-motion:reduce){.ldidx .pz{display:none}}
 /* the drum inside the globe's side panel */
 .odrum{margin-top:12px}
