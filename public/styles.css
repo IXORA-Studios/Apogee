@@ -355,6 +355,8 @@ body{margin:0}
 .side.nside{flex-direction:column;gap:12px;padding:6px 20px 24px;box-sizing:border-box}
 .nstack{gap:12px}
 .nfade{display:none}
+/* nested corners: an inner shape near a tile's corner takes the tile's radius less the gap between them (26 - 14 = 13) */
+.ntile .xgo{border-radius:13px}
 .ntile{padding:4px 20px 18px}
 .ntile .xsech{padding-top:10px}.ntile .xsech .mono{white-space:nowrap}
 /* the slice: the next launch, its rocket standing on the tile's floor over a soft green underglow */
