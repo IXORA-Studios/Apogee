@@ -7,7 +7,8 @@ import { Component } from 'preact';
 import { html } from '../proto/html.js';
 import { allLaunches, recentLaunches, launchById, launchHistory, slipCount, calFeeds, onLaunches, launchesAt, liveCheckedAt,
   readWatch, onWatch, watch, unwatch, setWatch, movedInCalendar } from '../sky/launches';
-import { getHome, onHome, askHome } from '../sky/passes';
+import { getHome, onHome, askHome, HOME_WHY } from '../sky/passes';
+import { fuzzyHas } from '../search/fuzzy.js';
 // @ts-ignore plain JS shared with the data job
 import { FAMILIES } from './pack.mjs';
 // @ts-ignore
@@ -25,9 +26,10 @@ const FAM = Object.fromEntries(FAMILIES);
 const LIVE_ST = new Set(['In Flight']), DONE = new Set(['Success', 'Failure', 'Partial Failure']);
 // Launch Library's precisions: SEC MIN HR (timed) · AM PM DAY (a day) · WK M Q1–Q4 H1 H2 Y FY DEC (vaguer)
 const VAGUE = new Set(['WK', 'M', 'MON', 'Q1', 'Q2', 'Q3', 'Q4', 'QTR', 'H1', 'H2', 'Y', 'YEAR', 'FY', 'DEC']), DAYP = new Set(['DAY', 'AM', 'PM']);
-const fmtT = (ms, o = {}) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', ...o });
+// one clock everywhere: 24-hour, whatever the browser's language would pick (Now and the calendar already read that way)
+const fmtT = (ms, o = {}) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', ...o });
 const fmtD = (ms, o = {}) => new Date(ms).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', ...o });
-const zoneT = (ms, tz) => { try { return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', timeZone: tz }); } catch (e) { return ''; } };
+const zoneT = (ms, tz) => { try { return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: tz }); } catch (e) { return ''; } };
 const zoneN = (ms, tz) => { try { return (new Intl.DateTimeFormat([], { timeZone: tz, timeZoneName: 'short' }).formatToParts(new Date(ms)).find(x => x.type === 'timeZoneName') || {}).value || ''; } catch (e) { return ''; } };
 const zoneD = (ms, tz) => { try { return new Date(ms).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', timeZone: tz }); } catch (e) { return ''; } };
 
@@ -52,6 +54,8 @@ export function statusOf(l, now) {
   if (st === 'Success') return { word: 'Success', cut: 'pearl' };
   if (st === 'Failure') return { word: 'Failure', cut: 'rose' };
   if (st === 'Partial Failure') return { word: 'Partial failure', cut: 'rose' };
+  // its time has passed and the source hasn't said how it went yet: not "upcoming", not a result either
+  if (rem < -900 && l.prec !== 'DAY' && !VAGUE.has(l.prec) && !DAYP.has(l.prec) && st !== 'Hold') return { word: 'Result pending', cut: '', pending: true };
   if (st === 'Hold') return { word: 'Hold', cut: 'amb' };
   if (VAGUE.has(l.prec)) return { word: 'Date not set', cut: '' };
   if (st === 'Go' && (l.prec === 'SEC' || l.prec === 'MIN')) return { word: rem < 3600 && rem > -600 ? 'Go · final hour' : 'Go', cut: rem < 3600 && rem > -600 ? 'lit' : 'pearl', live: rem < 3600 };
@@ -200,7 +204,8 @@ export class LaunchesTab extends Component {
     if (st.view === 'watch') { const ids = new Set(); src = src.filter(l => w[l.id]).concat(recentLaunches().filter(l => w[l.id])).filter(l => !ids.has(l.id) && ids.add(l.id)); }
     const famCounts = {}; for (const l of src) for (const f of l.families || []) famCounts[f] = (famCounts[f] || 0) + 1;
     if (st.fam !== 'all') src = src.filter(l => (l.families || []).includes(st.fam));
-    if (q) src = src.filter(l => [l.name, l.mission, l.rocket, l.provider, l.providerAbbr, l.pad, l.site, ...(l.customers || []), ...(l.program || [])].join(' ').toLowerCase().includes(q));
+    // the same matching as global search: word starts, a slip or two in longer words ("falcn 9"), or the phrase inside a name
+    if (q) src = src.filter(l => fuzzyHas([l.name, l.mission, l.rocket, l.provider, l.providerAbbr, l.pad, l.site, ...(l.customers || []), ...(l.program || [])].join(' '), q));
     return { src, famCounts };
   }
 
@@ -210,7 +215,7 @@ export class LaunchesTab extends Component {
       <span class="seam ${s.cut} lcut" aria-hidden="true"></span>
       <svg class="lgl" width="20" height="20" aria-hidden="true"><use href="#${glyphOf(l)}"></use></svg>
       <span class="lmid"><span class="lt">${titleOf(l)}</span><span class="ls">${subOf(l)}${DONE.has(l.status) ? landedNote(l) : ''}</span></span>
-      <span class="lrt"><span class="ltm">${wh.vague ? wh.big : wh.day ? 'NET' : wh.big}</span><span class="mono lst ${s.cut === 'amb' ? 'lamb' : s.cut === 'rose' ? 'lrose' : s.live ? 'llive' : ''}">${DONE.has(l.status) ? s.word : wh.rel && !VAGUE.has(l.prec) && l.prec !== 'DAY' && l.status !== 'Hold' ? wh.rel : s.word}</span></span>
+      <span class="lrt"><span class="ltm">${wh.vague ? wh.big : wh.day ? html`<abbr title="No earlier than: the day is set, the time isn’t">NET</abbr>` : wh.big}</span><span class="mono lst ${s.cut === 'amb' ? 'lamb' : s.cut === 'rose' ? 'lrose' : s.live ? 'llive' : ''}">${DONE.has(l.status) || s.pending ? s.word : wh.rel && !VAGUE.has(l.prec) && l.prec !== 'DAY' && l.status !== 'Hold' ? wh.rel : s.word}</span></span>
       ${watched ? html`<span class="lwatch" title="Watching" aria-label="Watching"><svg width="14" height="14" aria-hidden="true"><use href="#ic-bell"></use></svg></span>` : null}
     </button>`;
   }
@@ -277,7 +282,7 @@ export class LaunchesTab extends Component {
       <div class="lclock">${clock}</div>
       ${launchDayOn(l, now) && (l.timeline || []).length ? html`<div class="mono" style="margin:16px 0 8px">Launch day · drag the drum to look ahead</div><${Drum} l=${l} dark=${this.props.dark} />` : null}
       <div class="lacts">
-        ${DONE.has(l.status) ? null : html`<span class=${w ? 'pfloor' : ''}><button class="raised key" data-lit="1" aria-pressed=${w ? 'true' : 'false'} onClick=${() => this.toggleWatch(l)}><svg width="18" height="18" aria-hidden="true" style="margin:-3px 6px -3px -4px;vertical-align:middle"><use href="#ic-bell"></use></svg>${w ? 'Watching' : 'Watch'}</button></span>`}
+        ${DONE.has(l.status) ? null : html`<span class=${w ? 'pfloor' : ''}><button class="raised key" data-lit="1" aria-pressed=${w ? 'true' : 'false'} onClick=${() => this.toggleWatch(l)}><svg width="18" height="18" aria-hidden="true" style="margin:-3px 6px -3px -4px;vertical-align:middle"><use href="#ic-bell"></use></svg>${w ? 'On your watch list' : 'Add to watch list'}</button></span>`}
         ${w && !DONE.has(l.status) ? html`<button class="raised key lsec" data-lit="1" onClick=${() => this.setState({ sheet: { kind: 'cal', id: l.id } })}><svg width="18" height="18" aria-hidden="true"><use href="#ic-calendar"></use></svg>${w.cal ? 'In your calendar' : 'Add to calendar'}</button>` : null}
         ${vid ? html`<a class="raised key lsec" data-lit="1" href=${vid.url} target="_blank" rel="noopener"><svg width="18" height="18" aria-hidden="true"><use href="#ic-play"></use></svg>${vid.live || l.live ? 'Watch live' : vid.start && Date.parse(vid.start) > now ? 'Webcast · ' + fmtT(Date.parse(vid.start)) : 'Webcast'}</a>` : null}
         ${this.props.openPath && l.lat != null ? html`<button class="raised key lsec" data-lit="1" onClick=${() => this.props.openPath(l.id, titleOf(l))}><svg width="18" height="18" aria-hidden="true"><use href="#ic-globe"></use></svg>Path on the globe</button>` : null}
@@ -300,7 +305,7 @@ export class LaunchesTab extends Component {
         ${l.counts ? html`<div><span class="mono">This year</span><span>${l.counts.padYear ? `The pad’s ${ord(l.counts.padYear)} launch · ` : ''}${l.counts.orbitalYear ? `${ord(l.counts.orbitalYear)} orbital attempt worldwide` : ''}</span></div>` : null}
         ${l.padTurnaround ? html`<div><span class="mono">Turnaround</span><span>${span(l.padTurnaround)} since the pad last flew</span></div>` : null}</div>
         ${db ? html`<div class="sunk lhome" data-lit="1"><span class="seam ${db.km < 900 ? 'lit' : 'pearl'}" style="width:4px;height:30px;flex:0 0 auto"></span><span><b>${Math.round(db.km).toLocaleString()} km from home</b>, to the ${db.dir}. ${db.km < 120 ? 'Close enough to hear it and see it climb.' : db.km < 900 && !DONE.has(l.status) ? `If it’s clear you may see it rise low in the ${db.dir}${sunPad != null && sunPad < -6 ? ', bright against the night sky' : ''}.` : 'Too far to see from home: watch the webcast.'}</span></div>`
-          : !DONE.has(l.status) ? html`<button class="raised key lsec" data-lit="1" onClick=${() => askHome()}><svg width="18" height="18" aria-hidden="true"><use href="#ic-target"></use></svg>Can I see it from home?</button>` : null}
+          : !DONE.has(l.status) ? html`<button class="raised key lsec" data-lit="1" onClick=${() => { this.props.say && this.props.say('Finding your location\u2026'); askHome().then(r => { if (this.props.say) this.props.say(r === 'ok' ? 'Home set. Visibility from home is on.' : HOME_WHY[r]); }); }}><svg width="18" height="18" aria-hidden="true"><use href="#ic-target"></use></svg>Can I see it from home?</button>` : null}
         ${twilight && !DONE.has(l.status) ? html`<div class="lfact"><span class="mono">Twilight</span><span>The sun is ${Math.round(-sunPad)}° below the horizon at the pad at liftoff, so the plume can catch sunlight high up and glow (the “jellyfish”) for people under a dark sky.</span></div>` : null}
       </div>
       ${(l.updates || []).length ? html`<div class="lblock"><div class="mono lbh">Latest note</div>${l.updates.slice(0, 2).map(u => html`<div class="lnote"><p class="lp">${u.text}</p><div class="mono">${fmtD(Date.parse(u.t))}${u.by ? ' · ' + u.by : ''} · Launch Library${u.url ? html` · <a href=${u.url} target="_blank" rel="noopener">source</a>` : null}</div></div>`)}</div>` : null}

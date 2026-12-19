@@ -102,7 +102,7 @@ export class Explore extends Component {
     if (o.deep) { const d = deep(o.deep); return { text: lightWords(d.light) + ' away', cut: 'pearl' }; }
     if (o.kind === 'mission' && o.year) return { text: 'Since ' + o.year, cut: 'pearl' };
     const { up } = launchesOf(o), l = up[0];
-    if (l) { const t = Date.parse(l.net), rem = (t - Date.now()) / 1000; return { text: l.status === 'In Flight' ? 'In flight' : rem > 0 ? 'Next in ' + span(rem) : 'Next: ' + whenOf(l, Date.now()).big, cut: l.status === 'In Flight' ? 'lit' : 'pearl' }; }
+    if (l) { const t = Date.parse(l.net), rem = (t - Date.now()) / 1000; return { text: l.status === 'In Flight' ? 'In flight' : rem > 0 ? 'Next in ' + span(rem) : statusOf(l, Date.now()).pending ? 'Latest: result pending' : 'Next: ' + whenOf(l, Date.now()).big, cut: l.status === 'In Flight' ? 'lit' : 'pearl' }; }
     if (o.status === 'coming') return { text: 'In development', cut: '' };
     return null;
   }
@@ -111,7 +111,7 @@ export class Explore extends Component {
     return html`<button class="raised row lrow" data-lit="1" onClick=${() => go({ tab: 'launches', launch: l.id }, from)}>
       <span class="seam ${s.cut} lcut" aria-hidden="true"></span>
       <span class="lmid"><span class="lt">${titleOf(l)}</span><span class="ls">${subOf(l)}</span></span>
-      <span class="lrt"><span class="ltm">${DONE.has(l.status) ? new Date(l.net).toLocaleDateString([], { day: 'numeric', month: 'short' }) : wh.vague ? wh.big : wh.day ? 'NET' : wh.big}</span><span class="mono lst ${s.cut === 'amb' ? 'lamb' : s.cut === 'rose' ? 'lrose' : s.live ? 'llive' : ''}">${DONE.has(l.status) ? s.word : wh.rel && wh.rel.startsWith('in ') ? wh.rel : s.word}</span></span>
+      <span class="lrt"><span class="ltm">${DONE.has(l.status) ? new Date(l.net).toLocaleDateString([], { day: 'numeric', month: 'short' }) : wh.vague ? wh.big : wh.day ? html`<abbr title="No earlier than: the day is set, the time isn’t">NET</abbr>` : (new Date(l.net).toDateString() === new Date(now).toDateString() ? '' : new Date(l.net).toLocaleDateString('en', { weekday: 'short' }) + ' ') + wh.big}</span><span class="mono lst ${s.cut === 'amb' ? 'lamb' : s.cut === 'rose' ? 'lrose' : s.live ? 'llive' : ''}">${DONE.has(l.status) ? s.word : wh.rel && wh.rel.startsWith('in ') ? wh.rel : s.word}</span></span>
     </button>`;
   }
   facts(rows) {

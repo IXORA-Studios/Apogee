@@ -1,6 +1,6 @@
 name: Deploy
 
-# Launches three times an hour, station crews hourly, orbits every 2 hours (CelesTrak's update cycle), and on every change to main.
+# Launches three times an hour (minutes 7, 27, 47), station crews hourly, orbits every 2 hours (CelesTrak's update cycle), and on every change to main.
 # Launch Library allows 15 calls an hour without a key: this uses at most 11.
 on:
   push:
@@ -40,8 +40,11 @@ jobs:
           LL2_TOKEN: ${{ secrets.LL2_TOKEN }}
           VITE_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
         run: |
+          # pull requests build with sample data; a deploy uses real data only (the script restores the live site's copy
+          # if a source refuses and the cache is gone, and fails the run rather than ship sample data)
           if [ "${{ github.event_name }}" = "pull_request" ]; then npm run data -- --fixture; else npm run data; fi
-          test -s public/data/sats.json || npm run data -- --fixture
+      - name: Tests
+        run: npm test
       - run: npm run build
         env:
           VITE_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}

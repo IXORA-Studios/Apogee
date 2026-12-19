@@ -96,7 +96,7 @@ export const VEHICLES = [
     facts: [['Height', '98', 'm'], ['To low orbit', '95', 't'], ['First flight', '2022', ''], ['Flies', 'Orion', '']],
     about: 'NASA’s Moon rocket. It sent Artemis I around the Moon in 2022 and the Artemis II crew in April 2026.' },
   { id: 'ariane-6', name: 'Ariane 6', co: 'arianespace', status: 'flying', group: 'Flying', role: 'Medium-heavy', reusable: false,
-    facts: [['Height', '56–62', 'm'], ['To low orbit', '21.6', 't (64)'], ['First flight', '2024', ''], ['Versions', '62 · 64', 'boosters']],
+    facts: [['Height', '56–62', 'm'], ['To low orbit', '21.6', 't (64)'], ['First flight', '2024', ''], ['Versions', '62 · 64', '(2 or 4 side boosters)']],
     about: 'Europe’s independent access to space, with two or four solid boosters and a restartable upper stage.' },
   { id: 'vega-c', name: 'Vega C', co: 'avio', status: 'flying', group: 'Flying', role: 'Small-medium', reusable: false,
     facts: [['Height', '35', 'm'], ['First flight', '2022', ''], ['Stages', '4', ''], ['From', 'Kourou', '']],

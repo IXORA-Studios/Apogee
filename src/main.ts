@@ -1,4 +1,4 @@
-import { render, h } from 'preact';
+import { render, h, Component } from 'preact';
 import { Main } from './Main.js';
 import { DEFAULTS, OPTIONS } from './proto/logic.js';
 import { loadCatalog } from './sky/catalog';
@@ -33,13 +33,31 @@ function readProps(): Props {
   return p;
 }
 
-loadCatalog();
 loadLaunches();
 loadStations();
+// every satellite's orbit (about 1 MB) is only needed for the globe, search and passes: fetch it once Now has painted,
+// or at once when the app opens on the globe
+if (location.hash.startsWith('#orbit')) loadCatalog();
+else (window.requestIdleCallback || ((f: () => void) => setTimeout(f, 1200)))(() => loadCatalog(), { timeout: 2500 });
 startUpdates();
 installSound();
+
+// If a page ever throws while drawing, say so and offer a reload, instead of leaving a blank screen
+class Boundary extends Component<Props, { err: string | null }> {
+  state = { err: null as string | null };
+  componentDidCatch(e: unknown) { console.error('Apogee:', e); this.setState({ err: e instanceof Error ? e.message : String(e) }); }
+  render() {
+    if (!this.state.err) return h(Main as any, this.props);
+    return h('div', { role: 'alert', class: 'apfail' },
+      h('b', null, 'Something went wrong drawing this page.'),
+      h('span', null, 'Your watch list and settings are safe on this device.'),
+      h('button', { class: 'raised key', onClick: () => location.reload() }, 'Reload Apogee'));
+  }
+}
+
 const root = document.getElementById('app')!;
-const draw = () => render(h(Main as any, readProps()), root);
+root.textContent = '';   // the loading line from index.html
+const draw = () => render(h(Boundary as any, readProps()), root);
 draw();
 onTheme(draw);
 addEventListener('hashchange', draw);

@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { defineConfig, type Plugin } from 'vite';
 import { fileURLToPath } from 'node:url';
 import { readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs';
@@ -15,8 +16,11 @@ function serviceWorker(): Plugin {
       const dist = fileURLToPath(new URL('./dist/', import.meta.url)), files: string[] = [];
       const walk = (d: string) => readdirSync(d).forEach(f => { const p = join(d, f); statSync(p).isDirectory() ? walk(p) : files.push(relative(dist, p).split('\\').join('/')); });
       walk(dist);
-      // launch audio, the stings and the close view's 8K relief download only when they are first needed, so installing stays light
-      const shell = files.filter(f => !f.startsWith('data/') && !f.startsWith('sound/launch/') && !f.startsWith('sound/sting/') && f !== 'tex/elevation-8k.jpg' && f !== 'sw.js').sort();
+      // downloaded only when first needed (then kept by the worker), so installing stays light: launch audio, the stings, the
+      // close view's 8K relief and the Starbase model (the near view), and the Earth imagery (the globe's Earth material and
+      // night lights). What Now needs to open offline (code, styles, fonts, icons, the limb's relief, interface sounds) is precached.
+      const LAZY = [/^sound\/launch\//, /^sound\/sting\//, /^models\//, /^tex\/elevation-8k\.jpg$/, /^tex\/earth-(day|night)\.jpg$/];
+      const shell = files.filter(f => !f.startsWith('data/') && !f.startsWith('cal/') && !LAZY.some(r => r.test(f)) && f !== 'sw.js').sort();
       const h = createHash('sha256'); shell.forEach(f => h.update(f).update(readFileSync(join(dist, f))));
       const build = h.digest('hex').slice(0, 12);
       // every file's own content hash, so a new worker keeps what it already has and downloads only what changed
@@ -41,6 +45,7 @@ function serviceWorker(): Plugin {
 export default defineConfig({
   base: './',
   resolve: { alias: [{ find: /^sat-js\/(.*)$/, replacement: satDist + '$1' }] },
-  build: { target: 'es2022', chunkSizeWarningLimit: 900 },
+  build: { target: 'es2022' },   // Vite's own chunk-size warning stays on: the main chunk is about 420 kB, under its 500 kB line
+  test: { include: ['test/**/*.test.{js,mjs,ts}'] },
   plugins: [serviceWorker()],
 });

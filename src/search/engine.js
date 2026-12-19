@@ -15,8 +15,8 @@ import { SHELVES } from '../explore/catalog.js';
 // @ts-ignore plain JS shared with the data job
 import { shortRocket, plainMission } from '../launch/ics.mjs';
 
-export const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-const split = s => norm(s).split(/[^a-z0-9]+/).filter(Boolean);
+import { norm, split, within } from './fuzzy.js';
+export { norm };
 const DONE = new Set(['Success', 'Failure', 'Partial Failure']);
 
 /** words a record can be found by: each word, letters split from numbers (b1088 → 1088), and short names joined (falcon 9 → falcon9) */
@@ -45,24 +45,6 @@ function buildSegment(recs) {
 }
 function lowerBound(T, q) { let lo = 0, hi = T.length; while (lo < hi) { const m = (lo + hi) >> 1; if (T[m] < q) lo = m + 1; else hi = m; } return lo; }
 
-// Damerau–Levenshtein with a ceiling: stops as soon as the distance must exceed k
-function within(a, b, k) {
-  if (Math.abs(a.length - b.length) > k) return k + 1;
-  const n = a.length, m = b.length; let prev2 = null, prev = new Array(m + 1), cur = new Array(m + 1);
-  for (let j = 0; j <= m; j++) prev[j] = j;
-  for (let i = 1; i <= n; i++) {
-    cur[0] = i; let best = i;
-    for (let j = 1; j <= m; j++) {
-      const c = a[i - 1] === b[j - 1] ? 0 : 1;
-      let v = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + c);
-      if (prev2 && i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, prev2[j - 2] + 1);
-      cur[j] = v; if (v < best) best = v;
-    }
-    if (best > k) return k + 1;
-    prev2 = prev; prev = cur; cur = new Array(m + 1);
-  }
-  return prev[m];
-}
 
 function matchWord(seg, q) {
   const out = new Map(), { T, I, W } = seg;

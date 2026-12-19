@@ -30,10 +30,10 @@ The engine is `src/sound/engine.ts` and the cues are in `src/sound/cues.js`. Not
 
 ## Data
 
-A scheduled GitHub Action rebuilds the site every hour with fresh data:
+A scheduled GitHub Action rebuilds the site three times an hour (minutes 7, 27 and 47) with fresh data. Every run first runs the tests (`npm test`); a run that can't get real launches and orbits (from the source, its own cache or the live site's last copy) fails instead of deploying, so the site never shows sample data:
 
 - Orbits: [CelesTrak](https://celestrak.org) GP data for all active satellites (OMM). Positions use SGP4 via [satellite.js](https://github.com/shashwatak/satellite-js) for a chosen craft; the swarm is moved on the GPU from the same elements.
-- Launches, station crews and docked vehicles: [Launch Library 2](https://thespacedevs.com/llapi) by The Space Devs, every hour. In the last two hours before a launch the app also asks Launch Library directly every 5 minutes, so holds and slips show quickly.
+- Launches, station crews and docked vehicles: [Launch Library 2](https://thespacedevs.com/llapi) by The Space Devs, three times an hour (crews hourly). In the last two hours before a launch the app also asks Launch Library directly every 5 minutes, so holds and slips show quickly.
 - Orbits refresh every 2 hours, CelesTrak's own update cycle.
 - Passes over home: worked out in the browser with SGP4 from the user's location (asked once, rounded to about 1 km, kept on the device). Visible means the craft is sunlit while the sky is dark (Sun 6° or more below the horizon).
 

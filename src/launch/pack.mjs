@@ -6,7 +6,7 @@
 export function dur(s) {
   if (!s || typeof s !== 'string') return null;
   const m = s.match(/^(-)?P(?:(\d+(?:\.\d+)?)D)?(?:T(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M)?(?:(\d+(?:\.\d+)?)S)?)?$/);
-  if (!m) return null;
+  if (!m || !(m[2] || m[3] || m[4] || m[5])) return null;   // "P" or "PT" alone says nothing
   const v = (+(m[2] || 0)) * 86400 + (+(m[3] || 0)) * 3600 + (+(m[4] || 0)) * 60 + (+(m[5] || 0));
   return m[1] ? -v : v;
 }

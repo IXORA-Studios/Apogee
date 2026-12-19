@@ -156,7 +156,7 @@ ${v.nslice ? html`<div class="gt nslice" role="group" aria-roledescription="caro
 <div class="nwb" role="img" aria-label=${v.week.aria}>${v.week.bars.map((b) => html`<i class=${b.cls} style=${b.h ? 'height:' + b.h + '%' : ''}></i>`)}<b style=${'left:' + v.week.nowX}></b></div>
 <div class="nwd mono" aria-hidden="true">${v.week.days.map((d) => html`<span>${d}</span>`)}</div>
 <div class="nwl">${v.week.list.map((r) => html`<button class="nwr" onClick=${r.pick}><span class="nwrn"><b>${r.name}</b><span>${r.vehicle} · ${r.site}</span></span><span class="nwrt">${r.when}<span style=${'color:' + r.tagColor}>${r.inTxt}</span></span></button>`)}</div>
-${v.week.more ? html`<div class="nwm">and ${v.week.more} more this week</div>` : null}
+<div class="nwm">${v.week.more ? html`and ${v.week.more} more this week · ` : null}<span class="fresh" data-stale=${v.freshLL.stale}>${v.freshLL.t}</span></div>
 </div>
 <div class="gt ntile">
 <div class="xsech"><span class="mono">${v.passHead}</span><button class="xgo" onClick=${v.nav.orbit} aria-label="The ISS on the globe">The globe ›</button></div>
@@ -196,7 +196,7 @@ ${v.passNeedHome ? html`<div class="ntb">
 </div>
 <div class="gt ntile">
 <div class="xsech"><span class="mono">Your watch list</span>${v.watchEmpty ? null : html`<button class="xgo" onClick=${v.nav.watching}>All watched ›</button>`}</div>
-${v.watchEmpty ? html`<div class="ntb" style="font-size:13px;line-height:1.45;color:var(--ink2)">Nothing yet. Tap <b style="color:var(--ink)">Watch</b> on a launch: it lands here and in your calendar, and moves when the launch moves.<button class="raised key" data-lit="1" onClick=${v.nav.launches} style="display:flex;margin-top:12px;font-weight:600;min-height:44px;padding:0 18px">Find a launch to watch</button></div>` : null}
+${v.watchEmpty ? html`<div class="ntb" style="font-size:13px;line-height:1.45;color:var(--ink2)">Nothing yet. Tap <b style="color:var(--ink)">Add to watch list</b> on a launch: it lands here and in your calendar, and moves when the launch moves.<button class="raised key" data-lit="1" onClick=${v.nav.launches} style="display:flex;margin-top:12px;font-weight:600;min-height:44px;padding:0 18px">Find a launch to watch</button></div>` : null}
 ${(v.watchRows || []).map((wr) => html`
 <button class="raised row" data-lit="1" onClick=${wr.pick} style="display:flex;align-items:center;gap:12px;min-height:60px;padding:10px 14px;border-radius:16px;text-align:left;width:100%">
 <span class="seam ${wr.cut}" style="width:4px;height:28px;flex:0 0 auto"></span>
@@ -247,7 +247,7 @@ ${v.od.hasChips ? html`<div class="mono" style="margin-top:12px">${v.od.chipTitl
 <div class="opass"><span class="seam ${v.od.passCut}" style="width:4px;height:28px;flex:0 0 auto"></span><span style="flex:1;font-size:13px;color:var(--ink2);line-height:1.35"><b style="color:var(--ink);font-weight:600">${v.od.passT}</b> ${v.od.passD}</span>${v.od.passAct ? html`<button class="raised key" data-lit="1" onClick=${v.od.passAct} style="font-weight:500;min-height:40px;padding:0 14px">${v.od.passBtn}</button>` : null}</div>
 </div>
 <button class="osearch sunk xsearch" data-lit="1" data-pal="1" onClick=${v.openOrbitSearch}><svg width="18" height="18" aria-hidden="true"><use href="#ic-search"></use></svg><span>${v.oqPh}</span></button>
-<div class="mono" style="padding:12px 0 2px">Up there now</div>
+<div class="mono" style="padding:12px 0 2px">Up there now<span class="fresh" data-stale=${v.freshCat.stale}> · orbits ${v.freshCat.t}</span></div>
 ${(v.orows || []).map((r) => html`<div class="orow">
 <button class="${r.cls} row" data-lit="1" aria-pressed=${r.on} onClick=${r.pick} style="display:flex;align-items:center;gap:12px;min-height:64px;padding:10px ${r.hideId ? 58 : 14}px 10px 14px;border-radius:16px;text-align:left;width:100%">
 <span class="odotw"><i class="odot ${r.dot}"></i></span>

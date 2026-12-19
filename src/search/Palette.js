@@ -128,8 +128,8 @@ export class Palette extends Component {
         </div>`)}
         ${q && !flat.length ? html`<div class="lempty"><span class="sunk lsock"><svg width="22" height="22" aria-hidden="true"><use href="#ic-search"></use></svg></span><div class="lemt">Nothing for “${q}”${st.scope !== 'all' ? ' in ' + scopeName : ''}</div><div class="lemd">Try a rocket (Falcon 9), a craft (ISS, Hubble, a NORAD number), a pad (39A), a booster (B1088) or a setting (dark mode).</div>${st.scope !== 'all' ? html`<button class="raised key" data-lit="1" onClick=${() => this.setState({ scope: 'all' })}>Search everything</button>` : null}</div>` : null}
       </div>
-      <div class="pal-foot mono" aria-hidden="true"><span>↑↓ move</span><span>↵ open</span><span>Tab scope</span><span>${isMac() ? '⌘' : 'Ctrl'} K</span>${q ? html`<span class="pal-ms">${res.total.toLocaleString()} in ${Math.max(1, Math.round(res.ms))} ms</span>` : null}</div>
-      <div class="vh" role="status" aria-live="polite">${q ? (flat.length ? res.total + ' results' : 'No results') : ''}</div>
+      <div class="pal-foot mono" aria-hidden="true"><span>↑↓ move</span><span>↵ open</span><span>Tab scope</span><span>${isMac() ? '⌘' : 'Ctrl'} K</span>${q ? html`<span class="pal-ms">${res.total.toLocaleString()} found</span>` : null}</div>
+      <div class="vh" role="status" aria-live="polite">${q ? (flat.length ? res.total + (res.total === 1 ? ' result' : ' results') : 'No results') : ''}</div>
     </div>`;
   }
 }

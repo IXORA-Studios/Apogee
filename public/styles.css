@@ -455,3 +455,19 @@ body{margin:0}
   .side.nside .nsc{margin-top:0;padding:16px 14px 20px 18px}
   .side.nside .nscd{font-size:28px}
 }
+
+/* how old the data on a page is: quiet when fresh, amber and spelled out when it may be out of date or is sample data */
+.fresh{letter-spacing:.04em;text-transform:none;opacity:.8}
+.fresh[data-stale="true"]{opacity:1;color:#8a5a12}
+.dk .fresh[data-stale="true"]{color:#f0b45a}
+
+/* before the app has drawn (and with no JavaScript): one calm line, in the app's own type and paper */
+.aploading{min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;font:500 13px/1.5 'Red Hat Mono',ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase;color:#5d6663;background:#ece9e2}
+@media (prefers-color-scheme: dark){.aploading{background:#141617;color:#9aa3a0}}
+.aploading a{color:inherit}
+/* a page that failed to draw */
+.apfail{min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;font:15px/1.5 'Red Hat Text',system-ui,sans-serif;color:var(--ink,#1b201e)}
+.apfail b{font-family:'Red Hat Display',sans-serif;font-size:20px}
+.apfail .key{min-height:44px;padding:0 18px;font-weight:600}
+/* a short form explained on hover (NET): a dotted underline only where it helps, never a browser-default look */
+abbr[title]{text-decoration:underline dotted;text-decoration-thickness:1px;text-underline-offset:3px;cursor:help}
