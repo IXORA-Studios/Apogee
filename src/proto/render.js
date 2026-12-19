@@ -32,7 +32,9 @@ export default {
   siteDay(ms, tz) { const d = new Date(ms + tz * 36e5); return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getUTCDay()] + ' ' + d.getUTCDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getUTCMonth()]; },
   dayStr(d) { return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()] + ' ' + d.getDate(); },
   inStr(s) { if (s <= 0) return 'now'; const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return d ? d + ' d ' + h + ' h' : h ? h + ' h ' + m + ' m' : m ? m + ' min' : Math.floor(s) + ' s'; },
-  frac(s) { return s <= 0 ? 0 : Math.min(1, Math.log(1 + s / 60) / Math.log(1 + 7 * 86400 / 60)); },
+  /* the fuse's scale ("honest last day"): the last 24 h to scale over the top 70 % of the rail, then a break (70–80 %),
+     then days 1–7 folded into the rest. Distance on the upper part means what it looks like. */
+  frac(s) { const D = 86400; return s <= 0 ? 0 : s <= D ? .7 * s / D : Math.min(1, .8 + .2 * (s - D) / (6 * D)); },
   profile(t) { const e = x => x < 0 ? 0 : x > 1 ? 1 : x; if (t < 160) return [5800 * Math.pow(e(t / 160), 1.6), 65 * Math.pow(e(t / 160), 1.7)]; if (t < 520) { const k = (t - 160) / 360; return [5800 + 20700 * Math.pow(k, 1.3), 65 + 85 * (1 - Math.pow(1 - k, 2))]; } return [26600, 150 + 12 * Math.sin((t - 520) / 900)]; },
   renderVals() {
     const H = 3600, D = 86400, motion = this.props.motion ?? true, st = { ...this.state, watched: this.wmap() };
@@ -111,7 +113,9 @@ export default {
     const fuseTag = live ? 'Lifted off' : status === 'hold' ? 'Holding' : status === 'sky' ? (up ? 'Look up' : this.inStr(rem) + ' to rise') : status === 'scrub' ? this.inStr(rem) + ' to next try' : this.inStr(rem) + ' to liftoff';
     // marks keep at least 18 px apart: on a short gauge the less useful ones step aside (1 h and 1 day stay longest)
     const fzH = this.fzH || 400, kept = [];
-    for (const [label, s] of [['1 h', H], ['1 day', D], ['10 min', 600], ['6 h', 6 * H]]) { const y = 46 + this.frac(s) * (fzH - 76); if (kept.every(k => Math.abs(k.y - y) >= 18)) kept.push({ label, s, y }); }
+    for (const [label, s] of [['1 day', D], ['6 h', 6 * H], ['12 h', 12 * H], ['7 d', 7 * D], ['18 h', 18 * H], ['3 h', 3 * H], ['3 d', 3 * D]]) { const y = 46 + this.frac(s) * (fzH - 76); if (kept.every(k => Math.abs(k.y - y) >= 18)) kept.push({ label, s, y }); }
+    /* the lit (burnt) part runs from the spark down, skipping the break; the "to scale / folded" note steps aside for the spark */
+    const upper = f <= .7, foldTop = 'calc(46px + .8 * (100% - 76px))', foldNote = Math.abs((f - .75) * (fzH - 76)) > 44;
     const marks = kept.sort((a, b) => b.s - a.s).map(({ label, s }) => ({ label, top: 'calc(46px + ' + this.frac(s).toFixed(4) + ' * (100% - 76px))' }));
     const pearlLine = dark ? 'linear-gradient(90deg,rgba(255,255,255,0),rgba(236,232,223,.55) 35%,#fff)' : 'linear-gradient(90deg,rgba(184,166,224,0),#b8a6e0 30%,#7fd1ae 65%,#f2b48f)';
     const greenLine = 'linear-gradient(90deg,rgba(63,224,138,0),#3fe08a 40%,#8ff7bf)';
@@ -277,7 +281,7 @@ export default {
       onDetails: () => { if (String(ev.id).startsWith('ll:')) this.navGo({ tab: 'launches', launch: ev.id.slice(3) }, 'Now'); else this.navGo({ tab: 'launches' }, 'Now'); }, onSearch: () => this.openPal('all'),
       backToNext: () => this.setState({ sel: null }),
       fzRef: this.fzRef || (this.fzRef = n => { if (n === this.fzEl) return; this.fzEl = n; try { this.fzRO && this.fzRO.disconnect(); if (n) { this.fzRO = new ResizeObserver(es => { const h = Math.round(es[0].contentRect.height); if (Math.abs(h - (this.fzH || 0)) > 4) { this.fzH = h; this.forceUpdate(); } }); this.fzRO.observe(n); } } catch (e) {} }),
-      gauge, fuseHidden: 'false', fuseTop: sky ? 'Rises' : 'Liftoff', fuseTopLower: sky ? 'the moment it rises' : 'liftoff', sparkTop, fuseTag, marks,
+      gauge, upper, foldTop, foldNote, fuseHidden: 'false', fuseTop: sky ? 'Rises' : 'Liftoff', fuseTopLower: sky ? 'the moment it rises' : 'liftoff', sparkTop, fuseTag, marks,
       burnCls: green ? 'lit' : status === 'hold' ? 'amb' : 'pearl', lineRight: gauge ? 'var(--G)' : '20px', lineH: gauge ? '3px' : '4px', lineMt: gauge ? '-1.5px' : '-2px', lineBg, lineShadow,
       sparkBg: green ? 'radial-gradient(circle at 35% 30%,#d8ffe9,#3fe08a)' : status === 'hold' ? 'radial-gradient(circle at 35% 30%,#ffe7c2,#f0b45a)' : 'radial-gradient(circle at 35% 30%,#fff,#d9d3e6 55%,#b8a6e0)',
       sparkGlow: green ? 'rgba(63,224,138,.8)' : status === 'hold' ? 'rgba(240,180,90,.7)' : 'rgba(184,166,224,.7)',
