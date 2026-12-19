@@ -137,12 +137,18 @@ ${v.sky ? html`
 </section>
 
 <section class="side nside" aria-label="Next up, this week and tonight">
-${v.nslice ? html`<button class="gt nslice" onClick=${v.nslice.pick} aria-label=${v.nslice.label}>
-<span class="nstab mono" aria-hidden="true">01</span>
-<span class="nstx"><span class="mono nsg">Next up</span><span class="nsn">${v.nslice.name}</span><span class="nss">${v.nslice.sub}<br/>${v.nslice.site}</span></span>
-<span class="nsr" aria-hidden="true"><i class="nsglow"></i>${rocketArt(v.nslice.rocket, 380, v.nslice.name)}</span>
-<span class="nsc"><span class="mono">In</span><span class="nscd">${v.nslice.cd}</span><span class="mono nsw">${v.nslice.when}</span></span>
-</button>` : null}
+${v.nslice ? html`<div class="gt nslice" role="group" aria-roledescription="carousel" aria-label="Coming launches" ref=${v.nsRef} onKeyDown=${v.nslice.key} onPointerDown=${v.nslice.pdown} onPointerUp=${v.nslice.pup} onPointerCancel=${v.nslice.pcancel}>
+<button class="nsopen" onClick=${v.nslice.pick} aria-label=${v.nslice.label}></button>
+<span class="nstab mono" aria-hidden="true">${v.nslice.num}</span>
+<span class="nspg">
+<button class="nsk" aria-label="Earlier launch" disabled=${!v.nslice.canPrev} onClick=${v.nslice.prev}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button>
+<span class="mono nsof" aria-live="polite">${v.nslice.num}<i> / ${v.nslice.of}</i></span>
+<button class="nsk" aria-label="Later launch" disabled=${!v.nslice.canNext} onClick=${v.nslice.next}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg></button>
+</span>
+<span class="nsx nstx"><span class="mono nsg">${v.nslice.lead}</span><span class="nsn">${v.nslice.name}</span><span class="nss">${v.nslice.sub}<br/>${v.nslice.site}</span></span>
+<span class="nsr" aria-hidden="true"><i class="nswish"><i></i></i><span class="nsx nsart"><i class="nsglow"></i>${rocketArt(v.nslice.rocket, 380, v.nslice.name)}</span></span>
+<span class="nsx nsc"><span class="mono">In</span><span class="nscd">${v.nslice.cd}</span><span class="mono nsw">${v.nslice.when}</span></span>
+</div>` : null}
 <div class="sidein nstack" ref=${v.sideRef}>
 <div class="gt ntile">
 <div class="xsech"><span class="mono">This week</span><button class="xgo" onClick=${v.nav.launches}>All launches ›</button></div>

@@ -466,7 +466,11 @@ export class Logic extends Component {
       const b = this.haloC || (this.haloC = document.createElement('canvas')); if (b.width !== bw) b.width = bw; if (b.height !== bh) b.height = bh;
       const bg = b.getContext('2d'); bg.setTransform(1, 0, 0, 1, 0, 0); bg.clearRect(0, 0, bw, bh); bg.setTransform(2 / q, 0, 0, 2 / q, -x0 * 2 / q, -ya * 2 / q);
       const hg = bg.createLinearGradient(0, hy1, 0, hy2); spec.forEach((col, k) => hg.addColorStop(Math.min(1, Math.max(0, .08 + k * .21 + phase)), 'rgba(' + col + ',1)'));
-      if ('filter' in bg) bg.filter = 'blur(' + (10 / q) + 'px)'; bg.fillStyle = hg; bg.beginPath(); bg.ellipse(cx - 18, (hy1 + hy2) / 2, 16, (hy2 - hy1) / 2, 0, 0, Math.PI * 2); bg.fill(); if ('filter' in bg) bg.filter = 'none';
+      // the spectrum, then a soft radial falloff cut into it (no canvas blur: Safari has none, and drew a hard ellipse)
+      bg.fillStyle = hg; bg.fillRect(x0, ya, 2 * hw, hh);
+      bg.globalCompositeOperation = 'destination-in'; bg.save(); bg.translate(cx - 18, (hy1 + hy2) / 2); bg.scale(16 + m * .55, (hy2 - hy1) / 2 + m * .55);
+      const fo = bg.createRadialGradient(0, 0, 0, 0, 0, 1); fo.addColorStop(0, 'rgba(0,0,0,1)'); fo.addColorStop(.38, 'rgba(0,0,0,.78)'); fo.addColorStop(.7, 'rgba(0,0,0,.25)'); fo.addColorStop(1, 'rgba(0,0,0,0)');
+      bg.fillStyle = fo; bg.fillRect(-1, -1, 2, 2); bg.restore(); bg.globalCompositeOperation = 'source-over';
       g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(b, 0, 0, bw, bh, x0, ya, bw * q / 2, bh * q / 2); }
     g.restore();
     const dk = this.rootEl.classList.contains('dk'); g.fillStyle = dk ? 'rgba(0,0,0,.6)' : 'rgba(64,68,82,.16)'; g.fillRect(cx - .5, pad, 1, H - pad * 2); g.fillStyle = dk ? 'rgba(255,255,255,.07)' : 'rgba(255,255,255,.85)'; g.fillRect(cx + .5, pad, 1, H - pad * 2);
@@ -1406,6 +1410,12 @@ void main() {
       onTime: s => { if (!this.state.rpm) this.lpSetT(s, t0); }, rpTime: s => this.lpSetT(s, t0), onReplay: s => this.enterRp(s), start: this.lpS == null ? null : this.lpS };
   }
   poke() { if (!this.state.amb) return; if (this.state.idle) this.setState({ idle: false }); clearTimeout(this.idT); this.idT = setTimeout(() => { if (this.state.amb) this.setState({ idle: true }); }, 2600); }
+  nsSlide(d) {
+    const el = this.nsEl; if (!el || !el.animate) return;
+    const far = this.motionOn() ? 18 * d : 0;
+    el.querySelectorAll('.nsx').forEach((x, i) => x.animate([{ opacity: 0, transform: 'translateX(' + far + 'px)' }, { opacity: 1, transform: 'none' }], { duration: 260, delay: i * 30, easing: 'cubic-bezier(.45,.05,.35,1)', fill: 'backwards' }));
+    const w = el.querySelector('.nswish'); if (w && far) w.animate([{ transform: 'translateX(' + far * .6 + 'px)' }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.45,.05,.35,1)' });
+  }
   /** the width the side window takes off the planet on a wide window (the globe, its contours and the pad's name centre
    * in what is left); none on a phone, in ambient, or when the window is narrow */
   sideW() { const r = this.rootEl; return r && r.clientWidth >= 900 && !r.classList.contains('ambient') ? 426 : 0; }
@@ -1679,13 +1689,32 @@ void main() {
     if (sc === 'Offline') banner = { cut: 'amb', title: 'Offline.', text: 'Last updated 2 h ago. Times and the countdown keep running.', act: null };
     else if (sc.startsWith('Moved') && !st.movedSeen) banner = { cut: 'pearl', title: 'Moved 2 h later.', text: 'Now ' + this.siteTime(tms, ev.tz) + ' ' + ev.tzn + ', was ' + this.siteTime(tms - 2 * H * 1000, ev.tz) + '.', act: () => this.setState({ movedSeen: true }), actLabel: 'Seen' };
     else if (sky) banner = { cut: 'lit', title: 'Sky mode.', text: 'Dimmed so your eyes stay used to the dark.', act: () => this.setState({ skyLeft: true, skyPreview: false }), actLabel: 'Leave' };
-    const rows = E.filter(e => e.id !== ev.id).map(e => { const d = new Date(st.start + e.off * 1000), wd = st.watched[e.id]; return { ...e, when: this.dayStr(d) + ' · ' + this.p2(d.getHours()) + ':' + this.p2(d.getMinutes()), inTxt: wd ? 'Watching' : 'in ' + this.inStr(e.off - el), tagColor: wd ? (dark ? '#8ff7bf' : '#157a47') : 'var(--q)', pick: () => this.setState({ sel: e.id === 'ss' ? null : e.id, skyPreview: false }) }; });
+    const mkRow = e => { const d = new Date(st.start + e.off * 1000), wd = st.watched[e.id]; return { ...e, when: this.dayStr(d) + ' · ' + this.p2(d.getHours()) + ':' + this.p2(d.getMinutes()), inTxt: wd ? 'Watching' : 'in ' + this.inStr(e.off - el), tagColor: wd ? (dark ? '#8ff7bf' : '#157a47') : 'var(--q)', pick: () => this.setState({ sel: e.id === 'ss' ? null : e.id, skyPreview: false }) }; };
+    const rows = E.filter(e => e.id !== ev.id).map(mkRow);
     // the side window (N2): the launch after the hero as a tall slice with its rocket, and the coming week as an island of
     // bars in 3-hour slots (dim: gone; tall: launches; lit: the slice's), with the next few listed under it
-    const nx = rows[0] || null, lNx = nx && String(nx.id).startsWith('ll:') ? launchById(nx.id.slice(3)) : null;
+    // the slice browses the coming launches in time order: its number is the launch's place in that order (01 is the very
+    // next), it starts on the one after the hero, and ‹ › (or a swipe, or the arrow keys) step through, skipping the hero
+    // (a longer queue than the hero's four: the whole coming fortnight, up to twelve)
+    const QE = live0 ? (liveEvents(st.start, Date.now(), 12) || E) : E;
+    const heroI = QE.findIndex(e => e.id === ev.id), nE = QE.length, okI = i => i >= 0 && i < nE && i !== heroI;
+    let si = st.nsI != null && okI(Math.min(st.nsI, nE - 1)) ? Math.min(st.nsI, nE - 1) : heroI + 1;
+    if (!okI(si)) si = [...QE.keys()].find(okI) ?? -1;
+    const stepI = d => { let j = si + d; if (j === heroI) j += d; return okI(j) ? j : null; };
+    const nx = si >= 0 ? mkRow(QE[si]) : null, lNx = nx && String(nx.id).startsWith('ll:') ? launchById(nx.id.slice(3)) : null;
     const dhm = s => { if (s <= 0) return 'now'; const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return (d ? d + 'd ' : '') + (d || h ? h + 'h ' : '') + this.p2(m) + 'm'; };
-    const nslice = nx ? { name: lNx && /starship/i.test(lNx.rocket || '') && /flight\s*\d+/i.test(lNx.mission || '') ? eventTitle(lNx) : nx.name, sub: nx.vehicle, site: nx.site, cd: dhm(nx.off - el), when: nx.when.toUpperCase(), rocket: lNx ? lNx.rocket : nx.vehicle, pick: nx.pick,
-      label: 'Next up: ' + nx.name + ', ' + nx.vehicle + ', ' + nx.when + ', in ' + this.inStr(nx.off - el) } : null;
+    const go = d => { const j = stepI(d); if (j == null) return; this.setState({ nsI: j }, () => this.nsSlide(d)); };
+    const nslice = nx ? { name: lNx && /starship/i.test(lNx.rocket || '') && /flight\s*\d+/i.test(lNx.mission || '') ? eventTitle(lNx) : nx.name, sub: nx.vehicle, site: nx.site, cd: dhm(nx.off - el), when: nx.when.toUpperCase(), rocket: lNx ? lNx.rocket : nx.vehicle,
+      num: this.p2(si + 1), of: this.p2(nE), lead: si === heroI + 1 ? 'Next up' : si < heroI ? 'Earlier' : 'Coming up',
+      canPrev: stepI(-1) != null, canNext: stepI(1) != null, prev: e => { e.stopPropagation(); go(-1); }, next: e => { e.stopPropagation(); go(1); },
+      // open it in the hero; the slice moves on to the one after it
+      pick: () => { if (this.nsSwiped) { this.nsSwiped = false; return; } nx.pick(); this.setState({ nsI: null }); },
+      key: e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); go(e.key === 'ArrowLeft' ? -1 : 1); } },
+      // a sideways swipe steps (and doesn't open); an upward or downward one is left to the page's scroll
+      pdown: e => { this.nsP = { x: e.clientX, y: e.clientY }; this.nsSwiped = false; },
+      pup: e => { const p0 = this.nsP; this.nsP = null; if (!p0) return; const dx = e.clientX - p0.x, dy = e.clientY - p0.y; if (Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy) * 1.4) { this.nsSwiped = true; go(dx < 0 ? 1 : -1); setTimeout(() => { this.nsSwiped = false; }, 350); } },
+      pcancel: () => { this.nsP = null; },
+      label: 'Launch ' + (si + 1) + ' of ' + nE + ': ' + nx.name + ', ' + nx.vehicle + ', ' + nx.when + ', in ' + this.inStr(nx.off - el) + '. Opens it above.' } : null;
     const week = (() => {
       const d0 = new Date(st.now); d0.setHours(0, 0, 0, 0); const t0 = d0.getTime(), slot = 3 * 36e5, n = 56, seen = new Set();
       const all = sc === 'Live' ? [...allLaunches(), ...recentLaunches()].map(l => ({ t: Date.parse(l.net), id: 'll:' + l.id })) : E.map(e => ({ t: st.start + e.off * 1000, id: e.id }));
@@ -1834,7 +1863,7 @@ void main() {
       gHint: st.zHint ? (/Mac|iPhone|iPad/.test(navigator.platform || '') ? 'Hold ⌘ and scroll to zoom' : 'Hold Ctrl and scroll to zoom') : st.gTouched ? '' : 'Drag to turn · Ctrl + scroll or pinch to zoom · tap space to clear',
       followOn: st.follow ? 'true' : 'false', followCls: st.follow ? 'on' : '', followLabel: this.isStarlinkSel() ? 'Fly to this Starlink' : String(st.osel).startsWith('L:') ? ((this.lpSel() || {}).P && this.lpSel().P.starship ? 'Fly to Starship and Super Heavy' : st.follow ? 'Stop following' : 'Follow the rocket') : st.osel === 'stl' || st.osel === 'none' || String(st.osel).startsWith('g:') ? 'Pick a craft to follow it' : st.follow ? 'Stop following' : 'Follow ' + ({ iss: 'the ISS', css: 'Tiangong', hst: 'Hubble' }[st.osel] || ''),
       toggleFollow: () => { if (st.osel === 'stl' || st.osel === 'none' || String(st.osel).startsWith('g:')) return; if (this.isStarlinkSel()) { this.openClose({ sat: true }); return; } { const L = this.lpSel(); if (L && L.P && L.P.starship) { this.openClose({ ship: true }); return; } } this.setState({ follow: !st.follow }); if (this.gv) { this.gv.fly = false; this.gv.touch = performance.now(); } },
-      rows, nslice, week, watchRows, watchEmpty: !watchRows.length, orbRef: n => { if (!n || n === this.orbEl) return; this.orbSig = ''; this.orbEl = n; }, passTime: (LP && new Date(LP.rise).toDateString() !== new Date().toDateString() && new Date(LP.rise).getHours() >= 6 ? new Date(LP.rise).toLocaleDateString('en', { weekday: 'short' }) + ' ' : '') + this.p2(pt.getHours()) + ':' + this.p2(pt.getMinutes()),
+      rows, nslice, nsRef: n => { this.nsEl = n; }, week, watchRows, watchEmpty: !watchRows.length, orbRef: n => { if (!n || n === this.orbEl) return; this.orbSig = ''; this.orbEl = n; }, passTime: (LP && new Date(LP.rise).toDateString() !== new Date().toDateString() && new Date(LP.rise).getHours() >= 6 ? new Date(LP.rise).toLocaleDateString('en', { weekday: 'short' }) + ' ' : '') + this.p2(pt.getHours()) + ':' + this.p2(pt.getMinutes()),
       passNeedHome: sc === 'Live' && !home, passNone: sc === 'Live' && !!home && !LP, askHome: () => askHome().then(ok => { if (!ok) this.say('Location is off for this site. Allow it in the browser to see passes.'); }),
       passHead: (() => { if (!LP) return 'Tonight over home'; const d = new Date(LP.rise), h = d.getHours(), dd = Math.round((new Date(d.toDateString()) - new Date(new Date(st.now).toDateString())) / 864e5); return dd === 0 && h >= 12 || dd === 1 && h < 4 ? 'Tonight over home' : dd <= 1 && h >= 4 && h < 12 ? (dd === 0 ? 'This morning over home' : 'Tomorrow morning over home') : 'Next over home'; })(),
       passLine: Math.max(1, Math.round(pDur / 60)) + ' min · from ' + Lb.r + ', up to ' + Lb.he + '° in the ' + Lb.h + ', gone ' + Lb.g,
