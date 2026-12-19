@@ -15,10 +15,12 @@ export interface Launch {
 export type History = Record<string, { first: string; seen: [string, string, string | null, string | null][]; lastSeen?: string }>;
 
 let list: Launch[] | null = null, recent: Launch[] = [], hist: History = {}, feeds: { id: string; name: string; n: number }[] = [];
-let at = '', live: Record<string, number> = {};
+let at = '', src = '', live: Record<string, number> = {};
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach(f => f());
 export const launchesAt = () => at;
+/** where launches.json came from ('fixture' marks made-up sample data, which must never pass for live) */
+export const launchesSrc = () => src;
 export const allLaunches = () => list || [];
 export const recentLaunches = () => recent;
 export const launchHistory = (id: string) => hist[id] || null;
@@ -28,9 +30,22 @@ export const liveCheckedAt = (id: string) => live[id] || 0;
 export function launchById(id: string) { return (list || []).find(l => l.id === id) || recent.find(l => l.id === id) || null; }
 export function onLaunches(fn: () => void) { listeners.add(fn); if (list) fn(); return () => listeners.delete(fn); }
 
+// A launch the app can draw: an id, a name and a parseable time. Anything else (an upstream field renamed, a half-written
+// file) is dropped with a warning instead of breaking every page that reads the list.
+export function validLaunch(l: any): l is Launch {
+  return !!l && typeof l === 'object' && typeof l.id === 'string' && !!l.id && typeof l.name === 'string' && typeof l.net === 'string' && isFinite(Date.parse(l.net));
+}
+export function checkLaunchFile(d: any): { launches: Launch[]; recent: Launch[]; dropped: number } | null {
+  if (!d || typeof d !== 'object' || !Array.isArray(d.launches) || typeof d.at !== 'string') return null;
+  const a = d.launches.filter(validLaunch), b = (Array.isArray(d.recent) ? d.recent : []).filter(validLaunch);
+  return { launches: a, recent: b, dropped: d.launches.length + (Array.isArray(d.recent) ? d.recent.length : 0) - a.length - b.length };
+}
 function take(d: any) {
   if (!d || (d.at || '') <= at && list) return false;
-  list = d.launches || []; recent = d.recent || []; at = d.at || '';
+  const ok = checkLaunchFile(d);
+  if (!ok) { console.warn('Apogee: launches.json is not in the shape the app expects; kept what it had'); return false; }
+  if (ok.dropped) console.warn(`Apogee: ${ok.dropped} launches dropped (missing id, name or time)`);
+  list = ok.launches; recent = ok.recent; at = d.at || ''; src = String(d.src || '');
   return true;
 }
 export async function loadLaunches(url = 'data/launches.json') {

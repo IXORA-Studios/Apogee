@@ -26,13 +26,22 @@ export function setHome(h: Home | null) {
   listeners.forEach(f => f());
 }
 
-/** Ask the browser where home is. Kept to about 1 km (two decimals), and only on this device. */
-export function askHome(): Promise<boolean> {
+/** Why asking for home failed, in words people can act on. */
+export type HomeResult = 'ok' | 'denied' | 'unavailable' | 'timeout' | 'unsupported';
+export const HOME_WHY: Record<Exclude<HomeResult, 'ok'>, string> = {
+  denied: 'Location is off for this site. Allow it in the browser\u2019s site settings, then try again.',
+  unavailable: 'Your device couldn\u2019t find where you are just now. Try again outdoors or with Wi\u2011Fi on.',
+  timeout: 'Finding you took too long. Try again in a moment.',
+  unsupported: 'This browser can\u2019t share a location, so passes over home aren\u2019t available here.',
+};
+
+/** Ask the browser where home is. Kept to about 1 km (two decimals), and only on this device. Resolves with why, if not. */
+export function askHome(): Promise<HomeResult> {
   return new Promise(res => {
-    if (!('geolocation' in navigator)) return res(false);
+    if (!('geolocation' in navigator)) return res('unsupported');
     navigator.geolocation.getCurrentPosition(
-      p => { setHome({ lat: +p.coords.latitude.toFixed(2), lon: +p.coords.longitude.toFixed(2), at: Date.now() }); res(true); },
-      () => res(false), { enableHighAccuracy: false, timeout: 15000, maximumAge: 6 * 3600e3 });
+      p => { setHome({ lat: +p.coords.latitude.toFixed(2), lon: +p.coords.longitude.toFixed(2), at: Date.now() }); res('ok'); },
+      e => res(e && e.code === 1 ? 'denied' : e && e.code === 3 ? 'timeout' : 'unavailable'), { enableHighAccuracy: false, timeout: 15000, maximumAge: 6 * 3600e3 });
   });
 }
 

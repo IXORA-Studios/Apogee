@@ -97,7 +97,11 @@ const readJSON = (file, dflt) => { try { return JSON.parse(readFileSync(new URL(
 async function launches() {
   const at = new Date().toISOString();
   let up, more = { results: [] }, prev = { results: [] };
-  try { up = await getJSON(`${LL}/launches/upcoming/?limit=40&mode=detailed`); } catch (e) { console.warn(`launches.json: ${e.message} (kept the last file)`); return false; }
+  try { up = await getJSON(`${LL}/launches/upcoming/?limit=40&mode=detailed`); } catch (e) {
+    console.warn(`launches.json: ${e.message}${existsSync(new URL('launches.json', OUT)) ? ' (kept the last file)' : ''}`);
+    if (!existsSync(new URL('launches.json', OUT))) { await restore('launches.json'); await restore('launch-history.json'); }
+    return false;
+  }
   try { more = await getJSON(`${LL}/launches/upcoming/?limit=100&offset=40&mode=normal`); } catch (e) { console.warn(`launches (later): ${e.message}`); }
   try { prev = await getJSON(`${LL}/launches/previous/?limit=30&mode=detailed`); } catch (e) { console.warn(`launches (recent): ${e.message}`); }
   const recent = (prev.results || []).map(packLaunch);
@@ -182,7 +186,16 @@ async function build(file, url, pack) {
     console.log(`${file}: ok`);
   } catch (e) {
     console.warn(`${file}: ${e.message}${existsSync(new URL(file, OUT)) ? ' (kept the last file)' : ''}`);
+    if (!existsSync(new URL(file, OUT))) await restore(file);
   }
+}
+
+// No file of our own (the Actions cache was lost) and the source refused: take the copy the live site is serving, which
+// is real data, a little old. Never sample data: that is only ever written by --fixture, for pull requests and local work.
+const DATA_SITE = 'https://ixora-studios.github.io/Apogee/data/';
+async function restore(file) {
+  try { const d = await getJSON(DATA_SITE + file); writeFileSync(new URL(file, OUT), JSON.stringify(d)); console.log(`${file}: restored the live site's copy (from ${d.at || 'unknown time'})`); return true; }
+  catch (e) { console.warn(`${file}: no copy on the site either (${e.message})`); return false; }
 }
 
 async function fixture() {
@@ -197,7 +210,7 @@ async function fixture() {
   shell('ONEWEB', 630, 18, 1200, 87.9); shell('KUIPER', 300, 10, 630, 51.9);
   shell('NAVSTAR', 31, 6, 20200, 55); shell('GSAT0', 28, 3, 23222, 56); shell('BEIDOU', 30, 3, 21500, 55);
   shell('OBJECT', 2400, 60, 700, 98);
-  writeFileSync(new URL('sats.json', OUT), JSON.stringify(packSats(omm)));
+  writeFileSync(new URL('sats.json', OUT), JSON.stringify({ ...packSats(omm), src: 'fixture' }));   // marked, so the app labels it and a deploy refuses it
   await archive(launchFixture(), true);
   writeFileSync(new URL('stations.json', OUT), JSON.stringify({ v: 1, at: new Date().toISOString(), src: 'fixture', stations: [
     { id: 4, name: 'International Space Station', crew: 7, expeditions: ['Expedition 75'], docked: [{ port: 'Rassvet nadir', craft: { name: 'Progress MS-36', kind: 'Progress-MS' } }, { port: 'Unity nadir', craft: { name: 'Cygnus CRS NG-25', kind: 'Cygnus XL' } }, { port: 'Harmony forward', craft: { name: 'Crew Dragon Endeavour', kind: 'Crew Dragon' } }, { port: 'Rassvet', craft: { name: 'Soyuz MS-29', kind: 'Soyuz MS' } }], people: [] },
@@ -317,5 +330,9 @@ else {
   else await build('fleet.json', [`${LL}/launchers/?is_placeholder=false&ordering=-flights&limit=100&mode=detailed`, `${LL}/launcher_configurations/?active=true&limit=100&mode=detailed`], packFleet);
   const recent = await launches();
   await archive(Array.isArray(recent) ? recent : []);
+  // a deploy with no launches or no orbits, or with sample data in them, must not happen: fail the run, and the site keeps
+  // serving the last good deploy (the scheduled job tries again in 20 minutes)
+  const bad = ['sats.json', 'launches.json'].filter(f => { const d = readJSON(f, null); return !d || d.src === 'fixture'; });
+  if (bad.length) { console.error(`No real data for ${bad.join(' and ')}: not deploying.`); process.exitCode = 1; }
 }
 feeds();

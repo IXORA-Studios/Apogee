@@ -20,6 +20,7 @@ export interface Shell { id: number; key: string; label: string; sub: string; n:
 export interface Catalog {
   n: number;
   at: string;                         // when the data was fetched
+  src: string;                        // where it came from ('fixture' = made-up sample data)
   t0: number;                         // ms; GPU times are seconds relative to this
   groups: GroupKey[];
   norad: Int32Array;
@@ -47,7 +48,8 @@ export async function loadCatalog(url = 'data/sats.json'): Promise<Catalog | nul
   try {
     const res = await fetch(url, { cache: 'no-cache' });
     if (!res.ok) throw new Error(String(res.status));
-    const d = await res.json();
+    const d = checkSats(await res.json());
+    if (!d) throw new Error('sats.json is not in the shape the app expects');
     cat = build(d);
     listeners.forEach(fn => fn());
     return cat;
@@ -57,7 +59,21 @@ export async function loadCatalog(url = 'data/sats.json'): Promise<Catalog | nul
   }
 }
 
-function build(d: { at: string; groups: GroupKey[]; sats: (number | string)[][] }): Catalog {
+// The packed columns this file must have, in this order (scripts/fetch-data.mjs packSats). A changed layout is refused
+// outright, and a row with a missing or impossible element is dropped, so a source change can't corrupt the globe quietly.
+export const SAT_COLS = ['norad', 'name', 'cospar', 'epoch', 'mm', 'ecc', 'inc', 'raan', 'argp', 'ma', 'bstar', 'ndot', 'nddot', 'group'];
+type SatFile = { at: string; src?: string; groups: GroupKey[]; sats: (number | string)[][] };
+export function checkSats(d: any): (SatFile & { dropped: number }) | null {
+  if (!d || typeof d !== 'object' || !Array.isArray(d.sats) || !Array.isArray(d.groups) || typeof d.at !== 'string') return null;
+  if (d.cols && (d.cols.length !== SAT_COLS.length || d.cols.some((c: string, i: number) => c !== SAT_COLS[i]))) return null;
+  const G = d.groups.length, num = (x: unknown) => typeof x === 'number' && isFinite(x);
+  const sats = d.sats.filter((r: any) => Array.isArray(r) && r.length === 14 && num(r[0]) && typeof r[1] === 'string' && num(r[3]) && num(r[4]) && r[4] > 0
+    && num(r[5]) && r[5] >= 0 && r[5] < 1 && [6, 7, 8, 9, 10, 11, 12].every(i => num(r[i])) && Number.isInteger(r[13]) && r[13] >= 0 && r[13] < G);
+  if (sats.length !== d.sats.length) console.warn(`Apogee: ${d.sats.length - sats.length} satellites dropped (bad elements)`);
+  return { at: d.at, src: d.src, groups: d.groups, sats, dropped: d.sats.length - sats.length };
+}
+
+function build(d: SatFile): Catalog {
   const rows = d.sats, n = rows.length, t0 = Date.now();
   const norad = new Int32Array(n), group = new Uint8Array(n), gpu = new Float32Array(n * 12);
   const name: string[] = new Array(n), cospar: string[] = new Array(n), recs: (SatRec | undefined)[] = new Array(n);
@@ -101,7 +117,7 @@ function build(d: { at: string; groups: GroupKey[]; sats: (number | string)[][] 
   shells.forEach((sh, i) => sh.id = i);
   const idOf: Record<string, number> = {}; shells.forEach(sh => idOf[sh.key] = sh.id);
   for (let k = 0; k < n; k++) gpu[k * 12 + 11] = keys[k] ? idOf[keys[k]] : -1;
-  return { n, at: d.at, t0, groups: d.groups, norad, name, cospar, group, gpu, counts, shells, rec };
+  return { n, at: d.at, src: String(d.src || ''), t0, groups: d.groups, norad, name, cospar, group, gpu, counts, shells, rec };
 }
 
 export const gmst = (tMs: number) => gstime(new Date(tMs));
