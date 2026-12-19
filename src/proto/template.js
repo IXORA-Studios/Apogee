@@ -8,7 +8,7 @@ import { rocketArt } from './rockets.js';
 export default function template(v) {
   return html`<div class="ap ${v.rootCls}" ref=${v.rootRef} onPointerMove=${v.onMove} onPointerLeave=${v.onLeave} onPointerDown=${v.onDown}>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-<symbol id="ic-sound" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z"></path><path d="M15.5 9a4.2 4.2 0 0 1 0 6"></path><path d="M18 6.5a7.6 7.6 0 0 1 0 11"></path></g></symbol><symbol id="ic-more" viewBox="0 0 24 24"><g fill="currentColor"><circle cx="6" cy="12" r="1.6"></circle><circle cx="12" cy="12" r="1.6"></circle><circle cx="18" cy="12" r="1.6"></circle></g></symbol>
+<symbol id="ic-sound" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z"></path><path d="M15.5 9a4.2 4.2 0 0 1 0 6"></path><path d="M18 6.5a7.6 7.6 0 0 1 0 11"></path></g></symbol><symbol id="ic-note" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5.5h14A1.5 1.5 0 0 1 20.5 7v8a1.5 1.5 0 0 1-1.5 1.5h-9l-4 3v-3H5A1.5 1.5 0 0 1 3.5 15V7A1.5 1.5 0 0 1 5 5.5Z"></path><path d="M8 10h8M8 13h5"></path></g></symbol><symbol id="ic-more" viewBox="0 0 24 24"><g fill="currentColor"><circle cx="6" cy="12" r="1.6"></circle><circle cx="12" cy="12" r="1.6"></circle><circle cx="18" cy="12" r="1.6"></circle></g></symbol>
 <symbol id="ic-eye" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.75 12C5 7.75 8.25 5.75 12 5.75S19 7.75 21.25 12C19 16.25 15.75 18.25 12 18.25S5 16.25 2.75 12Z"></path><circle cx="12" cy="12" r="3"></circle></g></symbol>
 <symbol id="ic-eye-off" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.6 6.1A9.6 9.6 0 0 1 12 5.75c3.75 0 7 2 9.25 6.25a14 14 0 0 1-2.2 3.05 M6.3 7.6C4.85 8.7 3.7 10.15 2.75 12 5 16.25 8.25 18.25 12 18.25c1.6 0 3.1-.36 4.45-1.1 M10 10a3 3 0 0 0 4 4 M4 4l16 16"></path></g></symbol>
 <symbol id="ic-check" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 12.5l4.25 4.25L18.5 7.75"></path></g></symbol>
@@ -52,6 +52,7 @@ ${v.themeRows.map((r) => html`<button class="xrow ${r.cls}" role="menuitemradio"
 <button class="xrow xphone" role="menuitem" onClick=${v.ambFromMenu}><span class="xseam"></span><svg width="20" height="20" aria-hidden="true"><use href="#ic-ambient"></use></svg><span class="xl">Ambient view<span class="xsub">Full screen, for a desk or a TV</span></span></button>
 ${v.menuInstall ? html`<button class="xrow" role="menuitem" onClick=${v.menuInstallAct}><span class="xseam"></span><svg width="20" height="20" aria-hidden="true"><use href="#ic-down"></use></svg><span class="xl">Install Apogee<span class="xsub">Its own window, updates itself</span></span></button>` : null}
 <div class="xsep"></div>
+<button class="xrow" role="menuitem" onClick=${v.openFb}><span class="xseam"></span><svg width="20" height="20" aria-hidden="true"><use href="#ic-note"></use></svg><span class="xl">Send feedback<span class="xsub">An idea, or something that went wrong</span></span></button>
 <button class="xrow" role="menuitem" onClick=${v.openAbout}><span class="xseam"></span><svg width="20" height="20" aria-hidden="true"><use href="#ic-info"></use></svg><span class="xl">About & sources<span class="xsub">Where the data comes from, shortcuts</span></span></button>
 </div>` : null}
 </div>
@@ -149,7 +150,7 @@ ${v.nslice ? html`<div class="gt nslice" role="group" aria-roledescription="caro
 <span class="nsr" aria-hidden="true"><i class="nswish"><i></i></i><span class="nsx nsart"><i class="nsglow"></i>${rocketArt(v.nslice.rocket, 380, v.nslice.name)}</span></span>
 <span class="nsx nsc"><span class="mono">In</span><span class="nscd">${v.nslice.cd}</span><span class="mono nsw">${v.nslice.when}</span></span>
 </div>` : null}
-<div class="sidein nstack" ref=${v.sideRef}>
+<div class="sidein nstack" ref=${v.sideRef}><div class="ncols">
 <div class="gt ntile">
 <div class="xsech"><span class="mono">This week</span><button class="xgo" onClick=${v.nav.launches}>All launches ›</button></div>
 <div class="nwc"><span class="nwn">${v.week.left}</span><span class="nwt">to go · ${v.week.total} in the next 7 days</span></div>
@@ -196,7 +197,7 @@ ${v.passNeedHome ? html`<div class="ntb">
 </div>
 <div class="gt ntile">
 <div class="xsech"><span class="mono">Your watch list</span>${v.watchEmpty ? null : html`<button class="xgo" onClick=${v.nav.watching}>All watched ›</button>`}</div>
-${v.watchEmpty ? html`<div class="ntb" style="font-size:13px;line-height:1.45;color:var(--ink2)">Nothing yet. Tap <b style="color:var(--ink)">Add to watch list</b> on a launch: it lands here and in your calendar, and moves when the launch moves.<button class="raised key" data-lit="1" onClick=${v.nav.launches} style="display:flex;margin-top:12px;font-weight:600;min-height:44px;padding:0 18px">Find a launch to watch</button></div>` : null}
+${v.watchEmpty ? html`<div class="ntb" style="font-size:13px;line-height:1.45;color:var(--ink2)">Nothing yet. Tap <b style="color:var(--ink)">Add to watch list</b> on a launch: it lands here and in your calendar, and moves when the launch moves.<button class="raised key" data-lit="1" onClick=${v.nav.launches} style="display:flex;align-items:center;margin-top:12px;font-weight:600;min-height:44px;padding:0 18px">Find a launch to watch</button></div>` : null}
 ${(v.watchRows || []).map((wr) => html`
 <button class="raised row" data-lit="1" onClick=${wr.pick} style="display:flex;align-items:center;gap:12px;min-height:60px;padding:10px 14px;border-radius:16px;text-align:left;width:100%">
 <span class="seam ${wr.cut}" style="width:4px;height:28px;flex:0 0 auto"></span>
@@ -204,6 +205,7 @@ ${(v.watchRows || []).map((wr) => html`
 <span style="text-align:right;flex:0 0 auto"><span class="mono" style="display:block;color:${wr.tagColor}">${wr.tag}</span><span class="mono" style="display:block">${wr.alerts}</span></span>
 </button>
 `)}
+</div>
 </div>
 </div>
 <div class="nfade" aria-hidden="true"></div>
@@ -333,6 +335,8 @@ ${v.aboutOpen ? html`
 <div><span class="mono">Sound</span><span>All IXORA’s own</span></div>
 <div><span class="mono">Version</span><span>${v.aboutData.build}</span></div>
 </div>
+<div class="mono" style="margin:16px 0 6px">Crash reports</div>
+<div style="display:flex;align-items:center;gap:10px;border-bottom:1px solid rgba(36,48,44,.1)"><button class="swrow" role="switch" aria-checked=${v.repOn} onClick=${v.repFlip} onPointerEnter=${v.enter} onPointerLeave=${v.leave} onPointerDown=${v.down} onPointerUp=${v.up} onFocus=${v.enter} onBlur=${v.leave} style="display:flex;align-items:center;gap:12px;flex:1;min-height:60px;padding:0;border:0;background:none;font:inherit;color:var(--ink);text-align:left;cursor:pointer"><span style="flex:1;font-size:15px">Send crash reports<span style="display:block;font-size:12px;color:var(--ink2)">When something breaks: the error, the page and the last few controls used, by name. Never your location, watch list, searches or anything you type. Sent on Wi-Fi, posted publicly on Apogee's GitHub.</span></span><span class="swb"><canvas ref=${v.ref} width="216" height="160" aria-hidden="true"></canvas></span></button></div>
 <div class="mono" style="margin:16px 0 6px">Shortcuts</div>
 <div class="lkv xabk">
 <div><span class="mono">${v.aboutData.mac ? '⌘' : 'Ctrl'} K or /</span><span>Search everything</span></div>
@@ -343,7 +347,21 @@ ${v.aboutOpen ? html`
 </div>
 </div>
 ` : null}
+${v.fbOpen ? html`
+<div onClick=${v.closeFb} style="position:absolute;inset:0;z-index:7;background:rgba(20,22,23,.28)"></div>
+<div class="glass" data-lit="1" role="dialog" aria-modal="true" aria-label="Send feedback" style="position:absolute;z-index:8;left:50%;bottom:0;transform:translateX(-50%);width:min(100%,460px);max-height:92%;overflow-y:auto;box-sizing:border-box;border-radius:26px 26px 0 0;padding:10px 20px 22px">
+<div style="position:relative">
+<div class="seam" style="width:36px;height:4px;margin:0 auto 10px"></div>
+<div style="display:flex;align-items:center;justify-content:space-between"><div><div class="mono">Feedback</div><div style="font-family:'Red Hat Display',sans-serif;font-weight:600;font-size:20px;margin-top:2px">Tell IXORA</div></div><button class="lens" data-lit="1" aria-label="Close" onClick=${v.closeFb}><span class="pr spec"></span><span class="gl"><svg class="hi" width="18" height="18" aria-hidden="true"><use href="#ic-close"></use></svg><svg class="ink" width="18" height="18" aria-hidden="true"><use href="#ic-close"></use></svg></span></button></div>
+<div style="font-size:13px;line-height:1.45;color:var(--ink2);margin:10px 0 14px">What you write is posted publicly on Apogee's GitHub page, where IXORA reads it. Email addresses and phone numbers are taken out before it goes; please leave out anything else personal.</div>
+<div class="fbchips" role="radiogroup" aria-label="What is it?">${v.fbTopics.map((c) => html`<button class="lchip ${c.on === 'true' ? 'sunk on' : 'raised'}" data-lit="1" role="radio" aria-checked=${c.on} onClick=${c.pick}>${c.label}</button>`)}</div>
+<textarea class="sunk fbta" aria-label="Your feedback" maxlength="2000" rows="6" placeholder="What would make Apogee better, or what went wrong?" value=${v.fbText} onInput=${v.fbInput}></textarea>
+<div class="fbrow"><label class="fbchk"><input type="checkbox" checked=${v.fbDetails === 'true'} onChange=${v.fbToggleDetails}/><span>Include app details: version, browser, page. Nothing about you.</span></label><span class="mono">${v.fbCount}</span></div>
+<div style="display:flex;gap:14px;align-items:center;margin-top:14px;flex-wrap:wrap"><span class="pfloor"><button class="raised key" data-lit="1" data-snd="confirm" disabled=${!v.fbCanSend} onClick=${v.fbSend}>${v.fbRelay ? 'Send' : 'Open on GitHub'}</button></span><span style="font-size:13px;color:var(--ink2)" role="status">${v.fbDone}</span></div>
+</div>
+</div>
+` : null}
 ${v.installOn ? html`<button class="raised key" data-lit="1" onClick=${v.doInstall} style="position:absolute;left:50%;top:86px;transform:translateX(-50%);z-index:20;min-height:48px;padding:0 24px;font-weight:600;border-radius:24px">Install Apogee</button>` : null}
-${v.note ? html`<div class="glass" role="status" style="position:absolute;left:50%;bottom:92px;transform:translateX(-50%);max-width:320px;width:max-content;padding:10px 16px;border-radius:16px;font-size:13px;z-index:9"><span style="position:relative">${v.note}</span></div>` : null}
+${v.note ? html`<div class="glass" role="status" style="position:absolute;left:50%;${v.noteTop ? 'top:72px' : 'bottom:92px'};transform:translateX(-50%);max-width:320px;width:max-content;padding:10px 16px;border-radius:16px;font-size:13px;z-index:9"><span style="position:relative">${v.note}</span></div>` : null}
 </div>`;
 }

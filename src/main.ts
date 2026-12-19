@@ -7,6 +7,8 @@ import { loadStations } from './sky/stations';
 import { startUpdates } from './app-update';
 import { isDark, onTheme } from './theme';
 import { installSound } from './sound/engine';
+import { installReports, reportBug, setBuild } from './report';
+import { appBuild } from './app-update';
 
 type Props = Record<string, unknown>;
 
@@ -41,11 +43,13 @@ if (location.hash.startsWith('#orbit')) loadCatalog();
 else (window.requestIdleCallback || ((f: () => void) => setTimeout(f, 1200)))(() => loadCatalog(), { timeout: 2500 });
 startUpdates();
 installSound();
+installReports();
+appBuild(); setTimeout(() => setBuild((appBuild() || '').split(' ')[0]), 3000);   // ask for the build id now; take it once version.json has answered
 
 // If a page ever throws while drawing, say so and offer a reload, instead of leaving a blank screen
 class Boundary extends Component<Props, { err: string | null }> {
   state = { err: null as string | null };
-  componentDidCatch(e: unknown) { console.error('Apogee:', e); this.setState({ err: e instanceof Error ? e.message : String(e) }); }
+  componentDidCatch(e: unknown) { console.error('Apogee:', e); reportBug(e, 'render'); this.setState({ err: e instanceof Error ? e.message : String(e) }); }
   render() {
     if (!this.state.err) return h(Main as any, this.props);
     return h('div', { role: 'alert', class: 'apfail' },

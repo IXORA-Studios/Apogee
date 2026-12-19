@@ -471,3 +471,28 @@ body{margin:0}
 .apfail .key{min-height:44px;padding:0 18px;font-weight:600}
 /* a short form explained on hover (NET): a dotted underline only where it helps, never a browser-default look */
 abbr[title]{text-decoration:underline dotted;text-decoration-thickness:1px;text-underline-offset:3px;cursor:help}
+
+/* Send feedback: kind chips, the well you write in, the details tick */
+.fbchips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.fbta{display:block;width:100%;box-sizing:border-box;min-height:132px;resize:vertical;border-radius:16px;padding:12px 14px;font:15px/1.45 'Red Hat Text',sans-serif;color:var(--ink);outline:none}
+.fbta:focus-visible{box-shadow:inset 0 2px 8px rgba(36,48,44,.22),0 0 0 2px #3fe08a}
+.fbrow{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-top:10px;font-size:12px;color:var(--ink2)}
+.fbchk{display:flex;gap:8px;align-items:flex-start;cursor:pointer}.fbchk input{accent-color:#3fe08a;margin:1px 0 0;width:16px;height:16px}
+.key:disabled{opacity:.45;cursor:default}
+
+/* Smart scaling, wide windows (from 1440 px): the side window grows into the empty centre-right instead of the tiles
+   stacking in a narrow column and running off the bottom. The slice widens a little; the tiles flow into as many
+   columns of at least 290 px as fit, each tile only as tall as what it holds (columns balance them, so no tile is
+   stretched to match another). Below 1440 px .ncols is just its tiles, and nothing changes. */
+.ncols{display:contents}
+@container (min-width:1440px){
+  .ap .xcontent.xnow{--pw:clamp(516px, calc(516px + (100cqw - 1440px) * .7), 900px)}
+  .ap:not(.ambient) .side.nside{width:calc(var(--pw) - 26px)}
+  .side.nside .nslice{flex-basis:clamp(176px, calc(176px + (100cqw - 1440px) * .08), 216px)}
+  .side.nside .nstack{flex:1 1 auto;min-width:0;display:block}
+  .ncols{display:block;columns:2 290px;column-gap:12px}
+  .ncols>*{break-inside:avoid;margin:0 0 12px}
+  .ap:not(.ambient) .side.nside .nfade{left:calc(clamp(176px, calc(176px + (100cqw - 1440px) * .08), 216px) + 10px);width:auto;right:-4px}
+}
+.side.nside.nfit .nfade{display:none!important}
+@container (min-width:1440px){ .side.nside .nsr{max-height:none} }

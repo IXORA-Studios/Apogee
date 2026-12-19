@@ -3,7 +3,29 @@
 import { getHome, askHome, HOME_WHY } from '../sky/passes';
 import { settings as sndS, setSettings as sndSet, preview as sndPreview, uiSound, hoverSound } from '../sound/engine';
 
+import { sendFeedback, canSend, reportsOn, setReportsOn, scrub, pageOf, crumb } from '../report';
+
 export default {
+  // Send feedback: what the person types, posted publicly on the repo's Issues (the sheet says so)
+  fbVals() {
+    const st = this.state, text = st.fbText || '', n = text.trim().length, topic = st.fbTopic || 'idea';
+    const ghUrl = () => 'https://github.com/IXORA-Studios/Apogee/issues/new?' + new URLSearchParams({ title: '[feedback · ' + topic + '] ' + scrub(text.trim().split('\n')[0], 80), body: scrub(text.trim(), 2000) + '\n\n(from Apogee · ' + pageOf(location.hash) + ')', labels: 'feedback' }).toString();
+    return {
+      fbOpen: !!st.fb, openFb: () => { this.setState({ fb: true, more: false, fbDone: '' }); crumb('note', 'feedback opened'); }, closeFb: () => this.setState({ fb: false }),
+      fbText: text, fbInput: e => this.setState({ fbText: e.target.value.slice(0, 2000), fbDone: '' }), fbCount: n + ' / 2000', fbCanSend: n >= 3,
+      fbTopics: [['idea', 'Idea'], ['bug', 'Something\u2019s wrong'], ['other', 'Other']].map(([k, l]) => ({ label: l, on: topic === k ? 'true' : 'false', pick: () => this.setState({ fbTopic: k }) })),
+      fbDetails: st.fbDetails !== false ? 'true' : 'false', fbToggleDetails: () => this.setState({ fbDetails: st.fbDetails === false }),
+      fbRelay: canSend(), fbDone: st.fbDone || '',
+      fbSend: () => {
+        if (!canSend()) { open(ghUrl(), '_blank', 'noopener'); this.setState({ fbDone: 'Opened on GitHub: post it there to send it.' }); return; }
+        const r = sendFeedback(text, topic, st.fbDetails !== false);
+        if (r === 'empty') return;
+        this.setState({ fbText: '', fbDone: r === 'sent' ? 'Sent. Thank you.' : 'Saved. It sends when you\u2019re back online.' });
+        this.say(r === 'sent' ? 'Feedback sent. Thank you.' : 'Feedback saved; it sends when you\u2019re online.');
+      },
+      repOn: reportsOn() ? 'true' : 'false', repFlip: () => { setReportsOn(!reportsOn()); this.forceUpdate(); }, ...this.swH('rep'),
+    };
+  },
   soundVals() {
     const st = this.state, S = sndS(), set = p => sndSet(p);
     const rows = [['on', 'Sound', 'Everything Apogee plays', null], ['ui', 'Interface', 'Keys, switches and detents. Quiet, and it follows your phone\u2019s silent switch.', 'ui'],

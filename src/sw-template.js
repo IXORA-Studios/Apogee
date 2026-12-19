@@ -20,7 +20,7 @@ self.addEventListener('install', e => {
       const res = await fetch(new Request(abs, { cache: 'reload' })); if (!res.ok) throw new Error('shell ' + u + ' ' + res.status);
       await c.put(key || abs, res);
     }));
-    // files fetched on first use (launch audio, stings) come along too when they are unchanged
+    // files fetched on first use (launch audio, the 3D model, Earth imagery) come along too when they are unchanged
     await Promise.all(Object.keys(VERS).filter(f => !SHELL.includes(f)).map(f => keep(SCOPE + f + '?v=' + VERS[f])));
     await self.skipWaiting();
   })());

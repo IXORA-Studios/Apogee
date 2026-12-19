@@ -4,13 +4,13 @@ Every sound here is IXORA's own. It was designed and approved on the IXORA sound
 
 | Folder | What | When it downloads |
 |---|---|---|
-| `ui/` | Interface sounds, set "z · Thrown bolt": a Switchgear click, with a Vault bolt landing 28 ms later on the heavy actions. Mono, 48 kHz. | After the first tap (about 350 KB) |
-| `sting/` | Event stings: Spool-up (T−10 min), Go for launch, Seal, Power-up (launch day begins), Scan (a craft acquired, sky mode), Liftoff, Whoosh (ambient view), Glint (pass is up, success) | The first time each one plays |
 | `launch/score.mp3` | Listen to Launch: the Stage 0 sequence with Precision gears, plus the score 2c·2. T−0 sits at 12.2 s. | When Listen to Launch is armed |
 | `launch/seq.mp3` | The same sequence with no music (the "Machines only" setting). T−0 sits at 12.2 s. | When armed in that mode |
 | `launch/ign.mp3` | Ignition only: turbopumps, ba-thump and the roar, for the liftoff of a watched launch. T−0 sits at 3.2 s. | At that liftoff |
 
 ## Made live, not from files
+
+- The interface and event cues (`src/sound/engine.ts`, `voice()`): the IXORA cue set from the brand guidelines' Gestures & feedback board. Tick (a line or stop crossed), Press (a key confirms), On and Off, Done (a task finished; a launch watched; a pass that's up; a success), Arrival (launch day, Go, ten minutes out), Hold (a hold or a scrub), Error (something failed), Liftoff (T−0 only). They replaced the recorded "Thrown bolt" set and the stings on 19 Dec 2026; those files are in the git history.
 
 - The globe's sand (`src/sound/sand.ts`) is built in the browser from filtered noise grains, so it needs no downloads.
 

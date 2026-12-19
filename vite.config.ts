@@ -16,10 +16,10 @@ function serviceWorker(): Plugin {
       const dist = fileURLToPath(new URL('./dist/', import.meta.url)), files: string[] = [];
       const walk = (d: string) => readdirSync(d).forEach(f => { const p = join(d, f); statSync(p).isDirectory() ? walk(p) : files.push(relative(dist, p).split('\\').join('/')); });
       walk(dist);
-      // downloaded only when first needed (then kept by the worker), so installing stays light: launch audio, the stings, the
+      // downloaded only when first needed (then kept by the worker), so installing stays light: launch audio, the
       // close view's 8K relief and the Starbase model (the near view), and the Earth imagery (the globe's Earth material and
       // night lights). What Now needs to open offline (code, styles, fonts, icons, the limb's relief, interface sounds) is precached.
-      const LAZY = [/^sound\/launch\//, /^sound\/sting\//, /^models\//, /^tex\/elevation-8k\.jpg$/, /^tex\/earth-(day|night)\.jpg$/];
+      const LAZY = [/^sound\/launch\//, /^models\//, /^tex\/elevation-8k\.jpg$/, /^tex\/earth-(day|night)\.jpg$/];
       const shell = files.filter(f => !f.startsWith('data/') && !f.startsWith('cal/') && !LAZY.some(r => r.test(f)) && f !== 'sw.js').sort();
       const h = createHash('sha256'); shell.forEach(f => h.update(f).update(readFileSync(join(dist, f))));
       const build = h.digest('hex').slice(0, 12);
