@@ -142,15 +142,15 @@ const shortSite = (l: Launch) => {
 
 /** Up to `n` coming launches as Now-page events; `off` is seconds after `start` (ms). */
 /** a scrub: Launch Library has no "scrubbed" status; a scrubbed launch just gets a new time (often a day later) and
- *  goes back to TBC or Go. So: the time moved 6 h or more later, the move was seen during that attempt's countdown
- *  (3 h before its T-0 to 2 h after), and it happened within the last 18 h. Returns when the attempt was, and the
+ *  goes back to TBC or Go. So: the time moved 6 h or more later, the move was seen around that attempt's countdown
+ *  (3 h before its T-0 to 6 h after: the history file can take a while to catch it), and it happened within the last 18 h. Returns when the attempt was, and the
  *  reason when Launch Library's latest note gives one. */
 export function scrubOf(l: Launch, now = Date.now()): { was: number; at: number; why: string | null } | null {
   const e = hist[l.id] as any, seen = (e && e.seen) || [], cur = Date.parse(l.net);
   for (let i = seen.length - 1; i > 0; i--) {
     const at = Date.parse(seen[i][0]), t = Date.parse(seen[i][1]), pt = Date.parse(seen[i - 1][1]);
     if (!(t - pt >= 6 * 3600e3) || Math.abs(t - cur) > 3600e3) continue;
-    if (at >= pt - 3 * 3600e3 && at <= pt + 2 * 3600e3 && now - at < 18 * 3600e3) {
+    if (at >= pt - 3 * 3600e3 && at <= pt + 6 * 3600e3 && now - at < 18 * 3600e3) {
       const u = ((l as any).updates || []).find((x: any) => now - Date.parse(x.t) < 12 * 3600e3 && /scrub|stand(ing)? down|abort|leak|weather|recycl/i.test(x.text || ''));
       const w = u ? String(u.text).replace(/\s+/g, ' ').trim().split(/(?<=\.)\s/)[0].replace(/\.$/, '') : null;   /* its first sentence: the next try is said beside it */
       return { was: pt, at, why: w && w.length > 90 ? w.slice(0, w.lastIndexOf(' ', 88)) + '…' : w };
