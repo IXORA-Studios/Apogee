@@ -75,9 +75,9 @@ export default {
       conf: day + ' · ' + siteT + ' ' + (ev.tzn || '') + ' · ' + yours,
       moved: day + ' · ' + siteT + ' ' + (ev.tzn || '') + ' · was ' + (sky ? '' : this.siteTime(tms - 2 * H * 1000, ev.tz)),
       go: 'Final hour · window opens ' + siteT + ' ' + (ev.tzn || ''),
-      hold: 'Holding at T−00:09:30 · new time to come',
+      hold: ev.live ? 'Holding · a new time follows when the team sets it' : 'Holding at T−00:09:30 · new time to come',
       live: 'Lifted off ' + siteT + ' ' + (ev.tzn || ''),
-      scrub: 'Weather · next attempt NET ' + day + ', ' + siteT + ' ' + (ev.tzn || ''),
+      scrub: (ev.live ? (ev.scrubWhy ? ev.scrubWhy.replace(/\.$/, '') : 'Stood down for today') : 'Weather') + ' · next attempt NET ' + day + ', ' + siteT + ' ' + (ev.tzn || '') + (ev.live ? ' · ' + yours : ''),
       sky: 'Rises ' + localT + ' · ' + Math.max(1, Math.round(pDur / 60)) + ' min overhead · ' + Lb.he + '° high'
     };
     const cut = { net: '', conf: '', moved: 'pearl', go: 'lit', hold: 'amb', live: 'lit', scrub: 'rose', sky: 'lit' }[status];

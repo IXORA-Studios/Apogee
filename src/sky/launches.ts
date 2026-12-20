@@ -24,6 +24,16 @@ export const launchesSrc = () => src;
 export const allLaunches = () => list || [];
 export const recentLaunches = () => recent;
 export const launchHistory = (id: string) => hist[id] || null;
+/** the history file, plus any changes this page saw itself (from Launch Library directly) that the file doesn't have yet */
+function mergeHist(file: History, mine: History): History {
+  const out: any = { ...file };
+  for (const [id, e] of Object.entries(mine as any) as [string, any][]) {
+    const f = out[id]; if (!f) { out[id] = e; continue; }
+    const seen = [...(f.seen || [])]; for (const r of e.seen || []) if (!seen.some((x: any) => x[1] === r[1] && x[3] === r[3])) seen.push(r);
+    seen.sort((a: any, b: any) => Date.parse(a[0]) - Date.parse(b[0])); out[id] = { ...f, seen };
+  }
+  return out;
+}
 export const slipCount = (id: string): number => slips(hist[id]);
 export const calFeeds = () => feeds;
 export const liveCheckedAt = (id: string) => live[id] || 0;
@@ -64,7 +74,7 @@ export async function loadLaunches(url = 'data/launches.json') {
 async function reload(url: string) {
   try {
     const r = await fetch(url, { cache: 'no-cache' }); if (!r.ok) return; const d = await r.json();
-    if (take(d)) { const h = await fetch('data/launch-history.json', { cache: 'no-cache' }).then(x => (x.ok ? x.json() : null)).catch(() => null); if (h) hist = h; emit(); }
+    if (take(d)) { const h = await fetch('data/launch-history.json', { cache: 'no-cache' }).then(x => (x.ok ? x.json() : null)).catch(() => null); if (h) hist = mergeHist(h, hist); emit(); }
   } catch { /* offline: keep what we have */ }
 }
 
@@ -131,6 +141,24 @@ const shortSite = (l: Launch) => {
 };
 
 /** Up to `n` coming launches as Now-page events; `off` is seconds after `start` (ms). */
+/** a scrub: Launch Library has no "scrubbed" status; a scrubbed launch just gets a new time (often a day later) and
+ *  goes back to TBC or Go. So: the time moved 6 h or more later, the move was seen during that attempt's countdown
+ *  (3 h before its T-0 to 2 h after), and it happened within the last 18 h. Returns when the attempt was, and the
+ *  reason when Launch Library's latest note gives one. */
+export function scrubOf(l: Launch, now = Date.now()): { was: number; at: number; why: string | null } | null {
+  const e = hist[l.id] as any, seen = (e && e.seen) || [], cur = Date.parse(l.net);
+  for (let i = seen.length - 1; i > 0; i--) {
+    const at = Date.parse(seen[i][0]), t = Date.parse(seen[i][1]), pt = Date.parse(seen[i - 1][1]);
+    if (!(t - pt >= 6 * 3600e3) || Math.abs(t - cur) > 3600e3) continue;
+    if (at >= pt - 3 * 3600e3 && at <= pt + 2 * 3600e3 && now - at < 18 * 3600e3) {
+      const u = ((l as any).updates || []).find((x: any) => now - Date.parse(x.t) < 12 * 3600e3 && /scrub|stand(ing)? down|abort|leak|weather|recycl/i.test(x.text || ''));
+      const w = u ? String(u.text).replace(/\s+/g, ' ').trim().split(/(?<=\.)\s/)[0].replace(/\.$/, '') : null;   /* its first sentence: the next try is said beside it */
+      return { was: pt, at, why: w && w.length > 90 ? w.slice(0, w.lastIndexOf(' ', 88)) + '…' : w };
+    }
+  }
+  return null;
+}
+
 export function liveEvents(start: number, now = Date.now(), n = 4) {
   if (!list) return null;
   const out = [];
@@ -141,14 +169,15 @@ export function liveEvents(start: number, now = Date.now(), n = 4) {
     const crewed = /human|crew/i.test(l.missionType || '') || /crew|soyuz|shenzhou|axiom/i.test(l.mission || '');
     const st = l.status || '';
     const base = st === 'Hold' ? 'hold' : st === 'In Flight' || l.live && rem < 0 ? 'live'
-      : st === 'Go' && rem < 3600 ? 'go' : st === 'Go' && (l.prec === 'SEC' || l.prec === 'MIN') ? 'conf' : 'net';
+      : st === 'Go' && rem < 3600 ? 'go' : scrubOf(l, now) ? 'scrub' : st === 'Go' && (l.prec === 'SEC' || l.prec === 'MIN') ? 'conf' : 'net';
+    const sc = base === 'scrub' ? scrubOf(l, now) : null;
     // no announced payload (common for Chinese launches): name it by its rocket, and credit the operator
     const unknown = !l.mission || /unknown|undisclosed|tbd|classified payload/i.test(l.mission);
     out.push({
       id: 'll:' + l.id, name: unknown ? (l.rocket || l.name.split('|')[0].trim()) : l.mission,
       vehicle: unknown ? (l.providerAbbr || l.provider || 'Launch') : (shortRocket(l.rocket) || l.provider || 'Rocket'), site: shortSite(l),
       pad: (l.site || '').split(',')[0].toUpperCase(), lat: l.lat ?? 0, lon: l.lon ?? 0, tz, tzn,
-      glyph: crewed ? 'ic-station' : 'ic-rocket', off: (t - start) / 1000, base, provider: l.provider, statusName: l.statusName,
+      glyph: crewed ? 'ic-station' : 'ic-rocket', off: (t - start) / 1000, base, provider: l.provider, statusName: l.statusName, scrubWhy: sc ? sc.why : null, live: true,
     });
     if (out.length >= n) break;
   }
