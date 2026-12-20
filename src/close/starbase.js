@@ -1,4 +1,4 @@
-import { setStack } from './flight';
+import { setStack, setCatch } from './flight';
 // Starbase: the launch tower, its chopsticks (catch arms) and carriage, and the launch mount, drawn at the pad a
 // Starship flight leaves from; and from the same model, Super Heavy and the ship (scripts/build-stack.py). Geometry and textures come from a free CGTrader model (royalty-free licence),
 // cut into parts (the textures at 2048 px): tower and mount are fixed, the two arms swing about their hinges and
@@ -63,7 +63,7 @@ export class Starbase {
       const put = (name, arr, size, type, norm) => { const l = gl.getAttribLocation(p, name); const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, size, type, norm, 0, 0); };
       put('aP', P, 3, gl.FLOAT, false); put('aN', N, 3, gl.BYTE, true); put('aUV', T, 2, gl.UNSIGNED_SHORT, true);
       const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, I, gl.STATIC_DRAW);
-      gl.bindVertexArray(null); this.parts[k] = { vao, n: e.ni, min: e.min, max: e.max };
+      gl.bindVertexArray(null); this.parts[k] = { vao, n: e.ni, min: e.min, max: e.max, P: k === 'booster' || k === 'ship' || k === 'armL' ? P : null };
     }
     // the pad's concrete apron under the tower and mount
     { const S2 = 160, P = new Float32Array([-S2, .05, -S2 - 14, S2, .05, -S2 - 14, S2, .05, S2 - 14, -S2, .05, S2 - 14]), N = new Int8Array([0, 127, 0, 0, 127, 0, 0, 127, 0, 0, 127, 0]), T = new Uint16Array(8), I = new Uint32Array([0, 2, 1, 0, 3, 2]);
@@ -77,6 +77,20 @@ export class Starbase {
     const a = this.parts.armL, b = this.parts.armR;
     this.hingeL = [(a.min[0] + a.max[0]) / 2, 0, a.min[2]]; this.hingeR = [(b.min[0] + b.max[0]) / 2, 0, b.min[2]];
     this.armBottom = Math.min(a.min[1], b.min[1]); this.mountTop = this.parts.mount.max[1];
+    // the catch, measured on this model: the rails' top, where the booster's grid fins start (the top band wider than the
+    // body) and where the ship's forward flaps start (the pins sit just under them); then how far the arms stay open
+    // when shut on a vehicle, so neither rail cuts into a 9 m body on the mount's axis
+    { const armTop = Math.min(a.max[1], b.max[1]), band = (Q, from, to, r) => { let lo = 1e9; for (let i = 0; i < Q.length; i += 3) { const y = Q[i + 1]; if (y > from && y < to && Math.hypot(Q[i], Q[i + 2]) > r) lo = Math.min(lo, y); } return lo < 1e9 ? lo : null; };
+      const bo = this.parts.booster, sh = this.parts.ship, bTop = bo ? bo.max[1] : 0, sTop = sh ? sh.max[1] : 0;
+      const fin = bo && band(bo.P, bTop - 4, bTop + 1, 5.4), flap = sh && band(sh.P, sTop * .6, sTop * .9, 5.4);
+      setCatch(armTop, fin, flap != null ? flap - .3 : null);
+      const A = a.P, R0 = 4.85; let ia = null, ib = null;   // the left arm's inner edge: its innermost point at the hinge end and at the tip
+      for (let i = 0; i < A.length; i += 3) { const x = A[i], z = A[i + 2]; if (z < a.min[2] + 1.5 && (!ia || x > ia[0])) ia = [x, z]; if (z > a.max[2] - 1.5 && (!ib || x > ib[0])) ib = [x, z]; }
+      const segD = (p, q) => { const dx = q[0] - p[0], dz = q[1] - p[1], u = Math.max(0, Math.min(1, -(p[0] * dx + p[1] * dz) / (dx * dx + dz * dz))); return Math.hypot(p[0] + u * dx, p[1] + u * dz); };
+      const rot = (pt, th, h) => { const c = Math.cos(th), s2 = Math.sin(th), qx = pt[0] - h[0], qz = pt[1] - h[2]; return [c * qx + s2 * qz + h[0], -s2 * qx + c * qz + h[2]]; };
+      this.shutAt = 0;
+      if (ia && ib) for (let th = 0; th < .3; th += .002) { if (segD(rot(ia, -th, this.hingeL), rot(ib, -th, this.hingeL)) >= R0) { this.shutAt = th; break; } }
+      for (const k of ['booster', 'ship', 'armL']) if (this.parts[k]) this.parts[k].P = null; }
     this.ready = true;
   }
   /** one part on its own frame: the ship or the booster, wherever it flies. fr and look as for draw() */
@@ -103,7 +117,7 @@ export class Starbase {
     { const c = look.mode === 1 ? [.66, .64, .6] : look.mode === 2 ? [.24, .25, .26] : [.92, .91, .89]; gl.uniform4f(u.uFlat, c[0], c[1], c[2], 1); gl.uniform1f(u.uRot, 0); gl.uniform1f(u.uDy, 0); gl.bindVertexArray(this.apron.vao); gl.polygonOffset(1, 1); gl.enable(gl.POLYGON_OFFSET_FILL); gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_INT, 0); gl.disable(gl.POLYGON_OFFSET_FILL); gl.uniform4f(u.uFlat, 0, 0, 0, 0); }
     // (the booster and ship parts fly: drawPart)
     one('tower', 0); one('mount', 0); one('carriage', 0, null, arms.dy);
-    const sw = .55 * arms.open;   // radians each arm swings out
+    const sw = (this.shutAt || 0) + (.55 - (this.shutAt || 0)) * arms.open;   // radians each arm swings out (shut still clears a 9 m body)
     one('armL', -sw, this.hingeL, arms.dy); one('armR', sw, this.hingeR, arms.dy);
     gl.bindVertexArray(null);
   }

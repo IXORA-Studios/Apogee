@@ -2,7 +2,7 @@
 // propellant left. Read from the same flight model the close view draws (close/flight.js), so the numbers and the
 // picture agree. Launch Library publishes no telemetry: all of it is an estimate from the flight plan, and the
 // panel says so.
-import { flightAt, shipBurns, sub, dot, nrm, mul, yup, RE_KM } from '../close/flight.js';
+import { flightAt, shipBurns, sub, dot, nrm, mul, yup, RE_KM, CATCH } from '../close/flight.js';
 import { ENGINES } from '../close/engines.js';
 
 const DT = .5;
@@ -90,7 +90,7 @@ export function telemetry(L, t) {
   let cat = null;
   if (F.catchAt != null && F.boost && F.pad && t > F.catchAt - 45 && t < F.catchAt + 40) {
     const rel = sub(F.boost.p, F.pad.p), M = 1 / 6371000, hM = dot(rel, F.pad.Y) / M, off = [dot(rel, F.pad.X) / M, dot(rel, F.pad.Z) / M];
-    cat = { over: Math.max(0, hM - 36.5), off, dH: Math.hypot(...off), open: F.arms.open, caught: t >= F.catchAt, burn: t > F.catchAt - 25, t: F.catchAt };
+    cat = { over: Math.max(0, hM - CATCH), off, dH: Math.hypot(...off), open: F.arms.open, caught: t >= F.catchAt, burn: t > F.catchAt - 25, t: F.catchAt };
   }
   return { t, stacked: F.stacked, ship, booster, active, cat, starship: st, tSep: F.tSep };
 }

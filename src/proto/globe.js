@@ -14,7 +14,7 @@ export default {
   gKick() { if (this.gTo && this.gLoop) { clearTimeout(this.gTo); this.gTo = 0; this.graf = requestAnimationFrame(this.gLoop); } if (this.closeV && this.closeV.alive) this.closeV.kick(); },
   // a launch chosen on the globe: its planned path (estimated) and the time the drum is showing
   lpSel() { const id = String(this.state.osel || ''); if (!id.startsWith('L:')) return null; const lv = launchById(id.slice(2)), ar = archived(id.slice(2)), l = lv && ((lv.timeline || []).length || !ar) ? lv : ar || lv; if (!l) return null; // a past flight without a published plan replays from the archive's typical one
-    if (!this.lpC || this.lpC.id !== l.id || this.lpC.net !== l.net) this.lpC = { id: l.id, net: l.net, l, P: launchPath(l) }; return this.lpC.P ? this.lpC : null; },
+    if (!this.lpC || this.lpC.l !== l) this.lpC = { id: l.id, net: l.net, l, P: launchPath(l) };   /* any fresh copy of the launch (a new time, a new landing, a new plan) redraws its path */ return this.lpC.P ? this.lpC : null; },
   // replay mode: the side panel slides away and the replay panel takes the right of the globe
   enterRp(s) { if (!this.lpSel()) return; this.rpStart = s; this.setState({ rpm: true, follow: true, gTouched: true, gmenu: false }); this.gKick(); },
    // follow: the globe keeps the rocket in view
