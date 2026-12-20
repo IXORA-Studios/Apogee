@@ -8,9 +8,12 @@ import { sepTime } from '../launch/path.js';
 export const RE_KM = 6371, M = 1 / 6371000, D2R = Math.PI / 180;
 // where the ship's base sits on the booster (on top of its hot-staging ring), and how high a caught booster's base hangs
 // so its grid fins rest on the arms (101–116 m): both follow the model's booster when it loads (setStack)
-export let STACK = 51.8, CATCH = 55.7;
-export function setStack(boosterTop) { if (!(boosterTop > 20)) return; STACK = boosterTop; CATCH = 107.5 - boosterTop; }
-export const MT = 27.6, SCATCH = 55; // metres: the stack stands on the mount; a caught booster's base hangs this high, a caught ship's (pins under its forward flaps, the arms at 101 m)
+export let STACK = 51.8, CATCH = 64.6, SCATCH = 78.4;
+export function setStack(boosterTop) { if (!(boosterTop > 20)) return; STACK = boosterTop; }
+/** from the model, when it loads: the arms' top rail, the height on the booster where its grid fins start and the height
+ *  on the ship of the pins under its forward flaps. A caught vehicle hangs with those resting on the rails. */
+export function setCatch(armTop, finY, pinY) { if (armTop > 50 && finY > 20) CATCH = armTop - finY; if (armTop > 50 && pinY > 20) SCATCH = armTop - pinY; }
+export const MT = 27.6; // metres: the stack stands on the mount
 export const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], mul = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
 export const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 export const nrm = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
@@ -71,7 +74,9 @@ export function flightAt(L, tt) {
         const belly = ease((t - (shipCatchAt - 240)) / 30), flip = ease((t - fl) / 5);
         let Y = nrm(add(mul(S0.Y, 1 - belly), mul(H, belly))); Y = nrm(add(mul(Y, 1 - flip), mul(up, flip)));
         let Z = sub(up, mul(Y, dot(up, Y))); if (Math.hypot(...Z) < 1e-6) Z = pad.Z; Z = nrm(Z);
-        let p = S0.p; if (t > shipCatchAt - 30) { const k = ease((t - (shipCatchAt - 30)) / 30), tgt = add(padW, mul(padU, (SCATCH + hs) * M)); p = add(mul(p, 1 - k), mul(tgt, k)); }
+        let p = S0.p; if (t > shipCatchAt - 30) { const k = ease((t - (shipCatchAt - 30)) / 30), tgt = add(padW, mul(padU, (SCATCH + hs) * M)); p = add(mul(p, 1 - k), mul(tgt, k));
+          // rolled so the pins under its forward flaps (the model's ±Z) sit across the arms
+          const Zc = nrm(sub(pad.X, mul(Y, dot(pad.X, Y)))); if (dot(Zc, Z) < 0) Zc.forEach((x, i) => { Zc[i] = -x; }); Z = nrm(add(mul(Z, 1 - k), mul(Zc, k))); }
         ship = { p, X: cross(Y, Z), Y, Z, thr: S0.thr };
       }
       // hot staging: the ship lights while still on the booster, then pulls away (about 0.6 g more than the booster);
@@ -87,7 +92,9 @@ export function flightAt(L, tt) {
         // (about 10 m/s² between them), then its own arc home takes over
         { const tau = bt - tSep, tc = tSep + Math.max(0, tau - tau * tau / 460), fol = yup(P.at(tc).p), k = ease((tau - 8) / 40); if (k < 1) B0.p = add(mul(fol, 1 - k), mul(B0.p, k)); }
         // a tower catch: the last 30 s steer onto the mount's axis, down to the chopsticks
-        if (catchAt != null && bt > catchAt - 30) { const k = ease((bt - (catchAt - 30)) / 30), hb = P.booster.at(bt).h * 1000, tgt = add(padW, mul(padU, (CATCH + hb) * M)); B0.p = add(mul(B0.p, 1 - k), mul(tgt, k)); }
+        if (catchAt != null && bt > catchAt - 30) { const k = ease((bt - (catchAt - 30)) / 30), hb = P.booster.at(bt).h * 1000, tgt = add(padW, mul(padU, (CATCH + hb) * M)); B0.p = add(mul(B0.p, 1 - k), mul(tgt, k));
+          // and rolls so its grid fins (the model's ±Z) point across the arms, where the rails take them
+          const Zc = nrm(sub(pad.X, mul(Y, dot(pad.X, Y)))); if (dot(Zc, Z) < 0) Zc.forEach((x, i) => { Zc[i] = -x; }); Z = nrm(add(mul(Z, 1 - k), mul(Zc, k))); }
         // hot staging on the 3 centre engines; boostback on 13; the landing burn starts on 13 and finishes on 3
         let thr = [0, 0, 0];
         if (bt < tSep + 4) thr = [1, 0, 0];
