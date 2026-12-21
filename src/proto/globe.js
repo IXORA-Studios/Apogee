@@ -204,7 +204,7 @@ export default {
     this.gLoop = loop; this.graf = requestAnimationFrame(loop);
     try { this.gio && this.gio.disconnect(); this.gio = new IntersectionObserver(es => { this.gOff = !es[es.length - 1].isIntersecting; if (!this.gOff) this.gKick(); }); this.gio.observe(this.gEl); } catch (e) {}
   },
-  gStop() { try { this.gRO && this.gRO.disconnect(); } catch (e) {} this.gRO = null; this.gSzEl = null; this.gSz = null; globeSandStop(); this.gRun = false; cancelAnimationFrame(this.graf); clearTimeout(this.gTo); this.gTo = 0; try { this.gio && this.gio.disconnect(); } catch (e) {} this.gGL = null; this.gTried = false; this.gCpuSig = ''; this.gm = null; },
+  gStop() { if (this.closeV) { const cv = this.closeV; this.closeV = null; this.closeOn = false; this.setState && this.setState({ closeOn: false }); try { cv.dispose(); } catch (e) {} try { if (window.__apogeeClose === cv) delete window.__apogeeClose; } catch (e) {} } else if (this.closeOn) { this.closeOn = false; if (this.state && this.state.closeOn) this.setState({ closeOn: false }); } try { this.gRO && this.gRO.disconnect(); } catch (e) {} this.gRO = null; this.gSzEl = null; this.gSz = null; globeSandStop(); this.gRun = false; cancelAnimationFrame(this.graf); clearTimeout(this.gTo); this.gTo = 0; try { this.gio && this.gio.disconnect(); } catch (e) {} this.gGL = null; this.gTried = false; this.gCpuSig = ''; this.gm = null; },
   // ---- the close view (src/close): a real camera over the same planet, for tilting down to the surface and for
   // watching a Starship flight up close. Opened by Shift-drag (or right-drag), by zooming past the flat globe's
   // closest, or by the focus key on a Starship flight; it hands back at the same view.
@@ -213,7 +213,7 @@ export default {
     this.closeOn = true; this.setState({ closeOn: true });
     const from = { lon: v.lon, lat: v.lat, R: this.gR, cy: this.gC[1] };
     const go = C => {
-      if (!this.closeOn || !this.ovEl || this.ovEl.parentElement !== st) { this.closeOn = false; return; }
+      if (!this.closeOn || !this.ovEl || this.ovEl.parentElement !== st || !st.isConnected) { this.closeOn = false; return; }
       try {
         const api = {
           mode: () => this.gMode(), now: () => Date.now(), elev: this.texImg, day: () => this.img_day, night: () => this.img_night, motion: () => this.motionOn(),
@@ -227,7 +227,7 @@ export default {
           overKey: () => [this.state.osel, this.state.shell, this.rootEl.className, (this.hiddenGroups() || []).join(',')].join('|'),
           swarm: () => { const cat = catalog(); return cat ? { cat, o: this.swOpts(Date.now(), !this.rootEl.classList.contains('dk'), 1) } : null; },
           onLeave: s2 => { st.classList.remove('gc-on'); v.lon = s2.lon; v.lat = s2.lat; v.zoom = v.zt = Math.max(1, Math.min(6, s2.R / (this.gBase || s2.R))); v.za = null; v.fly = false; v.touch = performance.now(); this.closeOn = false; this.setState({ closeOn: false }); this.gK = ''; this.gKick(); },
-          done: () => { if (this.closeV) { this.closeV.dispose(); this.closeV = null; } },
+          done: () => { if (this.closeV) { const cv = this.closeV; this.closeV = null; try { cv.dispose(); } catch (e) {} try { if (window.__apogeeClose === cv) delete window.__apogeeClose; } catch (e) {} } },
         };
         if (!this.gGL || !this.img_day) this.gAux(this.gGL, 'day');
         this.closeV = new C.CloseView(st, api); this.closeV.open(from, how); try { window.__apogeeClose = this.closeV; } catch (e2) {}

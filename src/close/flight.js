@@ -7,12 +7,21 @@ import { sepTime } from '../launch/path.js';
 
 export const RE_KM = 6371, M = 1 / 6371000, D2R = Math.PI / 180;
 // where the ship's base sits on the booster (on top of its hot-staging ring), and how high a caught booster's base hangs
-// so its grid fins rest on the arms (101–116 m): both follow the model's booster when it loads (setStack)
-export let STACK = 51.8, CATCH = 64.6, SCATCH = 78.4;
-export function setStack(boosterTop) { if (!(boosterTop > 20)) return; STACK = boosterTop; }
+// so its grid fins rest on the arms (101–116 m): baked from public/models/starbase.bin so replay and 3D agree before load,
+// and setters accept finite updates within a sanity range (booster top 30–150 m, catch heights 30–200 m) so newer models (V3, V4) work
+export const STACK_DEF = 51.83, CATCH_DEF = 64.38, SCATCH_DEF = 77.63;
+export let STACK = STACK_DEF, CATCH = CATCH_DEF, SCATCH = SCATCH_DEF;
+export function setStack(boosterTop) {
+  if (!Number.isFinite(boosterTop) || boosterTop < 30 || boosterTop > 150) return;
+  STACK = boosterTop;
+}
 /** from the model, when it loads: the arms' top rail, the height on the booster where its grid fins start and the height
  *  on the ship of the pins under its forward flaps. A caught vehicle hangs with those resting on the rails. */
-export function setCatch(armTop, finY, pinY) { if (armTop > 50 && finY > 20) CATCH = armTop - finY; if (armTop > 50 && pinY > 20) SCATCH = armTop - pinY; }
+export function setCatch(armTop, finY, pinY) {
+  if (!Number.isFinite(armTop)) return;
+  if (Number.isFinite(finY)) { const c = armTop - finY; if (c >= 30 && c <= 200) CATCH = c; }
+  if (Number.isFinite(pinY)) { const s = armTop - pinY; if (s >= 30 && s <= 200) SCATCH = s; }
+}
 export const MT = 27.6; // metres: the stack stands on the mount
 export const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], mul = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
 export const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];

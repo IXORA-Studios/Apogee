@@ -41,13 +41,13 @@ export default {
       lvChips: lv.map((l, i) => ({ label: l, on: S.level === i ? 'true' : 'false', ti: S.level === i ? '0' : '-1', pick: () => { if (i !== S.level) { this.setState({ lvFrom: S.level, lvN: (st.lvN || 0) + 1 }); set({ level: i }); } } })),
       lvBead: 'left: calc(' + S.level + ' * 100% / 3 + 13px); top: 14px; transition: left ' + ldur.toFixed(2) + 's ' + SC + '; animation: ' + (st.lvN ? (st.lvN % 2 ? 'beadA' : 'beadB') + ' ' + ldur.toFixed(2) + 's ' + SC : 'none'), lvLand: (ldur * .8).toFixed(2) + 's',
       hoverChips: (window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches) ? [['hum', 'Hum'], ['glass', 'Glass'], ['breath', 'Air'], ['off', 'Off']].map(([k, l]) => ({ label: l, on: (S.hover || 'hum') === k ? 'true' : 'false', ti: (S.hover || 'hum') === k ? '0' : '-1', pick: () => { set({ hover: k }); if (k !== 'off') hoverSound(k, true); } })) : null,
-      modeChips: modes.map(([k, l], i) => ({ label: l, on: mi === i ? 'true' : 'false', ti: mi === i ? '0' : '-1', pick: () => { if (k !== S.launchMode) { this.setState({ mdFrom: mi, mdN: (st.mdN || 0) + 1 }); set({ launchMode: k }); } } })),
+      modeChips: modes.map(([k, l], i) => ({ label: l, on: mi === i ? 'true' : 'false', ti: mi === i ? '0' : '-1', pick: () => { if (k !== S.launchMode) { this.setState({ mdN: (st.mdN || 0) + 1 }); set({ launchMode: k }); } } })),
       mdBead: 'left: calc(' + mi + ' * 100% / 2 + 13px); top: 14px; transition: left .24s ' + SC + '; animation: ' + (st.mdN ? (st.mdN % 2 ? 'beadA' : 'beadB') + ' .24s ' + SC : 'none'),
       sndDim: !S.on
     };
   },
   // one way to set home from every entry point: say that it's asking, then what happened (the browser's own prompt may be all the user sees otherwise)
-  homeFlow() { this.homeAsking = true; this.say('Finding your location\u2026', 15000); return askHome().then(r => { this.homeAsking = false; if (r === 'ok') { const h = getHome(); this.say('Home set' + (h ? ' \u00b7 ' + Math.abs(h.lat).toFixed(1) + '\u00b0' + (h.lat >= 0 ? 'N' : 'S') + ' ' + Math.abs(h.lon).toFixed(1) + '\u00b0' + (h.lon >= 0 ? 'E' : 'W') : '') + '. Passes over you are on.'); } else this.say(HOME_WHY[r], 6000); return r; }); },
+  homeFlow() { if (this.homeAsking) return; this.homeAsking = true; this.say('Finding your location\u2026', 15000); return askHome().then(r => { this.homeAsking = false; if (r === 'ok') { const h = getHome(); this.say('Home set' + (h ? ' \u00b7 ' + Math.abs(h.lat).toFixed(1) + '\u00b0' + (h.lat >= 0 ? 'N' : 'S') + ' ' + Math.abs(h.lon).toFixed(1) + '\u00b0' + (h.lon >= 0 ? 'E' : 'W') : '') + '. Passes over you are on.'); } else this.say(HOME_WHY[r], 6000); return r; }, err => { this.homeAsking = false; throw err; }); },
   // how old a data file is, said plainly on the page that shows it; past `staleMin` it is marked, and sample data always is
   ageOf(at, staleMin, src) {
     const ms = Date.parse(at || ''); if (!isFinite(ms)) return { t: 'not loaded', stale: 'true' };
