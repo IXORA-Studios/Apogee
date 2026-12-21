@@ -68,8 +68,8 @@ export async function loadLaunches(url = 'data/launches.json') {
     take(d); hist = h || {}; feeds = c.feeds || []; emit();
   } catch (e) { console.warn('Apogee: no launch data', e); }
   setInterval(() => reload(url), 10 * 60e3);
-  setInterval(nearT0, 30e3); nearT0();
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { reload(url); nearT0(); } });
+  setInterval(() => nearT0(false), 30e3); nearT0(false);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { reload(url); nearT0(true); } });
 }
 async function reload(url: string) {
   try {
@@ -78,32 +78,186 @@ async function reload(url: string) {
   } catch { /* offline: keep what we have */ }
 }
 
-// Near T-0 the hourly file is too slow, so the page asks Launch Library itself for the one launch that matters:
-// every 5 minutes in the last two hours, every 2 minutes from T-15 to T+20 (and while it is in flight), for the
-// soonest launch and any you watch. Shared across open tabs, and inside Launch Library's 15 calls an hour.
-let direct = true;
+// Near T-0 the 20-minute file is too slow, so the page asks Launch Library itself at key checkpoints around the
+// soonest candidate: T-90m, T-45m, T-20m, T-10m, T-3m, T+1m, T+5m, T+15m (or every 10 min while on Hold, and once
+// when returning to a visible tab if > 2 min have passed). Shared across tabs and capped at 8 calls per rolling hour.
+export const CHECKPOINTS_MIN = [-90, -45, -20, -10, -3, 1, 5, 15] as const;
 const WATCH_KEY = 'apogee.watch';
-async function nearT0() {
-  if (!direct || !list || !list.length || document.hidden) return;
-  const now = Date.now(), watched = Object.keys(readWatch());
-  const cands = list.filter(l => { const t = Date.parse(l.net); return (t > now - 3600e3 && t < now + 2 * 3600e3) || l.status === 'In Flight' || l.status === 'Hold' && t < now + 6 * 3600e3; })
-    .sort((a, b) => (watched.includes(b.id) ? 1 : 0) - (watched.includes(a.id) ? 1 : 0) || Date.parse(a.net) - Date.parse(b.net));
-  const l = cands[0]; if (!l) return;
-  const t = Date.parse(l.net), hot = (t - now < 15 * 60e3 && now - t < 20 * 60e3) || l.status === 'In Flight', gap = hot ? 2 * 60e3 : 5 * 60e3;
-  try { const last = Number(localStorage.getItem('apogee.ll2') || 0); if (now - last < gap) return; localStorage.setItem('apogee.ll2', String(now)); } catch { /* fine */ }
+const LL2_KEY = 'apogee.ll2';
+const LL2_BUDGET_KEY = 'apogee.ll2.calls';
+const LL2_CP_KEY = 'apogee.ll2.cp';
+const HOUR_MS = 3600e3;
+const MAX_CALLS_PER_HOUR = 8;
+const HOLD_GAP_MS = 10 * 60e3;
+const VIS_GAP_MS = 2 * 60e3;
+const BACKOFF_MIN = [5, 10, 20, 30] as const;
+const DONE_STATUS = new Set(['Success', 'Failure', 'Partial Failure']);
+
+let direct = true;
+let polling = false;
+let failStreak = 0;
+let corsStreak = 0;
+let backoffUntil = 0;
+
+function readLastSuccess(): number {
+  try { return Number(localStorage.getItem(LL2_KEY) || 0) || 0; } catch { return 0; }
+}
+function writeLastSuccess(now: number) {
+  try { localStorage.setItem(LL2_KEY, String(now)); } catch { /* private mode */ }
+}
+function readBudget(now: number): number[] {
+  try {
+    const arr = JSON.parse(localStorage.getItem(LL2_BUDGET_KEY) || '[]');
+    if (!Array.isArray(arr)) return [];
+    return arr.filter((x: unknown): x is number => typeof x === 'number' && isFinite(x) && now - x < HOUR_MS && x <= now + 60e3);
+  } catch { return []; }
+}
+function recordBudgetCall(now: number) {
+  const arr = readBudget(now);
+  arr.push(now);
+  try { localStorage.setItem(LL2_BUDGET_KEY, JSON.stringify(arr)); } catch { /* private mode */ }
+}
+function readCheckpoints(): Record<string, number> {
+  try {
+    const o = JSON.parse(localStorage.getItem(LL2_CP_KEY) || '{}');
+    return o && typeof o === 'object' && !Array.isArray(o) ? o : {};
+  } catch { return {}; }
+}
+function writeCheckpoint(key: string, cpMin: number) {
+  const map = readCheckpoints();
+  map[key] = cpMin;
+  const keys = Object.keys(map);
+  if (keys.length > 20) for (const k of keys.slice(0, keys.length - 20)) delete map[k];
+  try { localStorage.setItem(LL2_CP_KEY, JSON.stringify(map)); } catch { /* private mode */ }
+}
+function rollbackCheckpoint(key: string, claimedCp: number, hadPrev: boolean, prevVal: number) {
+  const map = readCheckpoints();
+  if (map[key] !== claimedCp) return;
+  if (hadPrev) map[key] = prevVal;
+  else delete map[key];
+  try { localStorage.setItem(LL2_CP_KEY, JSON.stringify(map)); } catch { /* private mode */ }
+}
+
+function eligibleCandidates(launches: Launch[], now = Date.now(), watched: string[] = Object.keys(readWatch())): Launch[] {
+  const wSet = new Set(watched);
+  return launches.filter(l => {
+    const t = Date.parse(l.net);
+    if (!isFinite(t)) return false;
+    if (l.status === 'Hold') return Math.abs(t - now) < 6 * HOUR_MS;
+    if (l.status === 'In Flight') return now - t < 2 * HOUR_MS && t - now < 2 * HOUR_MS;
+    if (l.status && DONE_STATUS.has(l.status)) return false;
+    return t > now - HOUR_MS && t < now + 2 * HOUR_MS;
+  }).sort((a, b) => {
+    const da = Math.abs(Date.parse(a.net) - now), db = Math.abs(Date.parse(b.net) - now);
+    if (da !== db) return da - db;
+    return (wSet.has(b.id) ? 1 : 0) - (wSet.has(a.id) ? 1 : 0);
+  });
+}
+
+/** Pick the single most imminent eligible candidate for direct LL2 polling (watch list breaks ties only). */
+export function selectCandidate(launches: Launch[], now = Date.now(), watched: string[] = Object.keys(readWatch())): Launch | null {
+  return eligibleCandidates(launches, now, watched)[0] || null;
+}
+
+function latestPassedCheckpoint(t: number, now: number): number | null {
+  let due: number | null = null;
+  for (const cp of CHECKPOINTS_MIN) if (now >= t + cp * 60e3) due = cp;
+  return due;
+}
+
+function applyBackoff(now: number, corsLike: boolean) {
+  if (corsLike) {
+    corsStreak++;
+    if (corsStreak >= 2) { direct = false; return; }
+  } else {
+    corsStreak = 0;
+  }
+  failStreak++;
+  const mins = BACKOFF_MIN[Math.min(failStreak - 1, BACKOFF_MIN.length - 1)];
+  backoffUntil = now + mins * 60e3;
+}
+
+export async function nearT0(fromVisible = false): Promise<boolean> {
+  if (!direct || polling || !list || !list.length || document.hidden) return false;
+  const now = Date.now();
+  if (now < backoffUntil) return false;
+
+  const cands = eligibleCandidates(list, now);
+  if (!cands.length) return false;
+
+  const lastOk = readLastSuccess();
+  const doneMap = readCheckpoints();
+  let chosen: { l: Launch; cpKey: string; dueCp: number | null; hadPrev: boolean; prevVal: number } | null = null;
+
+  for (const c of cands) {
+    const t = Date.parse(c.net);
+    const cpKey = `${c.id}@${c.net}`;
+    const dueCp = latestPassedCheckpoint(t, now);
+    const hadPrev = typeof doneMap[cpKey] === 'number';
+    const prevVal = hadPrev ? doneMap[cpKey] : -Infinity;
+    const holdDue = c.status === 'Hold' && (now - lastOk >= HOLD_GAP_MS || (fromVisible && now - lastOk > VIS_GAP_MS));
+    const cpDue = c.status !== 'Hold' && dueCp != null && dueCp > prevVal;
+    if (holdDue || cpDue) {
+      chosen = { l: c, cpKey, dueCp, hadPrev, prevVal };
+      break;
+    }
+  }
+  if (!chosen && fromVisible && now - lastOk > VIS_GAP_MS) {
+    const c = cands[0];
+    const cpKey = `${c.id}@${c.net}`;
+    const dueCp = latestPassedCheckpoint(Date.parse(c.net), now);
+    const hadPrev = typeof doneMap[cpKey] === 'number';
+    const prevVal = hadPrev ? doneMap[cpKey] : -Infinity;
+    chosen = { l: c, cpKey, dueCp, hadPrev, prevVal };
+  }
+  if (!chosen) return false;
+
+  if (readBudget(now).length >= MAX_CALLS_PER_HOUR) return false;
+
+  const { l, cpKey, dueCp, hadPrev, prevVal } = chosen;
+  const claimed = dueCp != null && dueCp > prevVal;
+  const fail = (corsLike: boolean) => {
+    if (claimed && dueCp != null) rollbackCheckpoint(cpKey, dueCp, hadPrev, prevVal);
+    applyBackoff(now, corsLike);
+    return false;
+  };
+
+  polling = true;
+  if (claimed && dueCp != null) writeCheckpoint(cpKey, dueCp);
+  recordBudgetCall(now);
   try {
     const r = await fetch(`https://ll.thespacedevs.com/2.3.0/launches/${l.id}/?mode=detailed`);
-    if (r.status === 429) return; if (!r.ok) return;
-    const fresh = packLaunch(await r.json()) as Launch;
-    live[l.id] = Date.now();
+    if (r.status === 429 || !r.ok) return fail(false);
+    const raw = await r.json();
+    if (!raw || typeof raw !== 'object') return fail(false);
+    const fresh = packLaunch(raw) as Launch;
+    if (!validLaunch(fresh)) return fail(false);
+
+    failStreak = 0;
+    corsStreak = 0;
+    backoffUntil = 0;
+    const doneAt = Date.now();
+    writeLastSuccess(doneAt);
+    if (dueCp != null) writeCheckpoint(cpKey, dueCp);
+    const freshDue = latestPassedCheckpoint(Date.parse(fresh.net), doneAt);
+    if (fresh.net === l.net && freshDue != null) writeCheckpoint(`${fresh.id}@${fresh.net}`, freshDue);
+
+    live[l.id] = doneAt;
     const old = list.find(x => x.id === l.id);
     if (old && (old.net !== fresh.net || old.status !== fresh.status)) {
-      const e = hist[l.id] || { first: old.net, seen: [[at || new Date().toISOString(), old.net, old.prec, old.status]] };
-      e.seen = [...e.seen, [new Date().toISOString(), fresh.net, fresh.prec, fresh.status]]; hist[l.id] = e;
+      const e = hist[l.id] || { first: old.net, seen: [[at || new Date(doneAt).toISOString(), old.net, old.prec, old.status]] };
+      e.seen = [...e.seen, [new Date(doneAt).toISOString(), fresh.net, fresh.prec, fresh.status]]; hist[l.id] = e;
     }
     list = [...list.filter(x => x.id !== l.id), fresh].sort((a, b) => Date.parse(a.net) - Date.parse(b.net));
     emit();
-  } catch { direct = false; /* blocked (CORS or offline): the hourly file still covers it */ }
+    return true;
+  } catch (err) {
+    const online = typeof navigator === 'undefined' || navigator.onLine !== false;
+    const corsLike = err instanceof TypeError && online;
+    return fail(corsLike);
+  } finally {
+    polling = false;
+  }
 }
 
 // ---- watching: which launches you follow, kept on this device ----
