@@ -180,8 +180,23 @@ body{margin:0}
 .ambient .dw,.ambient .dsl,.ambient .dsr{display:none}
 
 /* ---------- ⋯ menu: frosted glass from its key ---------- */
-.xmenu{position:absolute;right:20px;top:62px;width:270px;padding:8px;border-radius:18px;z-index:30;display:flex;flex-direction:column;gap:2px;animation:xin .22s cubic-bezier(.45,.05,.35,1)}
-@keyframes xin{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}
+.xmenu{position:absolute;right:20px;top:62px;width:270px;padding:8px;border-radius:18px;z-index:30;display:flex;flex-direction:column;gap:2px}
+.xmenu-scrim{position:fixed;inset:0;z-index:28;pointer-events:none;background:rgba(36,48,44,.14);opacity:0;transition:opacity .4s ease}
+.dk .xmenu-scrim{background:rgba(15,17,18,.3)}
+.xmenu-scrim.on{opacity:1}
+.xpearl{--q0:#e9e6ef;--q1:#d9d3e6;--q2:#cfe6dc;--q3:#f0dccf;--q4:#f6f3ff;position:fixed;overflow:hidden;transform-origin:0 0;border-radius:18px;pointer-events:none;contain:strict;z-index:29}
+.dk .xpearl{--q0:#25292a;--q1:color-mix(in oklab,#d9d3e6 40%,#25292a);--q2:color-mix(in oklab,#cfe6dc 40%,#25292a);--q3:color-mix(in oklab,#f0dccf 40%,#25292a);--q4:color-mix(in oklab,#f6f3ff 40%,#25292a)}
+.xpearl i{position:absolute;inset:-40%;background:radial-gradient(circle at 30% 32%,var(--q1),transparent 34%),radial-gradient(circle at 68% 38%,var(--q2),transparent 36%),radial-gradient(circle at 44% 70%,var(--q3),transparent 36%),radial-gradient(circle at 62% 60%,var(--q4),transparent 30%),radial-gradient(circle at 20% 70%,var(--q2),transparent 30%),var(--q0);animation:pdrift 7s ease-in-out infinite alternate}
+@keyframes pdrift{to{transform:translate(16%,-12%) rotate(28deg)}}
+/* ---------- Bottom sheets (About, Feedback): Cadence slide & swipe-to-close ---------- */
+.sh-scrim{position:absolute;inset:0;z-index:7;background:rgba(20,22,23,.28);opacity:0;transition:opacity .4s cubic-bezier(.45,.05,.35,1)}
+.sh-scrim.on{opacity:1}
+.sh-panel{position:absolute;z-index:8;left:50%;bottom:0;width:min(100%,460px);max-height:92%;overflow-y:auto;box-sizing:border-box;border-radius:26px 26px 0 0;padding:10px 20px 22px;transform:translate(-50%,104%);transition:transform .45s cubic-bezier(.3,1,.4,1);overscroll-behavior-y:contain;touch-action:pan-y}
+.sh-panel[data-top]{touch-action:pan-down}
+.sh-panel.on{transform:translate(-50%,0)}
+.sh-panel.closing{transform:translate(-50%,104%);transition:transform .32s cubic-bezier(.5,0,.7,.4)}
+.sh-handle{position:relative;touch-action:none}
+.sh-handle::after{content:"";position:absolute;inset:-10px -24px}
 .xmh{padding:8px 10px 4px}
 .xsep{height:1px;margin:6px 8px;background:rgba(36,48,44,.12)}
 .dk .xsep{background:rgba(255,255,255,.08)}
@@ -222,7 +237,8 @@ body{margin:0}
 @keyframes uddo{from{clip-path:inset(calc(var(--sel,0) * 54px) 0 calc((var(--n,1) - 1 - var(--sel,0)) * 54px) 0 round 16px)}to{clip-path:inset(0 round 18px)}}
 .udd-o{min-height:52px;animation:uddr .22s cubic-bezier(.45,.05,.35,1) both}
 @keyframes uddr{from{opacity:0}to{opacity:1}}
-@media (prefers-reduced-motion:reduce){.udd-l,.udd-o,.xmenu{animation:none}.dw,.dsl,.dsr{transition:none}}
+@media (prefers-reduced-motion:reduce){.udd-l,.udd-o,.xmenu,.xpearl i{animation:none}.dw,.dsl,.dsr{transition:none}.xmenu-scrim,.sh-scrim,.sh-panel,.sh-panel.closing{transition-duration:1ms}}
+.nomo .xmenu-scrim,.nomo .sh-scrim,.nomo .sh-panel,.nomo .sh-panel.closing{transition-duration:1ms}
 .udd-l{background:rgba(250,249,246,.94)}
 .dk .udd-l{background:rgba(29,32,33,.95)}
 .xmenu{background:rgba(250,249,246,.9)}
