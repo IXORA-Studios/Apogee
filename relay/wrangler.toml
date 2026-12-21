@@ -1,7 +1,8 @@
 # Apogee report relay (Cloudflare Workers, free plan is enough). See relay/README.md.
 name = "apogee-relay"
 main = "worker.js"
-compatibility_date = "2026-12-01"
+compatibility_date = "2026-12-19"
+preview_urls = false
 
 [vars]
 REPO = "IXORA-Studios/Apogee"
