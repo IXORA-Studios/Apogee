@@ -127,3 +127,8 @@ export function flightAt(L, tt) {
     }
     return { P, t, ship, boost, stacked, tSep, pad, arms, catchAt, shipCatchAt, pez, km: { h: P.at(Math.max(0, t)).h, v: P.at(Math.max(0, t)).v } };
 }
+
+// how far the camera may swing round a craft at height `alt` from distance `d` (both in Earth radii), in degrees from
+// straight above: 175 is almost straight below it, looking up. Never lower than LOOK_FLOOR above the ground
+const LOOK_FLOOR = .03 / 6371;
+export const lookLimit = (alt, d) => Math.max(alt <= LOOK_FLOOR ? 88 : 0, Math.min(175, Math.acos(Math.max(-1, Math.min(1, (LOOK_FLOOR - alt) / d))) * 180 / Math.PI));

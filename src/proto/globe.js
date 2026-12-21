@@ -226,7 +226,7 @@ export default {
           pick: (e, pj) => { if (!this.pickAt(e, pj)) this.deselect(); },
           overKey: () => [this.state.osel, this.state.shell, this.rootEl.className, (this.hiddenGroups() || []).join(',')].join('|'),
           swarm: () => { const cat = catalog(); return cat ? { cat, o: this.swOpts(Date.now(), !this.rootEl.classList.contains('dk'), 1) } : null; },
-          onLeave: s2 => { st.classList.remove('gc-on'); v.lon = s2.lon; v.lat = s2.lat; v.zoom = v.zt = Math.max(1, Math.min(6, s2.R / (this.gBase || s2.R))); v.za = null; v.fly = false; v.touch = performance.now(); this.closeOn = false; this.setState({ closeOn: false }); this.gK = ''; this.gKick(); },
+          onLeave: s2 => { st.classList.remove('gc-on'); v.lon = s2.lon; v.lat = s2.lat; v.zoom = v.zt = Math.max(1, Math.min(6, s2.R / (this.gBase || s2.R))); v.za = null; v.fly = false; v.touch = performance.now() - (this.lpSel() ? 8000 : 0); this.closeOn = false; this.setState({ closeOn: false }); this.gK = ''; this.gKick(); },
           done: () => { if (this.closeV) { const cv = this.closeV; this.closeV = null; try { cv.dispose(); } catch (e) {} try { if (window.__apogeeClose === cv) delete window.__apogeeClose; } catch (e) {} } },
         };
         if (!this.gGL || !this.img_day) this.gAux(this.gGL, 'day');
@@ -235,6 +235,8 @@ export default {
     };
     import('../close/Close.js').then(go, () => { this.closeOn = false; this.setState({ closeOn: false }); });
   },
+  /** out of the near view, back to the globe it opened from (one view first, when the screen is split) */
+  leaveClose() { const cv = this.closeV; if (!this.closeOn || !cv) return; if (cv.split) cv.endSplit(cv.split.active); cv.leave(); cv.kick(); },
   // how much of the globe's stage, from its right edge, the floating panel covers (the side panel, or the replay panel in a
   // replay): measured at most every 300 ms, since layout only changes with the window or the mode
   panelR() {
@@ -271,7 +273,8 @@ export default {
     let busy = v.rev < 1 || v.drag || v.pinch || zooming; const hand = !!(v.drag || v.pinch || zooming || v.fly);
     const LP = this.lpSel();
     if (LP && this.lpFly) { this.lpFly = false; v.fly = true; v.zt = Math.max(v.zt || 1, 1.9); v.za = null; v.touch = performance.now(); }
-    if (LP && (this.state.follow || v.fly)) { const tv = Math.max(0, Math.min(LP.P.tEnd, this.lpTime(LP))), p = LP.P.at(tv).p, la = Math.asin(p[2] / Math.hypot(...p)) * 180 / Math.PI, lo = Math.atan2(p[1], p[0]) * 180 / Math.PI; let dl = ((lo - v.lon + 540) % 360) - 180; const k = 1 - Math.exp(-dt * (v.fly ? 3.2 : 6)); v.lon += dl * k; v.lat += (Math.max(-70, Math.min(70, la)) - v.lat) * k; if (Math.abs(dl) < .05 && Math.abs(la - v.lat) < .05 && v.fly) v.fly = false; busy = true; }
+    if (LP && (this.state.follow || v.fly || idle)) {   // a flight on the globe is never drifted away from: left alone, the view settles back on the ship and stays with it
+      const tv = Math.max(0, Math.min(LP.P.tEnd, this.lpTime(LP))), p = LP.P.at(tv).p, la = Math.asin(p[2] / Math.hypot(...p)) * 180 / Math.PI, lo = Math.atan2(p[1], p[0]) * 180 / Math.PI; let dl = ((lo - v.lon + 540) % 360) - 180; const k = 1 - Math.exp(-dt * (v.fly ? 3.2 : this.state.follow ? 6 : 2)); v.lon += dl * k; v.lat += (Math.max(-70, Math.min(70, la)) - v.lat) * k; if (Math.abs(dl) < .05 && Math.abs(la - v.lat) < .05 && v.fly) v.fly = false; busy = true; }
     else if (sel && (this.state.follow || v.fly)) { const p = this.satPos(sel, t), la = Math.asin(p[2] / Math.hypot(...p)) * 180 / Math.PI, lo = Math.atan2(p[1], p[0]) * 180 / Math.PI; let dl = ((lo - v.lon + 540) % 360) - 180; const k = 1 - Math.exp(-dt * (v.fly ? 3.2 : 6)); v.lon += dl * k; v.lat += (Math.max(-70, Math.min(70, la)) - v.lat) * k; if (Math.abs(dl) < .05 && v.fly) v.fly = false; busy = true; }
     else if (idle) { v.lon -= 1.6 * dt / v.zoom; busy = true; }
     const sweepT = motion && idle ? (now / 1000 % 24) / 24 : -1;
