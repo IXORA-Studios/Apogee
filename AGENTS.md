@@ -32,6 +32,9 @@ A change is not done until `npm test` and `npm run build` both pass.
 | `src/proto/logic.js` | the app's lifecycle; its methods are mixed in from the files beside it |
 | `src/proto/routes.js` `settings.js` `light.js` `planet.js` `globe.js` `globe-shaders.js` `render.js` `shared.js` | the app's methods, by surface (`Object.assign(Logic.prototype, …)`) |
 | `src/proto/template.js` | the page markup (htm) |
+| `src/proto/html.js` | the shared `html` tag (`htm` bound to Preact) |
+| `src/proto/limbfx.js` | I1 on the Now planet: the gather when Apogee opens, and the turn to a new pad |
+| `src/proto/rockets.js` | the rocket silhouettes in Now's next-up slice |
 | `public/styles.css`, `public/launches.css`, `public/explore.css` | styles |
 | `src/sky/launches.ts` | the launch feed, live polling near T-0, slips and scrubs |
 | `src/launch/` | launch day, flight paths, the telemetry estimate, packing Launch Library data |
@@ -45,7 +48,7 @@ A change is not done until `npm test` and `npm run build` both pass.
 
 **Git**
 - Never push to `main`. Work on a branch named `feat/…`, `fix/…` or `docs/…`, push it, and open a pull request.
-  Sam reviews and merges every PR.
+  The repository owner reviews and merges every PR.
 - No force-push, no history rewrites, no deleting branches you didn't create.
 - One topic per PR. The PR description says what changed, why, and how you checked it, in plain English.
 
@@ -63,9 +66,9 @@ A change is not done until `npm test` and `npm run build` both pass.
 - EOX imagery needs its CC BY 4.0 credit wherever it is shown.
 
 **Design**
-- Apogee's look is decided by Sam from numbered options on the options canvas. Agents other than Claude don't
-  make visual design decisions: no new colours, layouts, type, motion or materials. If a task can't be done
-  without one, stop and write in the PR which choice is needed.
+- Apogee's look is decided by the repository owner from numbered options on the options canvas. Agents other than
+  Claude don't make visual design decisions: no new colours, layouts, type, motion or materials. If a task can't be
+  done without one, stop and write in the PR which choice is needed.
 - Plain fixes (bugs, performance, accessibility that keeps the look) can go straight into a PR.
 - Keep it cheap on power: no new per-frame work, no polling loops; drop an effect rather than ship it expensive.
 

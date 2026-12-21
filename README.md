@@ -42,7 +42,7 @@ A scheduled GitHub Action rebuilds the site three times an hour (minutes 7, 27 a
 
 Company logos (`public/logo/`) are drawn in one colour as masks over the text colour (`src/explore/logos.js`). Companies without a supplied logo show a monogram; logos are never redrawn by hand.
 
-Browsers never call these sources directly, which keeps Apogee within CelesTrak's one-download-per-update rule and Launch Library's free rate limit.
+Browsers otherwise never call these sources directly (only that one launch, only near T-0), which keeps Apogee within CelesTrak's one-download-per-update rule and Launch Library's free rate limit.
 
 Earth imagery: NASA Blue Marble and Black Marble (public domain).
 

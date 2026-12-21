@@ -1,7 +1,7 @@
 // The rocket in the Now page's next-up slice. Until a rocket has a model that is right for it, the slice shows a plain
 // silhouette of its family, read from its name, and "Landing Soon" in the brand face: a silhouette, never an imitation
 // drawing. Starship's is drawn to scale for its generation (V3 now, V4 when a launch says so: src/launch/starship.js);
-// when Sam's V3 model lands, renders of it go in public/img (scripts/render-stack.html) and replace the silhouette.
+// when the supplied V3 model lands, renders of it go in public/img (scripts/render-stack.html) and replace the silhouette.
 // Silhouettes are drawn in a 30-wide box, as tall as the family is slender.
 import { html } from './html.js';
 import { STARSHIP, starshipGen } from '../launch/starship.js';
