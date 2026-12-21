@@ -6,7 +6,8 @@ import { makeSwarm } from '../sky/swarm';
 import { flightAt, add, sub, mul, dot, cross, nrm, v3, toLL, yup, frame, ease, CATCH, lookLimit } from './flight';
 import { telemetry } from '../launch/telemetry.js';
 import { Sky, bodiesAt, NAMES } from './sky';
-import { AU, toFixed, eclDir, orbitOf, moonPath, PLANETS } from '../sky/ephem.js';
+import { AU, toFixed, eclDir, orbitOf, moonAt, gmst as skyTurn, PLANETS } from '../sky/ephem.js';
+import { field, engrave, body, lagrange, EARTH_X, MOON_X } from './chart';
 // The close view: the In orbit globe seen through a real camera, so it can tilt toward the horizon, turn, and come
 // down to the surface (Google-Earth style), and so a Starship flight can be seen up close: ship and Super Heavy as
 // models, stacked on the pad, separating at staging, each flying its own path. Built from the IXORA globe board
@@ -17,6 +18,8 @@ import { AU, toFixed, eclDir, orbitOf, moonPath, PLANETS } from '../sky/ephem.js
 const RE_KM = 6371, HR = 8848 / 6371000, M = 1 / 6371000, D2R = Math.PI / 180, T15 = Math.tan(15 * D2R);
 // a view's camera, as fields of the view: split screen keeps a second set for its other pane
 const FAR_LD = Math.log(130 * AU);   // as far out as it goes: Neptune's orbit, with room round it
+// how big the planets are on the chart (px): their order kept, not their scale, which would leave dots too small to see
+const CHART_R = { mercury: 4, venus: 6, earth: 6.5, mars: 5, jupiter: 11, saturn: 9.5, uranus: 7.5, neptune: 7.5 }, clampK = (x, a, b) => Math.max(a, Math.min(b, x));
 const CAMK = ['lon', 'lat', 'ld', 'tilt', 'head', 'alt', 'focus', 'target', 'fl', 'g'];
 const ICON = {
   ship: '<path d="M12 2.5c2.4 2.3 3.4 5.6 3.4 8.6V20H8.6v-8.9c0-3 1-6.3 3.4-8.6z"/><path d="M8.6 15l-2.4 3.6h2.4M15.4 15l2.4 3.6h-2.4"/>',
@@ -380,7 +383,7 @@ export class CloseView {
   view() {
     const lon = this.lon.x, lat = this.lat.x, F = frame(lon, lat), h = this.head.x * D2R, t = this.tilt.x * D2R;
     const d = Math.exp(this.ld.x), cs = this.far || d > 1500 ? ease((this.ld.x - Math.log(2000)) / Math.log(12)) : 0;   // far out the view's middle slides from Earth to the Sun
-    const T = add(mul(F.U, 1 + this.alt), cs ? mul(bodiesAt(this.api.now()).sun, cs) : [0, 0, 0]), fw = add(mul(F.N, Math.cos(h)), mul(F.E, Math.sin(h)));
+    const T = add(mul(F.U, 1 + this.alt), cs ? mul(bodiesAt(this.api.now()).sun, cs) : this.far || d > 60 ? mul(bodiesAt(this.api.now()).moon, (this.emOff || 0) * ease((this.ld.x - Math.log(40)) / Math.log(5))) : [0, 0, 0]), fw = add(mul(F.N, Math.cos(h)), mul(F.E, Math.sin(h)));
     const back = add(mul(F.U, Math.cos(t)), mul(fw, -Math.sin(t)));
     const eye = add(T, mul(back, d)), zA = back, yA = nrm(add(mul(F.U, Math.sin(t)), mul(fw, Math.cos(t)))), xA = cross(yA, zA);
     const V = [xA[0], yA[0], zA[0], 0, xA[1], yA[1], zA[1], 0, xA[2], yA[2], zA[2], 0, 0, 0, 0, 1];
@@ -454,9 +457,11 @@ export class CloseView {
   flyTo(target) {
     this.target = target || 'ship'; this.far = false;
     if (this.target === 'moon' || this.target === 'system') {
-      // out past the Moon, or out to the planets: seen from above their plane, Earth's north up, so the orbits read as ellipses
-      const sys = this.target === 'system', ms = this.api.now(), ll = toLL(yup(toFixed(eclDir(270, sys ? 38 : 32, ms), ms)));
-      this.far = true; this.focus = null; this.fly({ lon: ll[0], lat: ll[1], ld: Math.log((sys ? 1.95 * AU : 74) / T15 / Math.min(1, (this.W - (this.ins && this.ins.r || 0)) / this.H)), dur: 3, tilt: 0, head: Math.round(this.head.x / 360) * 360, alt: 0 });
+      // straight down on the plane they move in, from the north, with the Moon (or, from the Sun, Earth) to the right
+      const sys = this.target === 'system', ms = this.api.now(), B = bodiesAt(ms), up = sys ? yup(toFixed(eclDir(0, 90, ms), ms)) : this.moonUp(ms), ll = toLL(up), Fr = frame(ll[0], ll[1]), rt = sys ? mul(B.sun, -1) : B.moon, hd = Math.atan2(-dot(rt, Fr.N), dot(rt, Fr.E)) / D2R;
+      const Wv = this.W - (this.ins && this.ins.r || 0), dw = Wv < 640 ? 66 : 104, pxR = sys ? Math.min(this.H * .43, (Wv - dw) * .46) : Math.min(this.H * .47, (Wv - dw - 62) / 2.17);   // how far out Mars's orbit, or the Moon, falls: all five Lagrange points clear of the camera strip
+      this.emOff = (Wv / 2 - (dw + (Wv - dw) / 2 - .088 * pxR)) / pxR;
+      this.far = true; this.focus = null; this.fly({ lon: ll[0], lat: ll[1], ld: Math.log((sys ? 1.62 * AU : Math.hypot(...B.moon)) * this.H / 2 / T15 / pxR), dur: 3, tilt: 0, head: hd, alt: 0 });
       this.api.say && this.api.say((sys ? 'The solar system, as it is now' : 'Earth and the Moon, as they are now') + '. Escape to leave.'); this.hudDraw(); return;
     }
     if (this.target === 'sat') { const S = this.satFr(); if (!S) return; const ll = toLL(S.p), Fr = frame(ll[0], ll[1]), hd = Math.atan2(dot(S.X, Fr.E), dot(S.X, Fr.N)) / D2R, span = GENS[S.gen].wings === 1 ? .018 : GENS[S.gen].wing[0] * .0055;
@@ -522,7 +527,7 @@ export class CloseView {
     }
     const [x, y] = p; if (!g.moved && Math.hypot(x - g.x0, y - g.y0) < 5) return; g.moved = true;
     const dx = x - g.lx, dy = y - g.ly; g.lx = x; g.ly = y;
-    if (this.far) { snap(this.lon, this.lon.x - dx * .3); snap(this.lat, Math.max(-85, Math.min(85, this.lat.x + dy * .3))); }
+    if (this.far) { const h = this.head.x * D2R, ch = Math.cos(h), sh = Math.sin(h); snap(this.lon, this.lon.x + (-dx * ch + dy * sh) * .3); snap(this.lat, Math.max(-85, Math.min(85, this.lat.x + (dx * sh + dy * ch) * .3))); }
     else if (g.tiltMode || this.focus) { snap(this.tilt, Math.max(0, Math.min(this.maxTilt(), this.tilt.x - dy * .3))); snap(this.head, this.head.x - dx * .35); }
     else {
       const v = this.view(), now = g.grab && this.ray(v, x, y);
@@ -613,6 +618,8 @@ export class CloseView {
   camKey() { return [this.lon.x.toFixed(6), this.lat.x.toFixed(6), this.ld.x.toFixed(5), this.tilt.x.toFixed(3), this.head.x.toFixed(3), this.alt.toFixed(9), this.focus || ''].join(','); }
   stepCam(dt, F) {
     let mv = false;
+    // far out the view stands still among the stars, not over a turning Earth
+    { const g = skyTurn(this.api.now()); if (this.far && this.gm0 != null && !this.fl) { this.lon.x -= wrap(g - this.gm0); this.lon.t = this.lon.x; } this.gm0 = g; }
     if (this.fl) { this.stepFly(dt); mv = true; } else for (const s2 of [this.lon, this.lat, this.ld, this.tilt, this.head]) mv = spStep(s2, dt) || mv;
     if (this.focus && !this.fl && (F || this.target === 'sat') && this.tgtPos()) { const p = this.tgtPos(), ll = toLL(p); let lon = ll[0]; while (lon - this.lon.x > 180) lon -= 360; while (lon - this.lon.x < -180) lon += 360; snap(this.lon, lon); snap(this.lat, ll[1]); this.alt = ll[2] - 1; }
     return mv;
@@ -755,9 +762,10 @@ export class CloseView {
   // keeps the page and inks the stars on it
   skyOpt(v, mode) {
     const d = Math.exp(this.ld.x), near = this.focus || this.fl && this.fl.ship ? 1 - ease((Math.log(d) - Math.log(.004)) / (Math.log(.25) - Math.log(.004))) : 0, far = this.far || d > 6 ? ease((this.ld.x - Math.log(6)) / (Math.log(60) - Math.log(6))) : 0, a = Math.max(near, far);
-    const look = this.api.sky ? this.api.sky() : 'space', paper = look === 'paper' && mode === 'ixora' && !(this.api.dark && this.api.dark()), k = paper ? 0 : a;
+    // the page carries on into space: ink stars on the light page, lit ones on the dark. The Earth globe, a photograph, has real black space round it
+    const paper = mode !== 'earth' && !(this.api.dark && this.api.dark()), k = paper ? 0 : mode === 'earth' ? a : near * (1 - far);
     if (Math.abs(k - (this.spaceK || 0)) > .001) { this.spaceK = k; this.host.classList.toggle('gc-space', k > .5); }
-    return { k, a, paper, wide: v.altE > 40, dot: v.altE > 120, ms: this.api.now(), H: this.H, dpr: this.dpr, t15: T15 };
+    return { k, a, paper, stars: mode === 'earth' ? a : near * (1 - far), wide: v.altE > 20, dot: v.altE > 120, ms: this.api.now(), H: this.H, dpr: this.dpr, t15: T15 };
   }
   uiLight(v) { return nrm(add(add(mul(v.xA, -.55), mul(v.yA, .62)), mul(v.zA, .56))); }
   render(v, F, mode) {
@@ -767,9 +775,10 @@ export class CloseView {
     if (!this.tex.elev) return;
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     // the space behind it all
-    if (!this.sky && !this.skyOff) { try { this.sky = new Sky(gl, (a, b) => this.prog(a, b)); this.sky.onLoad = () => { this.dirty = true; this.kick(); }; } catch (e) { console.warn(e); this.skyOff = true; } }
+    if (!this.sky && !this.skyOff) { try { this.sky = new Sky(gl, (a, b) => this.prog(a, b)); this.sky.onLoad = () => { this.dirty = true; this.kick(); (window.requestIdleCallback || setTimeout)(() => field()); };   // the chart's lines are worked out once, while nothing else is happening
+      } catch (e) { console.warn(e); this.skyOff = true; } }
     const so = this.skyOpt(v, mode); if (this.sky) this.sky.draw(v, so, false);
-    if (so.dot) { if (this.sky) this.sky.draw(v, so, true); gl.bindVertexArray(null); gl.disable(gl.BLEND); return; }   // Earth is a dot out here, drawn with the planets
+    if (so.dot) { gl.bindVertexArray(null); gl.disable(gl.BLEND); return; }   // Earth is a dot out here, drawn with the planets
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     // halo
     gl.disable(gl.DEPTH_TEST); gl.useProgram(this.pH.p); gl.bindVertexArray(null); const h = this.pH.u;
@@ -807,7 +816,6 @@ export class CloseView {
     // every catalogued craft, as on the flat globe, hidden behind the planet
     if (v.altE < 25) { const sw = !(this.dbg && this.dbg.noSwarm) && this.api.swarm && this.api.swarm(); if (sw) { if (!this.sw || this.swCat !== sw.cat) { this.sw = makeSwarm(gl, sw.cat) || null; this.swCat = sw.cat; }
       if (this.sw) { gl.disable(gl.DEPTH_TEST); this.sw.draw({ M: [1, 0, 0, 0, 1, 0, 0, 0, 1], C: [0, 0], VP: this.vpR ? [this.vpR[2], this.vpR[3]] : [this.cv.width, this.cv.height], R: 1, dpr: this.dpr, PV: v.VP, eye: v.eye, ...sw.o }); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.enable(gl.DEPTH_TEST); gl.useProgram(E.p); } } }
-    if (this.far && this.sky) { this.sky.draw(v, so, true); gl.enable(gl.DEPTH_TEST); gl.useProgram(E.p); }
     // the vehicles, each in its own depth range so they stay sharp up close; they fade in as the pearl fades out
     if (F) {
       const inSp = (this.spaceK || 0) > .5 && md === 0, env = this.env(inSp ? 2 : md, F.ship.p, sun), Lm = md === 1 || inSp ? sun : Ls;   // in dark space the steel is lit by the real Sun, whatever the globe is made of
@@ -941,8 +949,8 @@ export class CloseView {
     try { this.overlayIn(v, F, mode); } finally { c.restore(); }
   }
   overlayIn(v, F, mode) {
-    const c = this.c2, W = this.W, H = this.H, dark = mode !== 'ixora' || (this.spaceK || 0) > .5;
-    this.skyMarks(v, c, W, H, dark);
+    const c = this.c2, W = this.W, H = this.H, dark = mode !== 'ixora' || (this.spaceK || 0) > .5, pageDark = (this.spaceK || 0) > .5 || !!(this.api.dark && this.api.dark());
+    this.skyMarks(v, c, W, H, pageDark);
     if (!F || v.altE > 30) return;
     if (F.catchAt != null && F.boost && F.t > F.catchAt - 40 && F.t < F.catchAt + 12 && !(this.api.panel && this.api.panel())) this.catchCard(c, F, W, H, dark);   // in a replay, the panel shows the catch
     const S = p => (this.occl(v, p) ? null : this.proj(v, p)), ink = dark ? 'rgba(236,232,223,' : 'rgba(29,32,33,', green = dark ? 'rgba(143,247,191,' : 'rgba(21,122,71,';
@@ -966,30 +974,45 @@ export class CloseView {
     const pearl = (p, a) => { if (a < .02) return; const q = S(p); if (!q) return; c.globalAlpha = a; c.beginPath(); c.arc(q[0], q[1], 6, 0, Math.PI * 2); c.fillStyle = dark ? '#ece8df' : '#ffffff'; c.fill(); c.lineWidth = 1.5; c.strokeStyle = green + '1)'; c.stroke(); c.globalAlpha = 1; };
     pearl(F.ship.p, 1 - this.fadeS); if (F.boost && !F.stacked) pearl(F.boost.p, (1 - this.fadeB) * (F.boost.fade ?? 1));
   }
-  // names beside the Sun, the Moon and the planets, and, far out, the paths they follow
+  // the sky's names beside a craft; further out, the engraved chart (chart.js): Earth and the Moon, then the planets
   skyMarks(v, c, W, H, dark) {
     const o = this.skyOpt(v, this.api.mode()), ms = this.api.now(); if (o.a < .3 || !this.sky) return;
-    const ink = dark ? 'rgba(236,232,223,' : 'rgba(29,32,33,', B = bodiesAt(ms), a = ease((o.a - .3) / .6), at = p => { const q = this.proj(v, p); return q && q[0] > -W && q[0] < 2 * W && q[1] > -H && q[1] < 2 * H ? q : null; };
-    c.lineWidth = 1; c.lineCap = 'butt'; c.setLineDash([]);
-    const loop = (pts, al) => { c.beginPath(); let pen = false; for (const p of pts) { const q = this.proj(v, p); if (!q || Math.abs(q[0]) > 6 * W || Math.abs(q[1]) > 6 * H || (!o.dot && this.occl(v, p))) { pen = false; continue; } if (pen) c.lineTo(q[0], q[1]); else c.moveTo(q[0], q[1]); pen = true; } c.strokeStyle = ink + al + ')'; c.stroke(); };
-    if (o.wide) {
-      const min = Math.floor(ms / 6e4); if (!this.loops || this.loops.min !== min) { const f = p => yup(toFixed(p, ms)); this.loops = { min, moon: moonPath(ms).map(f), P: {} }; for (const k of ['earth', ...PLANETS]) this.loops.P[k] = orbitOf(k, ms).map(f); }
-      const sys = ease((this.ld.x - Math.log(4000)) / Math.log(8)), mn = 1 - ease((this.ld.x - Math.log(3000)) / Math.log(8));
-      if (mn > .02) loop(this.loops.moon, (.42 * a * mn).toFixed(3));
-      if (sys > .02) for (const k in this.loops.P) loop(this.loops.P[k].map(p => add(p, B.sun)), ((k === 'earth' ? .5 : .24) * a * sys).toFixed(3));
+    const ink = dark ? 'rgba(236,232,223,' : 'rgba(29,32,33,', B = bodiesAt(ms), a = ease((o.a - .3) / .6), put = [], at = p => this.proj(v, p);
+    c.font = '500 ' + (o.wide ? 11 : 10) + 'px "Red Hat Mono", monospace'; c.textBaseline = 'middle'; c.setLineDash([]);
+    const name = (t, x, y, r, al, under) => { const w = c.measureText(t).width, tx = under ? x - w / 2 : x + r + 9, ty = under ? y + r + 17 : y, b = [tx - 3, ty - 7, tx + w + 3, ty + 7]; if (tx < 4 || tx + w > W - 4 || ty < 34 || ty > H - 8 || put.some(q => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1])) return; put.push(b); c.fillStyle = ink + al.toFixed(3) + ')'; c.fillText(t, tx, ty); };
+    if (!o.wide) {
+      for (const k of ['sun', 'moon', ...PLANETS]) { const s = this.sky.seen(k, v, H, T15, false, ms), q = at(B[k]); if (q && q[0] > 0 && q[0] < W && q[1] > 0 && q[1] < H && !this.occl(v, add(v.eye, mul(s.dir, 200)))) name(NAMES[k].toUpperCase() + (k === 'moon' ? ' · ' + (Math.round(s.d * RE_KM / 1000) * 1000).toLocaleString('en') + ' KM' : ''), q[0], q[1], s.px, (k === 'sun' ? .92 : .66) * a); }
+      c.textBaseline = 'alphabetic'; return;
     }
-    // names, nearest to the middle first; a name that would sit on another is left out
-    const put = [], list = Object.keys(B).filter(k => o.wide || k !== 'earth').map(k => [k, at(B[k]), this.sky.seen(k, v, H, T15, o.wide, ms)]).filter(x => x[1] && !this.sky.lost(x[0], v, o) && (o.wide ? true : !this.occl(v, add(v.eye, mul(x[2].dir, 200)))));
-    const rank = k => (k === 'sun' ? 0 : k === 'earth' ? 1 : k === 'moon' ? 2 : 3); list.sort((p, q) => rank(p[0]) - rank(q[0]));
-    c.font = '500 10px "Red Hat Mono", monospace'; c.textBaseline = 'middle';
-    for (const [k, q, s] of list) {
-      if (q[0] < 0 || q[0] > W || q[1] < 34 || q[1] > H) continue; if (k === 'moon' && o.dot && this.ld.x > Math.log(3000)) continue;
-      const t = NAMES[k].toUpperCase() + (k === 'moon' && !o.wide ? ' · ' + (Math.round(s.d * RE_KM / 1000) * 1000).toLocaleString('en') + ' KM' : ''), w = c.measureText(t).width, x = q[0] + s.px + 9, y = q[1], bx = [q[0] - s.px, y - 7, x + w, y + 7];
-      if (put.some(b => bx[0] < b[2] && bx[2] > b[0] && bx[1] < b[3] && bx[3] > b[1])) continue; put.push(bx);
-      c.fillStyle = ink + (k === 'earth' || k === 'sun' ? .92 * a : .66 * a).toFixed(3) + ')'; c.fillText(t, x, y);
+    const lx = this.ld.x, sys = ease((lx - Math.log(3000)) / Math.log(10)), em = 1 - ease((lx - Math.log(900)) / Math.log(4)), min = Math.floor(ms / 6e4), z = Math.min(W, H) * .5;
+    if (em > .02) {
+      // the plane the Moon goes round in, with the Moon on its x axis: the frame that turns with it
+      const M0 = B.moon, R = Math.hypot(...M0), X = mul(M0, 1 / R), n = this.moonUp(ms), Y = cross(n, X), Q = (x, y) => at(add(mul(X, (x - EARTH_X) * R), mul(Y, y * R))), al = em * a;
+      const e = Q(EARTH_X, 0), m = Q(MOON_X, 0); if (e && m) {
+        const sp = [dot(B.sun, v.xA), -dot(B.sun, v.yA)], sl = Math.hypot(...sp) || 1, light = { x: e[0] + sp[0] / sl * z * 1.05, y: e[1] + sp[1] / sl * z * 1.05 };
+        const g = c.createRadialGradient(light.x, light.y, 0, light.x, light.y, z * 2.1); g.addColorStop(0, dark ? 'rgba(255,255,255,.07)' : 'rgba(255,255,255,.62)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.globalAlpha = al; c.fillStyle = g; c.fillRect(0, 0, W, H); c.globalAlpha = 1;
+        const lines = []; for (const l of field()) { const q = []; for (let i = 0; i < l.p.length; i += 2) { const x = l.p[i], y = l.p[i + 1], s = Q(x, y); if (!s) { q.push(0, 0, 0); continue; } q.push(s[0], s[1], s[0] < -40 || s[0] > W + 40 || s[1] < -40 || s[1] > H + 40 ? 0 : 1 - ease((Math.hypot(x, y) - 1.4) / .5)); } lines.push({ hue: l.hue, crit: l.crit, q }); }
+        engrave(c, lines, light, z, dark, al);
+        const grow = ease((lx - Math.log(30)) / Math.log(5)), big = Math.min(1, z / 330), re = Math.max(this.sky.px(B.earth, 1, v, H, T15), 18 * big * grow), rm = Math.max(this.sky.px(B.moon, .2727, v, H, T15), 7.5 * big * grow);
+        body(c, m[0], m[1], rm, light, dark, al); body(c, e[0], e[1], re, light, dark, al * grow);
+        name('EARTH', e[0], e[1], re, .72 * al, true); name('MOON', m[0], m[1], rm, .72 * al, true);
+        c.lineWidth = 1.2; for (const p of lagrange()) { const q = Q(p.x, p.y); if (!q) continue; c.strokeStyle = ink + (.6 * al).toFixed(3) + ')'; c.beginPath(); c.moveTo(q[0] - 5, q[1]); c.lineTo(q[0] + 5, q[1]); c.moveTo(q[0], q[1] - 5); c.lineTo(q[0], q[1] + 5); c.stroke(); name(p.name, q[0], q[1] - (p.name < 'L3' ? 14 : 0), 0, .7 * al); }
+      }
+    }
+    if (sys > .02) {
+      if (!this.loops || this.loops.min !== min) { this.loops = { min, P: {} }; for (const k of ['earth', ...PLANETS]) this.loops.P[k] = orbitOf(k, ms, 240).map(p => add(yup(toFixed(p, ms)), B.sun)); }
+      const s = at(B.sun); if (s) {
+        const light = { x: s[0], y: s[1] }, al = sys * a, g = c.createRadialGradient(s[0], s[1], 0, s[0], s[1], z * 1.7); g.addColorStop(0, dark ? 'rgba(255,240,214,.10)' : 'rgba(255,252,245,.8)'); g.addColorStop(1, 'rgba(255,252,245,0)'); c.globalAlpha = al; c.fillStyle = g; c.fillRect(0, 0, W, H); c.globalAlpha = 1;
+        const rad = k => { let m = 0; const L = this.loops.P[k]; for (let i = 0; i < L.length; i += 30) { const q = at(L[i]); if (q) m = Math.max(m, Math.hypot(q[0] - s[0], q[1] - s[1])); } return m; }, big = clampK(z / 330, .75, 1), on = Object.keys(this.loops.P).map(k => [k, rad(k)]).filter(x => x[1] > 26 * big);
+        engrave(c, on.map(([k, r], i) => ({ hue: i * 2, crit: k === 'earth', q: this.loops.P[k].flatMap(p => { const q = at(p); return q ? [q[0], q[1], ease((r - 26 * big) / 20)] : [0, 0, 0]; }) })), light, z * 1.1, dark, al);
+        body(c, s[0], s[1], 15 * big, light, dark, al, true); name('SUN', s[0], s[1], 15 * big, .8 * al, true);
+        for (const [k, r] of on) { const q = at(B[k]); if (!q) continue; const pr = CHART_R[k] * big, f = al * ease((r - 26 * big) / 20); body(c, q[0], q[1], pr, light, dark, f); name(NAMES[k].toUpperCase(), q[0], q[1], pr, (k === 'earth' ? .92 : .66) * f); }
+      }
     }
     c.textBaseline = 'alphabetic';
   }
+  /** the pole of the Moon's path round Earth, in the globe's frame */
+  moonUp(ms) { const s = Math.floor(ms / 6e4); if (!this.mUp || this.mUp[0] !== s) { const p = yup(toFixed(moonAt(ms), ms)), q = yup(toFixed(moonAt(ms + 36e5), ms)); this.mUp = [s, nrm(cross(p, q))]; } return this.mUp[1]; }
   // the catch, drawn as a card: the tower from above, the arms swinging shut, the booster closing on the mount's axis
   catchCard(c, F, W, H, dark) {
     const w = Math.min(232, W - 28), h = 196, x0 = W - w - 14, y0 = H - h - 14, ink = dark ? 'rgba(236,232,223,' : 'rgba(29,32,33,', green = dark ? '#8ff7bf' : '#157a47';

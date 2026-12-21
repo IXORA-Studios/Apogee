@@ -29,3 +29,15 @@ describe('the packed stars', () => {
   it('holds the naked-eye sky, brightest first', () => { expect(b.length % 6).toBe(0); expect(b.length / 6).toBeGreaterThan(5000); for (let i = 1; i < 200; i++) expect(b[i * 6 + 4]).toBeGreaterThanOrEqual(b[(i - 1) * 6 + 4]); });
   it('starts with Sirius, where Sirius is', () => { expect(apart(dir(b.readInt16LE(0) / 32767 * 180, b.readInt16LE(2) / 32767 * 90), dir(101.29, -16.72))).toBeLessThan(.4); });
 });
+
+describe('the chart of Earth and the Moon', () => {
+  it('has the five Lagrange points where they belong', async () => {
+    const { lagrange, grad, EARTH_X } = await import('../src/close/chart.js'), L = lagrange();
+    expect(L.map(p => Math.round(Math.hypot(p.x - EARTH_X, p.y) * 384400 / 100) * 100)).toEqual([326400, 448900, 381700, 384400, 384400]);
+    for (const p of L) expect(Math.hypot(...grad(p.x, p.y))).toBeLessThan(1e-6);
+  });
+  it('draws each line at one level of the potential', async () => {
+    const { field, phi } = await import('../src/close/chart.js');
+    for (const l of field()) { let lo = 1e9, hi = -1e9; for (let i = 0; i < l.p.length; i += 2) { const v = phi(l.p[i], l.p[i + 1]); lo = Math.min(lo, v); hi = Math.max(hi, v); } expect(hi - lo).toBeLessThan(.02); }
+  });
+});

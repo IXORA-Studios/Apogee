@@ -46,6 +46,7 @@ export class Sky {
       gl.bindVertexArray(null); this.vao = vao; this.n = b.byteLength / 6 | 0; this.onLoad && this.onLoad();
     }).catch(e => console.warn('Apogee: no stars', e));
   }
+  px(p, r, v, H, t15) { const d = Math.hypot(...sub(p, v.eye)); return Math.tan(Math.asin(Math.min(.999, r / d))) / t15 * H / 2; }
   /** a body's direction from the eye, distance and radius on screen (px) */
   seen(k, v, H, t15, wide, ms) { const p = sub(bodiesAt(ms)[k], v.eye), d = Math.hypot(...p); return { d, dir: p.map(x => x / d), px: Math.max(MIN[k][wide ? 1 : 0], Math.tan(Math.asin(Math.min(.999, RAD[k] / d))) / t15 * H / 2) }; }
   /** on the widest views the inner planets sink into the Sun: leave those out */
@@ -55,9 +56,9 @@ export class Sky {
     const gl = this.gl, ink = o.paper ? 1 : 0; gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.bindVertexArray(this.vao0);
     if (!front) {
       if (o.k > .002) { gl.useProgram(this.pF.p); gl.uniform4f(this.pF.u.uC, .024, .028, .034, o.k); gl.drawArrays(gl.TRIANGLES, 0, 3); }
-      if (this.n && o.a > .002) { const u = this.pS.u; gl.useProgram(this.pS.p); gl.bindVertexArray(this.vao); gl.uniformMatrix4fv(u.uVP, false, v.VP); gl.uniform1f(u.uG, gmst(o.ms) * Math.PI / 180); gl.uniform1f(u.uDpr, o.dpr); gl.uniform1f(u.uInk, ink); gl.uniform1f(u.uA, o.a * (o.wide ? .6 : 1)); gl.drawArrays(gl.POINTS, 0, this.n); gl.bindVertexArray(this.vao0); }
+      if (this.n && o.stars > .002) { const u = this.pS.u; gl.useProgram(this.pS.p); gl.bindVertexArray(this.vao); gl.uniformMatrix4fv(u.uVP, false, v.VP); gl.uniform1f(u.uG, gmst(o.ms) * Math.PI / 180); gl.uniform1f(u.uDpr, o.dpr); gl.uniform1f(u.uInk, ink); gl.uniform1f(u.uA, o.stars * (o.wide ? .6 : 1)); gl.drawArrays(gl.POINTS, 0, this.n); gl.bindVertexArray(this.vao0); }
     }
-    if (o.a <= .002) return;
+    if (o.a <= .002 || o.wide) return;   // from there on the chart draws them (chart.js)
     const B = bodiesAt(o.ms), dE = Math.hypot(...v.eye), u = this.pB.u; gl.useProgram(this.pB.p); gl.uniformMatrix4fv(u.uVP, false, v.VP); gl.uniform1f(u.uA, o.a); gl.uniform1f(u.uInk, ink);
     const list = Object.keys(B).filter(k => (k !== 'earth' || o.dot) && !this.lost(k, v, o)).map(k => [k, this.seen(k, v, o.H, o.t15, o.wide, o.ms)]).filter(([k, s]) => (k !== 'earth' && s.d < dE && !o.dot) === !!front).sort((a, b) => b[1].d - a[1].d);
     for (const [k, s] of list) {

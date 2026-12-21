@@ -139,7 +139,8 @@ export default {
   gZoomTo(z, x, y) {
     const v = this.gv; if (!v) return; if (this.closeOn && this.closeV) { this.closeV.zoomStep(z > (v.zt || 1) ? 1 : -1); return; }   // one globe: the keys keep zooming the near view
     if (z > 6 && (v.zt || 1) >= 5.99 && !this.closeOn) { this.openClose({}); return; }
-    if (z < 1 && (v.zt || 1) <= 1.001 && !this.closeOn) { this.openClose({ space: 'moon' }); return; }   // and out the other way: past the globe's edge, to the Moon const zt = Math.max(1, Math.min(6, z)); if (Math.abs(zt - (v.zt || 1)) < 1e-4) return;
+    if (z < 1 && (v.zt || 1) <= 1.001 && !this.closeOn) { this.openClose({ space: 'moon' }); return; }   // and out the other way: past the globe's edge, to the Moon
+    const zt = Math.max(1, Math.min(6, z)); if (Math.abs(zt - (v.zt || 1)) < 1e-4) return;
     if (x == null && this.gC) { x = this.gC[0]; y = this.gC[1]; } v.zt = zt; v.za = { p: this.gUnproj(x, y), x, y }; v.touch = performance.now(); v.fly = false; this.gKick();
   },
   gPt(e) { const r = (this.ovEl || e.currentTarget).getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; },
@@ -221,13 +222,13 @@ export default {
           inset: () => { const r = this.panelR(); if (r) return { r, b: 0 }; const pn = this.state.rpm && st.querySelector('.rpanel'); if (!pn) return null; const a = st.getBoundingClientRect(), b = pn.getBoundingClientRect(); return { r: 0, b: Math.max(0, a.bottom - b.top + 8) }; },
           panel: () => !!this.state.rpm, asked: this.splitAsked || (this.splitAsked = {}),
           launch: () => { const L = this.lpSel(); return L ? { P: L.P, l: L.l } : null; }, time: () => { const L = this.lpSel(); return L ? this.lpTime(L) : null; },
-          say: t => this.say(t), dark: () => this.rootEl.classList.contains('dk'), sky: () => window.__apogeeSky || 'space',
+          say: t => this.say(t), dark: () => this.rootEl.classList.contains('dk'),
           over: (pj, W0, H0, dpr) => this.gDrawOverPJ(pj, W0, H0, dpr),
           sat: tMs => { const dt = tMs || Date.now(); const o = this.orbObjs().find(x => x.id === this.state.osel) || (this.pickObj && this.pickObj.id === this.state.osel ? this.pickObj : null); if (!o || o.cat == null || !/starlink/i.test(o.name || '')) return null; return { p: this.satPos(o, dt), name: o.name }; },
           pick: (e, pj) => { if (!this.pickAt(e, pj)) this.deselect(); },
           overKey: () => [this.state.osel, this.state.shell, this.rootEl.className, (this.hiddenGroups() || []).join(',')].join('|'),
           swarm: () => { const cat = catalog(); return cat ? { cat, o: this.swOpts(Date.now(), !this.rootEl.classList.contains('dk'), 1) } : null; },
-          onLeave: s2 => { st.classList.remove('gc-on'); v.lon = s2.lon; v.lat = s2.lat; v.zoom = v.zt = Math.max(1, Math.min(6, s2.R / (this.gBase || s2.R))); v.za = null; v.fly = false; v.touch = performance.now() - (this.lpSel() ? 8000 : 0); this.closeOn = false; this.setState({ closeOn: false }); this.gK = ''; this.gKick(); },
+          onLeave: s2 => { st.classList.remove('gc-on'); v.lon = s2.lon; v.lat = s2.lat; v.zoom = v.zt = Math.max(1, Math.min(6, s2.R / (this.gBase || s2.R))); v.za = null; v.fly = false; v.touch = performance.now(); v.hold = !!this.lpSel(); this.closeOn = false; this.setState({ closeOn: false }); this.gK = ''; this.gKick(); },
           done: () => { if (this.closeV) { const cv = this.closeV; this.closeV = null; try { cv.dispose(); } catch (e) {} try { if (window.__apogeeClose === cv) delete window.__apogeeClose; } catch (e) {} } },
         };
         if (!this.gGL || !this.img_day) this.gAux(this.gGL, 'day');
@@ -273,9 +274,10 @@ export default {
     const sel = this.orbObjs().find(o => o.id === this.state.osel), t = Date.now();
     let busy = v.rev < 1 || v.drag || v.pinch || zooming; const hand = !!(v.drag || v.pinch || zooming || v.fly);
     const LP = this.lpSel();
-    if (LP && this.lpFly) { this.lpFly = false; v.fly = true; v.zt = Math.max(v.zt || 1, 1.9); v.za = null; v.touch = performance.now(); }
-    if (LP && (this.state.follow || v.fly || idle)) {   // a flight on the globe is never drifted away from: left alone, the view settles back on the ship and stays with it
-      const tv = Math.max(0, Math.min(LP.P.tEnd, this.lpTime(LP))), p = LP.P.at(tv).p, la = Math.asin(p[2] / Math.hypot(...p)) * 180 / Math.PI, lo = Math.atan2(p[1], p[0]) * 180 / Math.PI; let dl = ((lo - v.lon + 540) % 360) - 180; const k = 1 - Math.exp(-dt * (v.fly ? 3.2 : this.state.follow ? 6 : 2)); v.lon += dl * k; v.lat += (Math.max(-70, Math.min(70, la)) - v.lat) * k; if (Math.abs(dl) < .05 && Math.abs(la - v.lat) < .05 && v.fly) v.fly = false; busy = true; }
+    if (LP && this.lpFly) { this.lpFly = false; v.fly = v.hold = true; v.zt = Math.max(v.zt || 1, 1.9); v.za = null; v.touch = performance.now(); }
+    if (LP && idle) v.hold = true;
+    if (LP && (this.state.follow || v.fly || v.hold)) {   // a flight on the globe is held in the middle from the start; a drag lets go of it, and left alone the view settles back on it
+      const tv = Math.max(0, Math.min(LP.P.tEnd, this.lpTime(LP))), p = LP.P.at(tv).p, la = Math.asin(p[2] / Math.hypot(...p)) * 180 / Math.PI, lo = Math.atan2(p[1], p[0]) * 180 / Math.PI; let dl = ((lo - v.lon + 540) % 360) - 180; const k = 1 - Math.exp(-dt * (v.fly ? 3.2 : this.state.follow ? 6 : 2)); v.lon += dl * k; v.lat += (Math.max(-70, Math.min(70, la)) - v.lat) * k; if (Math.abs(dl) < .05 && Math.abs(la - v.lat) < .05 && v.fly) { v.fly = false; v.hold = true; } busy = true; }
     else if (sel && (this.state.follow || v.fly)) { const p = this.satPos(sel, t), la = Math.asin(p[2] / Math.hypot(...p)) * 180 / Math.PI, lo = Math.atan2(p[1], p[0]) * 180 / Math.PI; let dl = ((lo - v.lon + 540) % 360) - 180; const k = 1 - Math.exp(-dt * (v.fly ? 3.2 : 6)); v.lon += dl * k; v.lat += (Math.max(-70, Math.min(70, la)) - v.lat) * k; if (Math.abs(dl) < .05 && v.fly) v.fly = false; busy = true; }
     else if (idle) { v.lon -= 1.6 * dt / v.zoom; busy = true; }
     const sweepT = motion && idle ? (now / 1000 % 24) / 24 : -1;
@@ -293,9 +295,10 @@ export default {
     gm.mx = 1;
     // draw at most 30 a second while anything moves, else once a second (the craft move about 4 degrees a minute)
     const passive = this.lowPower() ? 83 : 41, toSec = 1010 - t % 1000;
-    const key = [W0, H0, this.rootEl.className, Math.round(v.lon * 50 * v.zoom), Math.round(v.lat * 50 * v.zoom), v.zoom.toFixed(4), v.rev.toFixed(3), this.state.osel, this.state.shell, Math.floor(t / 1000), this.lpS == null ? '' : this.lpS.toFixed(2), sweepT < 0 ? -1 : Math.round(sweepT * 600), gm.cur, ga ? tt.toFixed(3) : -1].join('|');
+    const inAir = LP && motion && this.lpS == null && (tl => tl > 0 && tl < LP.P.tEnd)(this.lpTime(LP)); if (inAir) busy = true;   // a rocket in flight moves less than a pixel a second here: at one frame a second that shows as steps
+    const key = [W0, H0, this.rootEl.className, Math.round(v.lon * 50 * v.zoom), Math.round(v.lat * 50 * v.zoom), inAir ? Math.floor(t / passive) : '', v.zoom.toFixed(4), v.rev.toFixed(3), this.state.osel, this.state.shell, Math.floor(t / 1000), this.lpS == null ? '' : this.lpS.toFixed(2), sweepT < 0 ? -1 : Math.round(sweepT * 600), gm.cur, ga ? tt.toFixed(3) : -1].join('|');
     if (key === this.gK) return busy || ga ? (hand || ga ? 0 : passive) : toSec;
-    if (busy && !ga && !hand && now - (this.gLast || 0) < passive - 4) return passive - (now - (this.gLast || 0)); this.gK = key; this.gLast = now;
+    if (busy && !ga && !hand && this.lpS == null && now - (this.gLast || 0) < passive - 4) return passive - (now - (this.gLast || 0)); this.gK = key; this.gLast = now;
     // in a replay the globe is centred in what the replay panel leaves free
     const br = ga && ga.kind === 4 ? .02 * Math.sin(Math.PI * Math.min(1, Math.max(0, (tt - (ga.spread + .22 + ga.dur - .15)) / .6))) : 0;
     const W = Math.round(W0 * dpr), H = Math.round(H0 * dpr), R0 = baseR * v.zoom * (1 + br), wide = (this.rootEl ? this.rw || this.rootEl.clientWidth : W0) >= 900, cx0 = wide ? Wv / 2 : W0 / 2, cy0 = this.state.rpm && !wide ? H0 * .2 : H0 * .53, R = R0 * dpr; this.gR = R0; this.gBase = baseR; this.gC = [cx0, cy0];
