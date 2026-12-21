@@ -20,7 +20,7 @@ export default {
         if (!canSend()) { open(ghUrl(), '_blank', 'noopener'); this.setState({ fbDone: 'Opened on GitHub: post it there to send it.' }); return; }
         const r = await sendFeedback(text, topic, st.fbDetails !== false);
         if (r === 'empty') return;
-        if (r === 'failed') { this.setState({ fbDone: 'Could not send.' }); this.say('Could not send feedback.'); return; }
+        if (r === 'failed') { this.setState({ fbDone: "Couldn't send. Your text is still here, so you can try again later." }); this.say("Feedback couldn't be sent. Your text is still in the box."); return; }
         this.setState({ fbText: '', fbDone: r === 'sent' ? 'Sent. Thank you.' : 'Saved. It sends when you\u2019re back online.' });
         this.say(r === 'sent' ? 'Feedback sent. Thank you.' : 'Feedback saved; it sends when you\u2019re online.');
       },

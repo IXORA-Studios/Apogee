@@ -150,13 +150,59 @@ describe('sendFeedback and flush', () => {
     expect(remaining[0]).toMatchObject({ kind: 'feedback', text: 'Added mid-flush' });
   });
 
-  it('keeps 4xx (non-429) feedback in queue marked failed during flush instead of deleting it', async () => {
-    await sendFeedback('Will fail on flush', 'bug', false);
+  it('treats 409 duplicate like 2xx in both sendFeedback and flush (removes from queue, returns sent)', async () => {
+    setEndpoint('https://relay.example/');
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('{}', { status: 409 }));
+    expect(await sendFeedback('Already filed note', 'idea', false)).toBe('sent');
+    expect(queue()).toHaveLength(0);
+
+    setEndpoint('');
+    await sendFeedback('Queued then duplicate on flush', 'idea', false);
+    expect(queue()).toHaveLength(1);
     setEndpoint('https://relay.example/');
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('{}', { status: 409 }));
     await flush();
+    expect(queue()).toHaveLength(0);
+  });
+
+  it('keeps 4xx (non-409, non-429) feedback in queue marked failed during flush instead of deleting it', async () => {
+    await sendFeedback('Will fail on flush', 'bug', false);
+    setEndpoint('https://relay.example/');
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('{}', { status: 422 }));
+    await flush();
     expect(queue()).toHaveLength(1);
     expect(queue()[0]).toMatchObject({ kind: 'feedback', text: 'Will fail on flush', failed: true });
+  });
+
+  it('drops failed feedback older than 7 days and evicts failed feedback before crash reports at MAX_QUEUE', async () => {
+    const oldAt = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString().slice(0, 16) + 'Z';
+    const freshAt = new Date().toISOString().slice(0, 16) + 'Z';
+    localStorage.setItem('apogee.reports', JSON.stringify([
+      { kind: 'feedback', topic: 'bug', text: 'Ancient failed note', build: '', page: 'now', env: null, at: oldAt, failed: true },
+      { kind: 'feedback', topic: 'bug', text: 'Recent failed note', build: '', page: 'now', env: null, at: freshAt, failed: true },
+    ]));
+    // flush drops expired (>7d) failed feedback while keeping recent failed feedback
+    setEndpoint('https://relay.example/');
+    await flush();
+    expect(queue()).toHaveLength(1);
+    expect(queue()[0]).toMatchObject({ text: 'Recent failed note', failed: true });
+
+    // MAX_QUEUE (20): 19 crash reports followed by 1 recent failed feedback; adding a new crash report evicts the failed feedback, not crash #0
+    setEndpoint('');
+    const bugs = Array.from({ length: 19 }, (_, i) => ({
+      kind: 'bug', fp: String(i).padStart(8, '0'), message: 'bug-' + i, stack: '', where: 'render', build: '', page: 'now', crumbs: [],
+      env: { browser: 'Other', os: 'Other', form: 'desktop', webgl2: false }, at: freshAt,
+    }));
+    localStorage.setItem('apogee.reports', JSON.stringify([
+      ...bugs,
+      { kind: 'feedback', topic: 'idea', text: 'Evict me first', build: '', page: 'now', env: null, at: freshAt, failed: true },
+    ]));
+    reportBug(new Error('brand new crash'), 'render');
+    const q = queue();
+    expect(q).toHaveLength(20);
+    expect(q.some((x: { text?: string }) => x.text === 'Evict me first')).toBe(false);
+    expect(q[0]).toMatchObject({ kind: 'bug', message: 'bug-0' });
+    expect(q[19]).toMatchObject({ kind: 'bug', message: 'brand new crash' });
   });
 });
 

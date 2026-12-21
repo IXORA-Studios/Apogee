@@ -15,7 +15,7 @@ import { appBuild } from './app-update';
 
 let ENDPOINT: string = (import.meta.env.VITE_REPORT_URL as string | undefined) || '';
 const QK = 'apogee.reports', SK = 'apogee.reports.sent', OK = 'apogee.reports.on';
-const MAX_QUEUE = 20, DAILY = 5;
+const MAX_QUEUE = 20, DAILY = 5, FAILED_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 export type Crumb = { t: number; k: 'tab' | 'tap' | 'key' | 'page' | 'net' | 'view' | 'note'; w: string };
 export interface BugReport { kind: 'bug'; fp: string; message: string; stack: string; where: string; build: string; page: string; crumbs: Crumb[]; env: Env; at: string }
@@ -120,8 +120,18 @@ function wireBody(it: Item): string {
   return JSON.stringify(it);
 }
 
+const isFailedFeedback = (x: Item): x is Feedback => x.kind === 'feedback' && !!x.failed;
+
+function pruneExpiredFailed(q: Item[], now = Date.now()): Item[] {
+  return q.filter(x => {
+    if (!isFailedFeedback(x)) return true;
+    const ts = Date.parse(x.at);
+    return !(Number.isFinite(ts) && now - ts > FAILED_TTL_MS);
+  });
+}
+
 function updateQueue(fn: (q: Item[]) => Item[]) {
-  write(QK, fn(read<Item[]>(QK, [])));
+  write(QK, fn(pruneExpiredFailed(read<Item[]>(QK, []))));
 }
 
 function removeOne(q: Item[], target: Item): Item[] {
@@ -145,7 +155,11 @@ function markFeedbackFailed(q: Item[], target: Feedback): Item[] {
 function pushQueue(it: Item) {
   updateQueue(q => {
     q.push(it);
-    while (q.length > MAX_QUEUE) q.shift();
+    while (q.length > MAX_QUEUE) {
+      const fi = q.findIndex(isFailedFeedback);
+      if (fi !== -1) q.splice(fi, 1);
+      else q.shift();
+    }
     return q;
   });
 }
@@ -201,7 +215,7 @@ export async function sendFeedback(text: string, topic: Feedback['topic'], withD
   let res: Response | null;
   try { res = await postItem(item); } finally { inFlight.delete(k); }
   if (!res) return 'queued';
-  if (res.ok) { updateQueue(cur => removeOne(cur, item)); return 'sent'; }
+  if (res.ok || res.status === 409) { updateQueue(cur => removeOne(cur, item)); return 'sent'; }
   if (res.status >= 400 && res.status < 500 && res.status !== 429) {
     updateQueue(cur => markFeedbackFailed(cur, item));
     return 'failed';
@@ -216,14 +230,16 @@ let busy = false;
 export async function flush() {
   if (busy || !ENDPOINT || !navigator.onLine) return; busy = true;
   try {
-    const snap = read<Item[]>(QK, []);
+    const raw = read<Item[]>(QK, []);
+    const snap = pruneExpiredFailed(raw);
+    if (snap.length !== raw.length) write(QK, snap);
     for (const it of snap) {
       if (it.kind === 'bug' && (!onWifi() || !reportsOn())) continue;   // crashes wait for Wi-Fi; feedback goes now
       if (it.kind === 'feedback' && it.failed) continue;                // already rejected by relay; keep marked failed
       if (inFlight.has(itemKey(it))) continue;                          // currently being sent by sendFeedback
       const res = await postItem(it);
       if (!res) break;                                                  // offline after all: try later
-      if (res.ok) {
+      if (res.ok || res.status === 409) {
         updateQueue(cur => removeOne(cur, it));
       } else if (res.status >= 400 && res.status < 500 && res.status !== 429) {
         if (it.kind === 'feedback') updateQueue(cur => markFeedbackFailed(cur, it));
