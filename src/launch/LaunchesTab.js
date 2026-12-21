@@ -10,7 +10,7 @@ import { allLaunches, recentLaunches, launchById, launchHistory, slipCount, calF
 import { getHome, onHome, askHome, HOME_WHY } from '../sky/passes';
 import { fuzzyHas } from '../search/fuzzy.js';
 // @ts-ignore plain JS shared with the data job
-import { FAMILIES } from './pack.mjs';
+import { FAMILIES, seqOf as entrySeq } from './pack.mjs';
 // @ts-ignore
 import { eventTitle, eventSummary, eventTimes, eventLocation, vevent, calendar, googleTemplate, shortRocket, plainMission, SITE } from './ics.mjs';
 import { Drum, launchDayOn } from './LaunchDay.js';
@@ -110,7 +110,7 @@ function download(name, text) {
   a.href = URL.createObjectURL(b); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
 const fileName = l => (eventTitle(l).replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').trim() || 'Launch') + '.ics';
-const seqOf = id => { const e = launchHistory(id); if (!e) return 0; let n = 0; for (let i = 1; i < e.seen.length; i++) if (e.seen[i][1] !== e.seen[i - 1][1] || e.seen[i][3] !== e.seen[i - 1][3]) n++; return n; };
+const seqOf = id => entrySeq(launchHistory(id));
 
 export class LaunchesTab extends Component {
   constructor(p) {
@@ -161,7 +161,7 @@ export class LaunchesTab extends Component {
   // a launch synced to Google Calendar moved: update it quietly if Google already let us in this session
   syncGoogle() {
     if (!gcalAvailable || !gcalHasToken()) return;
-    for (const o of movedInCalendar()) if (o.w.cal === 'google') gcalPut(o.l, seqOf(o.id)).then(() => setWatch(o.id, { calNet: o.l.net })).catch(() => {});
+    for (const o of movedInCalendar()) if (o.w.cal === 'google') gcalPut(o.l, seqOf(o.id), { entry: launchHistory(o.id) }).then(() => setWatch(o.id, { calNet: o.l.net })).catch(() => {});
   }
 
   pick(id) {
@@ -182,12 +182,12 @@ export class LaunchesTab extends Component {
   }
   async addGoogleSync(l) {
     this.setState({ gbusy: true });
-    try { await gcalPut(l, seqOf(l.id)); setWatch(l.id, { cal: 'google', calNet: l.net }); this.props.say && this.props.say('In your Google Calendar. It moves when the launch moves.'); }
+    try { await gcalPut(l, seqOf(l.id), { entry: launchHistory(l.id) }); setWatch(l.id, { cal: 'google', calNet: l.net }); this.props.say && this.props.say('In your Google Calendar. It moves when the launch moves.'); }
     catch (e) { this.props.say && this.props.say('Google Calendar didn’t answer: ' + (e && e.message || 'try again')); }
     this.setState({ gbusy: false });
   }
-  addIcs(l) { download(fileName(l), calendar([vevent(l, { seq: seqOf(l.id) })], { single: true })); setWatch(l.id, { cal: 'ics', calNet: l.net }); }
-  addTemplate(l) { const u = googleTemplate(l); if (u) open(u, '_blank', 'noopener'); setWatch(l.id, { cal: 'gtemplate', calNet: l.net }); }
+  addIcs(l) { download(fileName(l), calendar([vevent(l, { seq: seqOf(l.id), entry: launchHistory(l.id) })], { single: true })); setWatch(l.id, { cal: 'ics', calNet: l.net }); }
+  addTemplate(l) { const u = googleTemplate(l, { entry: launchHistory(l.id) }); if (u) open(u, '_blank', 'noopener'); setWatch(l.id, { cal: 'gtemplate', calNet: l.net }); }
   async notifyOn() {
     try { const p = await Notification.requestPermission(); const on = p === 'granted'; localStorage.setItem('apogee.notify', on ? '1' : '0'); this.setState({ notify: on }); if (!on) this.props.say && this.props.say('Notifications are off in your browser’s settings'); } catch (e) { this.props.say && this.props.say('This browser can’t show notifications'); }
   }
@@ -350,7 +350,8 @@ export class LaunchesTab extends Component {
 
   // ------- sheets -------
   calSheet(l, now) {
-    const w = readWatch()[l.id] || {}, tm = eventTimes(l), fam = (l.families || []).find(f => f !== 'other' && f !== 'crewed') || (l.families || [])[0] || 'all';
+    const entry = launchHistory(l.id), calOpts = { entry, now };
+    const w = readWatch()[l.id] || {}, tm = eventTimes(l, calOpts), fam = (l.families || []).find(f => f !== 'other' && f !== 'crewed') || (l.families || [])[0] || 'all';
     const moved = w.cal && w.calNet && w.calNet !== l.net;
     const famName = FAM[fam] || 'Every';
     const pv = tm ? (() => { const st = tm.start, en = tm.end; return { day: new Date(st).toLocaleDateString([], { weekday: 'short' }).toUpperCase(), date: new Date(st).getDate(), when: tm.allDay ? 'All day' : `${fmtT(st)} – ${fmtT(en)}`, alarms: tm.firm ? ['10 min before', ...((l.vids || [])[0] && (l.vids[0].start) ? ['when the webcast starts'] : [])] : [] }; })() : null;
@@ -359,7 +360,7 @@ export class LaunchesTab extends Component {
         <div class="seam lgrab"></div>
         <div class="lshh"><div><div class="mono">${moved ? 'Moved since you added it' : 'Watching'}</div><div class="lsht">${titleOf(l)}</div></div><button class="lens" data-lit="1" aria-label="Close" onClick=${() => this.setState({ sheet: null })}><span class="pr spec"></span><span class="gl"><svg class="hi" width="20" height="20" aria-hidden="true"><use href="#ic-close"></use></svg><svg class="ink" width="20" height="20" aria-hidden="true"><use href="#ic-close"></use></svg></span></button></div>
         ${pv ? html`<div class="mono" style="margin:14px 0 6px">How it looks in your calendar</div>
-          <div class="lcalpv" aria-hidden="true"><div class="lcald"><span>${pv.day}</span><b>${pv.date}</b></div><div class="lcalev"><span class="lcalbar"></span><div><div class="lcalt">${eventSummary(l)}</div><div class="lcals">${pv.when} · ${eventLocation(l) || 'Launch'}</div>${pv.alarms.length ? html`<div class="lcals">Alerts ${pv.alarms.join(' and ')}</div>` : html`<div class="lcals">No alerts until the time is firm</div>`}</div></div></div>`
+          <div class="lcalpv" aria-hidden="true"><div class="lcald"><span>${pv.day}</span><b>${pv.date}</b></div><div class="lcalev"><span class="lcalbar"></span><div><div class="lcalt">${eventSummary(l, calOpts)}</div><div class="lcals">${pv.when} · ${eventLocation(l) || 'Launch'}</div>${pv.alarms.length ? html`<div class="lcals">Alerts ${pv.alarms.join(' and ')}</div>` : html`<div class="lcals">No alerts until the time is firm</div>`}</div></div></div>`
           : html`<div class="sunk lban" data-lit="1" style="margin-top:14px"><span class="seam" style="width:4px;height:18px;flex:0 0 auto"></span><span style="flex:1"><b>The date isn’t set yet.</b> It goes in a calendar once it’s known to the day; until then Apogee keeps watching it for you.</span></div>`}
         ${tm ? html`<div class="lopts">
           ${gcalAvailable ? html`<button class="raised row lopt" data-lit="1" disabled=${st_(this).gbusy} onClick=${() => this.addGoogleSync(l)}><span class="seam ${w.cal === 'google' ? 'lit' : ''} lcut"></span><svg width="20" height="20" aria-hidden="true"><use href="#ic-calendar"></use></svg><span class="lmid"><span class="lt">${w.cal === 'google' ? (moved ? 'Update Google Calendar' : 'In your Google Calendar') : 'Keep it in Google Calendar'}</span><span class="ls">Added to your own calendar, moved when the launch moves, removed if you stop watching</span></span></button>` : null}

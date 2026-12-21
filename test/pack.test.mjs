@@ -1,6 +1,11 @@
 // The data job's packer: what every launch record in the app is made from.
 import { describe, it, expect } from 'vitest';
-import { dur, familiesOf, packLaunch, updateHistory, slips } from '../src/launch/pack.mjs';
+import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { dur, familiesOf, packLaunch, updateHistory, slips, HISTORY_VERSION, isValidHistory } from '../src/launch/pack.mjs';
+import { restoreHistory, saveHistory, buildFeedPool } from '../scripts/fetch-data.mjs';
 
 describe('dur (ISO 8601 durations)', () => {
   it('reads days, hours, minutes and seconds', () => {
@@ -64,5 +69,83 @@ describe('launch history', () => {
   it('forgets launches unseen for 60 days', () => {
     const h = updateHistory({ old: { first: '2026-01-01T00:00:00Z', seen: [], lastSeen: '2026-01-01T00:00:00Z' } }, [], '2026-12-18T00:00:00Z');
     expect(h.old).toBeUndefined();
+  });
+  it('versions the history file with v and updated', () => {
+    const h = updateHistory({}, [a], '2026-12-18T05:00:00Z');
+    expect(h.v).toBe(HISTORY_VERSION);
+    expect(h.updated).toBe('2026-12-18T05:00:00Z');
+    expect(isValidHistory(h)).toBe(true);
+  });
+  it('cache lost or corrupt but site reachable -> history restored from site', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'apogee-hist-'));
+    const outDir = pathToFileURL(dir + '/');
+    try {
+      const siteCopy = {
+        v: 1,
+        updated: '2026-12-20T12:00:00Z',
+        L: { first: '2026-12-20T20:00:00Z', seen: [['2026-12-19T10:00:00Z', '2026-12-20T20:00:00Z', 'MIN', 'Go'], ['2026-12-20T12:00:00Z', '2026-12-21T20:00:00Z', 'MIN', 'TBC']], lastSeen: '2026-12-20T12:00:00Z', seq: 1 },
+      };
+      // Missing cache -> restored from site
+      const restored = await restoreHistory({ outDir, fetchJSON: async () => siteCopy });
+      expect(restored.v).toBe(1);
+      expect(restored.updated).toBe('2026-12-20T12:00:00Z');
+      expect(restored.L.seen).toHaveLength(2);
+      expect(restored.L.seq).toBe(1);
+      const onDisk = JSON.parse(readFileSync(join(dir, 'launch-history.json'), 'utf8'));
+      expect(onDisk.L.seen).toHaveLength(2);
+
+      // Corrupt cache -> restored from site
+      writeFileSync(join(dir, 'launch-history.json'), '{not-valid-json');
+      const fromCorrupt = await restoreHistory({ outDir, fetchJSON: async () => siteCopy });
+      expect(fromCorrupt.L.seen).toHaveLength(2);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+  it('older or empty history never overwrites newer history', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'apogee-hist-'));
+    const outDir = pathToFileURL(dir + '/');
+    try {
+      const newer = {
+        v: 1,
+        updated: '2026-12-20T15:00:00Z',
+        L: { first: '2026-12-20T20:00:00Z', seen: [['2026-12-19T10:00:00Z', '2026-12-20T20:00:00Z', 'MIN', 'Go'], ['2026-12-20T15:00:00Z', '2026-12-21T20:00:00Z', 'MIN', 'TBC']], lastSeen: '2026-12-20T15:00:00Z', seq: 2 },
+      };
+      const older = {
+        v: 1,
+        updated: '2026-12-20T10:00:00Z',
+        L: { first: '2026-12-20T20:00:00Z', seen: [['2026-12-19T10:00:00Z', '2026-12-20T20:00:00Z', 'MIN', 'Go']], lastSeen: '2026-12-20T10:00:00Z', seq: 0 },
+      };
+      saveHistory(newer, { outDir });
+
+      // Older site copy during restoreHistory keeps newer local copy
+      const kept = await restoreHistory({ outDir, fetchJSON: async () => older });
+      expect(kept.updated).toBe('2026-12-20T15:00:00Z');
+      expect(kept.L.seq).toBe(2);
+
+      // Direct saveHistory with older or empty history refuses to overwrite newer
+      saveHistory(older, { outDir });
+      saveHistory({ v: 1, updated: '2026-12-20T16:00:00Z' }, { outDir });
+      const onDisk = JSON.parse(readFileSync(join(dir, 'launch-history.json'), 'utf8'));
+      expect(onDisk.updated).toBe('2026-12-20T15:00:00Z');
+      expect(onDisk.L.seq).toBe(2);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+  it('buildFeedPool deduplicates overlapping recent/launches and keeps scrubs to March', () => {
+    const now = Date.parse('2026-12-20T21:20:00Z');
+    const lDupUp = { id: 'dup', name: 'F9 | M', mission: 'M', rocket: 'Falcon 9', net: '2026-12-20T20:00:00Z', prec: 'MIN', status: 'Go' };
+    const lDupDone = { ...lDupUp, status: 'Success' };
+    const lMarch = { id: 'sc1', name: 'Starship | Flight 16', mission: 'Flight 16', rocket: 'Starship', net: '2027-03-01T00:00:00Z', prec: 'M', status: 'TBD' };
+    const hist = {
+      v: 1,
+      updated: '2026-12-20T21:07:00Z',
+      sc1: { first: '2026-12-20T21:00:00Z', seen: [['2026-12-20T20:47:00Z', '2026-12-20T21:00:00Z', 'MIN', 'Go'], ['2026-12-20T21:07:00Z', '2027-03-01T00:00:00Z', 'M', 'TBD']] },
+    };
+    const pool = buildFeedPool({ recent: [lDupDone], launches: [lDupUp, lMarch] }, hist, now);
+    expect(pool.filter(x => x.id === 'dup')).toHaveLength(1);
+    expect(pool.find(x => x.id === 'dup').status).toBe('Success');
+    expect(pool.find(x => x.id === 'sc1')).toBeDefined();
   });
 });

@@ -41,9 +41,9 @@ async function call(method, url, body) {
 export const gcalHasToken = () => !!token && Date.now() < expires - 60e3;
 
 /** add or update a launch's event (same id every time, so it never duplicates) */
-export async function gcalPut(l, seq = 0) {
+export async function gcalPut(l, seq = 0, opts) {
   if (!CID) throw new Error('not set up');
-  const ev = googleEvent(l, seq); if (!ev) throw new Error('the date is not set yet');
+  const ev = googleEvent(l, seq, opts); if (!ev) throw new Error('the date is not set yet');
   let r = await call('PUT', `${API}/${ev.id}`, ev);              // update (or bring back one that was deleted)
   if (r.status === 404) r = await call('POST', API, ev);           // first time: insert with our id
   if (r.status === 409) r = await call('PUT', `${API}/${ev.id}`, ev);
