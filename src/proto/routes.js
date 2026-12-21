@@ -50,7 +50,8 @@ export default {
     this.saveTab(); if (id === 'explore') this.loadExplore();
     const s = this.stacks[id];
     setHash(s ? s.hash : ROOT_HASH[id]);
-    this.setState({ tab: id, ret: null, more: false });
+    if (this.state.more) this.closeMore({ returnFocus: false });
+    this.setState({ tab: id, ret: null });
     if (s) this.restoreScroll(s.scroll); else this.restoreScroll(null);
   },
   // go() from anywhere: a launch, an Explore page, a craft on the globe
@@ -64,7 +65,8 @@ export default {
     else if (dest === 'orbit') { setHash('#orbit'); }
     else setHash('');
     if (dest === 'orbit' && to.osel && String(to.osel).startsWith('L:')) { this.setState({ ret }); return this.openPath(to.osel.slice(2), from); }
-    const patch = { tab: dest, ret, more: false, pal: false };
+    if (this.state.more) this.closeMore({ returnFocus: false });
+    const patch = { tab: dest, ret, pal: false };
     if (dest === 'orbit' && to.osel) { Object.assign(patch, { osel: to.osel, follow: false, ddOpen: false }); if (this.gv) { this.gv.fly = !(to.osel === 'stl' || String(to.osel).startsWith('g:')); this.gv.touch = performance.now(); } }
     if (dest === 'now' && to.sel !== undefined) patch.sel = to.sel;
     this.setState(patch, () => { if (dest === 'orbit' && to.cat != null) this.pickCat(to.cat); this.gKick(); });
@@ -94,7 +96,8 @@ export default {
   },
   openPal(scope) {
     if (!this.state.pal) this.palFrom = this.palOrigin();
-    if (!this.lazy.engine) { this.setState({ pal: true, palScope: scope || 'all', more: false }); this.loadSearch().then(() => { if (this.state.pal) this.openPal(scope); }); return; }
+    if (this.state.more) this.closeMore({ returnFocus: false });
+    if (!this.lazy.engine) { this.setState({ pal: true, palScope: scope || 'all' }); this.loadSearch().then(() => { if (this.state.pal) this.openPal(scope); }); return; }
     const setAppRecords = this.lazy.engine.setAppRecords;
     const tp = themePref(), home = getHome();
     // pages and settings the palette can reach; everything else it indexes itself
@@ -112,11 +115,11 @@ export default {
       ['Sound', 'Settings · levels, kinds of sound, haptics', 'ic-sound', () => this.setState({ snd: true }), 'audio volume mute haptics vibration settings preferences silent'],
       [home ? 'Forget home location' : 'Set home location', 'Settings · for passes over you', 'ic-pin', () => { if (home) { setHome(null); this.say('Home forgotten. Passes are off until you set it again.'); } else this.homeFlow(); }, 'location passes home'],
       ['Ambient view', 'Full screen, the countdown and the globe', 'ic-ambient', () => this.enterAmb(), 'fullscreen tv kiosk'],
-      ['About & sources', 'Where the data comes from, shortcuts, version', 'ic-info', () => this.setState({ about: true }), 'credits data licence help keyboard shortcuts'],
+      ['About & sources', 'Where the data comes from, shortcuts, version', 'ic-info', () => this.openAbout(), 'credits data licence help keyboard shortcuts'],
       // install is always findable: the browser's own prompt where it has one, otherwise how to do it in this browser
       ...(isInstalled() ? [] : [['Install Apogee', canInstall() ? 'Its own window, updates itself' : 'How to add it to your home screen or dock', 'ic-down', () => { if (canInstall()) install(); else this.say(/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.platform || '') && navigator.maxTouchPoints > 1) ? 'In Safari: tap Share, then Add to Home Screen.' : /Safari/.test(navigator.userAgent) && !/Chrome|Chromium|Edg/.test(navigator.userAgent) ? 'In Safari: File \u2192 Add to Dock.' : 'Use your browser\u2019s menu: Install app (or Add to home screen).', 7000); }, 'app pwa home screen dock offline download']]),
     ].map(([title, sub, icon, run, kw]) => ({ group: 'settings', kind: 'action', title, sub, icon, run, w: 3, keys: [[title, 1], [sub, 0.35], [kw || '', 0.5]] })));
-    this.setState({ pal: true, palScope: scope || 'all', more: false });
+    this.setState({ pal: true, palScope: scope || 'all' });
   },
   // the doorway: the chosen tab sinks into the page, a seam runs along the lip and a prism falls through
   placeDoor() {
