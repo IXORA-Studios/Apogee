@@ -1,5 +1,5 @@
 // The globe's sand: a procedural voice that tells the same story as the particles, on the same clock.
-// Sam picked "Sand" on the listening board (v11). Research: apogee/globe-sound-research.md.
+// "Sand" was picked on the listening board (v11). Research: apogee/globe-sound-research.md.
 //
 // We hear a cloud by its statistics, not its particles (McDermott & Simoncelli 2011), and many colliding particles
 // are modelled as a Poisson stream of tiny filtered-noise bursts whose rate follows how many are moving and how fast
