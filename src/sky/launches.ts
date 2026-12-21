@@ -445,7 +445,7 @@ export function liveEvents(start: number, now = Date.now(), n = 4) {
       id: 'll:' + l.id, name: unknown ? (l.rocket || l.name.split('|')[0].trim()) : l.mission,
       vehicle: unknown ? (l.providerAbbr || l.provider || 'Launch') : (shortRocket(l.rocket) || l.provider || 'Rocket'), site: shortSite(l),
       pad: (l.site || '').split(',')[0].toUpperCase(), lat: l.lat ?? 0, lon: l.lon ?? 0, tz, tzn,
-      glyph: crewed ? 'ic-station' : 'ic-rocket', off: (t - start) / 1000, base, provider: l.provider, statusName: l.statusName, scrubWhy: sc ? sc.why : null, scrubKind: sc ? sc.kind : null, live: true,
+      glyph: crewed ? 'ic-station' : 'ic-rocket', off: (t - start) / 1000, base, provider: l.provider, statusName: l.statusName, scrubWhy: sc ? sc.why : null, scrubKind: sc ? sc.kind : null, scrubWas: sc ? sc.was : null, scrubAt: sc ? sc.at : null, live: true,
     });
     if (out.length >= n) break;
   }

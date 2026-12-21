@@ -7,7 +7,7 @@ import { html } from '../proto/html.js';
 // @ts-ignore
 import { eventTitle, shortRocket } from './ics.mjs';
 import { haptic, uiSound, listening, listenStart, listenStop, settings as sndS, setSettings as sndSet } from '../sound/engine';
-import { launchById } from '../sky/launches';
+import { launchById, scrubOf } from '../sky/launches';
 import { sepTime, ENTRY } from './path.js';
 
 const p2 = n => String(n).padStart(2, '0');
@@ -303,7 +303,7 @@ export class LaunchDay extends Component {
     const listen = () => {
       if (mine) return listenStop();
       if (!sndS().on || !sndS().launch) sndSet({ on: true, launch: true });   // asking to listen is the consent
-      const ok = listenStart(l.id, () => { const x = launchById(l.id); return x ? { t0: Date.parse(x.net), status: x.status } : null; });
+      const ok = listenStart(l.id, () => { const x = launchById(l.id); return x ? { t0: Date.parse(x.net), status: x.status, scrub: !!scrubOf(x) } : null; });
       if (!ok && this.props.say) this.props.say('Too late to listen to this one');
     };
     const big = hold ? 'HOLD' : done ? (l.status === 'Success' ? 'Success' : l.status === 'Failure' ? 'Failure' : 'Partial failure') : tStr(met).replace(/^T[−+]/, '');
