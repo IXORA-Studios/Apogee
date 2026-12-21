@@ -130,11 +130,17 @@ function writeCheckpoint(key: string, cpMin: number) {
   if (keys.length > 20) for (const k of keys.slice(0, keys.length - 20)) delete map[k];
   try { localStorage.setItem(LL2_CP_KEY, JSON.stringify(map)); } catch { /* private mode */ }
 }
+function rollbackCheckpoint(key: string, claimedCp: number, hadPrev: boolean, prevVal: number) {
+  const map = readCheckpoints();
+  if (map[key] !== claimedCp) return;
+  if (hadPrev) map[key] = prevVal;
+  else delete map[key];
+  try { localStorage.setItem(LL2_CP_KEY, JSON.stringify(map)); } catch { /* private mode */ }
+}
 
-/** Pick the single most imminent eligible candidate for direct LL2 polling (watch list breaks ties only). */
-export function selectCandidate(launches: Launch[], now = Date.now(), watched: string[] = Object.keys(readWatch())): Launch | null {
+function eligibleCandidates(launches: Launch[], now = Date.now(), watched: string[] = Object.keys(readWatch())): Launch[] {
   const wSet = new Set(watched);
-  const cands = launches.filter(l => {
+  return launches.filter(l => {
     const t = Date.parse(l.net);
     if (!isFinite(t)) return false;
     if (l.status === 'Hold') return Math.abs(t - now) < 6 * HOUR_MS;
@@ -146,7 +152,11 @@ export function selectCandidate(launches: Launch[], now = Date.now(), watched: s
     if (da !== db) return da - db;
     return (wSet.has(b.id) ? 1 : 0) - (wSet.has(a.id) ? 1 : 0);
   });
-  return cands[0] || null;
+}
+
+/** Pick the single most imminent eligible candidate for direct LL2 polling (watch list breaks ties only). */
+export function selectCandidate(launches: Launch[], now = Date.now(), watched: string[] = Object.keys(readWatch())): Launch | null {
+  return eligibleCandidates(launches, now, watched)[0] || null;
 }
 
 function latestPassedCheckpoint(t: number, now: number): number | null {
@@ -172,45 +182,56 @@ export async function nearT0(fromVisible = false): Promise<boolean> {
   const now = Date.now();
   if (now < backoffUntil) return false;
 
-  const l = selectCandidate(list, now);
-  if (!l) return false;
+  const cands = eligibleCandidates(list, now);
+  if (!cands.length) return false;
 
-  const t = Date.parse(l.net);
   const lastOk = readLastSuccess();
-  const cpKey = `${l.id}@${l.net}`;
-  const dueCp = latestPassedCheckpoint(t, now);
   const doneMap = readCheckpoints();
-  const prevCp = typeof doneMap[cpKey] === 'number' ? doneMap[cpKey] : -Infinity;
+  let chosen: { l: Launch; cpKey: string; dueCp: number | null; hadPrev: boolean; prevVal: number } | null = null;
 
-  let shouldCall = false;
-  if (l.status === 'Hold') {
-    shouldCall = (now - lastOk >= HOLD_GAP_MS) || (fromVisible && now - lastOk > VIS_GAP_MS);
-  } else {
-    if (dueCp != null && dueCp > prevCp) shouldCall = true;
-    else if (fromVisible && now - lastOk > VIS_GAP_MS) shouldCall = true;
+  for (const c of cands) {
+    const t = Date.parse(c.net);
+    const cpKey = `${c.id}@${c.net}`;
+    const dueCp = latestPassedCheckpoint(t, now);
+    const hadPrev = typeof doneMap[cpKey] === 'number';
+    const prevVal = hadPrev ? doneMap[cpKey] : -Infinity;
+    const holdDue = c.status === 'Hold' && (now - lastOk >= HOLD_GAP_MS || (fromVisible && now - lastOk > VIS_GAP_MS));
+    const cpDue = c.status !== 'Hold' && dueCp != null && dueCp > prevVal;
+    if (holdDue || cpDue) {
+      chosen = { l: c, cpKey, dueCp, hadPrev, prevVal };
+      break;
+    }
   }
-  if (!shouldCall) return false;
+  if (!chosen && fromVisible && now - lastOk > VIS_GAP_MS) {
+    const c = cands[0];
+    const cpKey = `${c.id}@${c.net}`;
+    const dueCp = latestPassedCheckpoint(Date.parse(c.net), now);
+    const hadPrev = typeof doneMap[cpKey] === 'number';
+    const prevVal = hadPrev ? doneMap[cpKey] : -Infinity;
+    chosen = { l: c, cpKey, dueCp, hadPrev, prevVal };
+  }
+  if (!chosen) return false;
 
   if (readBudget(now).length >= MAX_CALLS_PER_HOUR) return false;
 
+  const { l, cpKey, dueCp, hadPrev, prevVal } = chosen;
+  const claimed = dueCp != null && dueCp > prevVal;
+  const fail = (corsLike: boolean) => {
+    if (claimed && dueCp != null) rollbackCheckpoint(cpKey, dueCp, hadPrev, prevVal);
+    applyBackoff(now, corsLike);
+    return false;
+  };
+
   polling = true;
+  if (claimed && dueCp != null) writeCheckpoint(cpKey, dueCp);
   recordBudgetCall(now);
   try {
     const r = await fetch(`https://ll.thespacedevs.com/2.3.0/launches/${l.id}/?mode=detailed`);
-    if (r.status === 429 || !r.ok) {
-      applyBackoff(now, false);
-      return false;
-    }
+    if (r.status === 429 || !r.ok) return fail(false);
     const raw = await r.json();
-    if (!raw || typeof raw !== 'object') {
-      applyBackoff(now, false);
-      return false;
-    }
+    if (!raw || typeof raw !== 'object') return fail(false);
     const fresh = packLaunch(raw) as Launch;
-    if (!validLaunch(fresh)) {
-      applyBackoff(now, false);
-      return false;
-    }
+    if (!validLaunch(fresh)) return fail(false);
 
     failStreak = 0;
     corsStreak = 0;
@@ -218,7 +239,6 @@ export async function nearT0(fromVisible = false): Promise<boolean> {
     const doneAt = Date.now();
     writeLastSuccess(doneAt);
     if (dueCp != null) writeCheckpoint(cpKey, dueCp);
-    // Also mark passed checkpoints for the fresh NET if it didn't move
     const freshDue = latestPassedCheckpoint(Date.parse(fresh.net), doneAt);
     if (fresh.net === l.net && freshDue != null) writeCheckpoint(`${fresh.id}@${fresh.net}`, freshDue);
 
@@ -234,8 +254,7 @@ export async function nearT0(fromVisible = false): Promise<boolean> {
   } catch (err) {
     const online = typeof navigator === 'undefined' || navigator.onLine !== false;
     const corsLike = err instanceof TypeError && online;
-    applyBackoff(now, corsLike);
-    return false;
+    return fail(corsLike);
   } finally {
     polling = false;
   }

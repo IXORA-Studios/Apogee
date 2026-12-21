@@ -259,4 +259,74 @@ describe('nearT0 backoff, CORS-only disable, and validLaunch guard', () => {
     expect(mod.liveCheckedAt('f9-bad')).toBe(0);
     expect(localStorage.getItem('apogee.ll2')).toBeNull();
   });
+
+  it('does not let a closer launch with all checkpoints done starve a second launch 45 min later', async () => {
+    // Launch B lifted off 20 min ago (all checkpoints up to T+15m already done);
+    // Launch A is 45 min later (at T-25m now, so its T-45m checkpoint is due).
+    const launchB = makeLaunch('launch-B', T0 - 20 * MIN, 'In Flight');
+    const launchA = makeLaunch('launch-A', T0 + 25 * MIN, 'Go');
+    const { mod, calls } = await setup([launchB, launchA], T0 - 120 * MIN, id => ({
+      ok: true,
+      status: 200,
+      json: async () => rawLL2(id, id === 'launch-B' ? T0 - 20 * MIN : T0 + 25 * MIN, id === 'launch-B' ? 'In Flight' : 'Go'),
+    }));
+    // Mark all checkpoints up to +15m already completed for launch B
+    localStorage.setItem('apogee.ll2.cp', JSON.stringify({ [`launch-B@${launchB.net}`]: 15 }));
+    calls.length = 0;
+
+    // At T0: B is 20 min away (closer), A is 25 min away; B has nothing due, so A's T-45m check must run
+    vi.setSystemTime(T0);
+    await mod.nearT0(false);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toContain('/launches/launch-A/');
+
+    // Next tick: neither B nor A has another checkpoint due -> makes no call
+    vi.setSystemTime(T0 + 1 * MIN);
+    await mod.nearT0(false);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('claims the checkpoint in localStorage before fetch (blocking a second tab) and rolls it back on failure', async () => {
+    const l = makeLaunch('f9-claim', T0, 'Go');
+    const cpKey = `f9-claim@${l.net}`;
+    let rejectFetch!: (e: Error) => void;
+    let claimedDuringFetch: number | undefined;
+    let shouldFail = true;
+
+    const { mod, calls } = await setup([l], T0 - 120 * MIN, id => {
+      // Inspect localStorage while fetch is in flight (before resolving!)
+      claimedDuringFetch = JSON.parse(localStorage.getItem('apogee.ll2.cp') || '{}')[cpKey];
+      if (shouldFail) {
+        return new Promise((_res, rej) => { rejectFetch = rej; });
+      }
+      return { ok: true, status: 200, json: async () => rawLL2(id, T0, 'Go') };
+    });
+    expect(calls).toHaveLength(0);
+
+    // At T-10m: start first tab's fetch; checkpoint must already be claimed in localStorage
+    vi.setSystemTime(T0 - 10 * MIN);
+    const p1 = mod.nearT0(false);
+    expect(calls).toHaveLength(1);
+    expect(claimedDuringFetch).toBe(-10);
+
+    // Simulate a second open tab reading the same localStorage while tab 1's fetch is in flight
+    vi.resetModules();
+    const tab2 = await import('../src/sky/launches');
+    await tab2.loadLaunches();
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+    // Tab 2 must NOT have fired a duplicate call for T-10m
+    expect(calls).toHaveLength(1);
+
+    // Now fail tab 1's fetch -> checkpoint claim must roll back
+    rejectFetch(new Error('network blip'));
+    await p1;
+    expect(JSON.parse(localStorage.getItem('apogee.ll2.cp') || '{}')[cpKey]).toBeUndefined();
+
+    // After 5 min backoff (at T-5m), the T-10m checkpoint can succeed cleanly
+    shouldFail = false;
+    vi.setSystemTime(T0 - 5 * MIN);
+    await mod.nearT0(false);
+    expect(calls).toHaveLength(2);
+    expect(JSON.parse(localStorage.getItem('apogee.ll2.cp') || '{}')[cpKey]).toBe(-10);
+  });
 });
