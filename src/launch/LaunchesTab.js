@@ -137,26 +137,11 @@ export class LaunchesTab extends Component {
       const now = Date.now(), l = this.state.sel ? launchById(this.state.sel) : null, t = l ? Date.parse(l.net) : NaN;
       const ticking = !document.hidden && l && (l.status === 'In Flight' || ((l.prec === 'SEC' || l.prec === 'MIN') && Math.abs(t - now) < 86400e3)) && (this.state.wide || this.state.open);
       if (ticking || now - (this.lastTick || 0) > 15000) { this.lastTick = now; this.setState({ tick: this.state.tick + 1 }); }
-      if (now - (this.lastAlert || 0) > 15000) { this.lastAlert = now; this.alerts(); }
     }, 1000);
     this.onKey = e => { if (e.key === 'Escape' && this.state.sheet) { this.setState({ sheet: null }); e.stopPropagation(); } };
     addEventListener('keydown', this.onKey, true);
   }
   componentWillUnmount() { this.offL && this.offL(); this.offW && this.offW(); this.offH && this.offH(); removeEventListener('hashchange', this.onHash); removeEventListener('popstate', this.onPop); removeEventListener('keydown', this.onKey, true); clearInterval(this.iv); this.ro && this.ro.disconnect(); }
-
-  // reminders while Apogee is open: 1 hour and 10 minutes before, at liftoff, and when a watched launch moves
-  alerts() {
-    if (!this.state.notify) return; const w = readWatch(), now = Date.now();
-    for (const [id, x] of Object.entries(w)) {
-      const l = launchById(id); if (!l) continue; const t = Date.parse(l.net), firm = l.prec === 'SEC' || l.prec === 'MIN', rem = t - now, fired = x.fired || {};
-      const fire = (k, body) => { if (fired[k]) return; setWatch(id, { fired: { ...fired, [k]: Date.now() } }); try { navigator.serviceWorker && navigator.serviceWorker.ready.then(r => r.showNotification(eventTitle(l), { body, tag: 'apogee-' + id + k, icon: 'apogee-icon-192.png', badge: 'apogee-icon-192.png', data: { url: SITE + '#launch/' + id } })).catch(() => new Notification(eventTitle(l), { body })); } catch (e) { /* not allowed */ } };
-      if (x.net && x.net !== l.net && !fired['mv' + l.net]) fire('mv' + l.net, VAGUE.has(l.prec) || DAYP.has(l.prec) ? `Moved: now no earlier than ${fmtD(t)}` : `Moved to ${fmtD(t)} ${fmtT(t)}`);
-      if (firm && l.status === 'Go' && rem < 3600e3 && rem > 3000e3) fire('1h' + l.net, `Liftoff in an hour, ${fmtT(t)}`);
-      if (firm && l.status === 'Go' && rem < 600e3 && rem > 0) fire('10m' + l.net, `Liftoff in 10 minutes${(l.vids || [])[0] ? ' · webcast is live' : ''}`);
-      if (l.status === 'In Flight') fire('lo' + l.net, 'Liftoff');
-      if (DONE.has(l.status)) fire('done', l.status === 'Success' ? 'Launch successful' : l.status === 'Failure' ? 'Launch failure' : 'Partial failure');
-    }
-  }
 
   // a launch synced to Google Calendar moved: update it quietly if Google already let us in this session
   syncGoogle() {

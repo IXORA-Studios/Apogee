@@ -289,7 +289,7 @@ export async function nearT0(fromVisible = false): Promise<boolean> {
 }
 
 // ---- watching: which launches you follow, kept on this device ----
-export interface Watch { at: number; net: string; status: string | null; cal?: 'google' | 'ics' | 'gtemplate' | null; calNet?: string; gseq?: number }
+export interface Watch { at: number; net: string; status: string | null; cal?: 'google' | 'ics' | 'gtemplate' | null; calNet?: string; gseq?: number; nmoved?: boolean; nhold?: boolean; fired?: Record<string, number>; holdEp?: number; lastStatus?: string | null }
 const wl = new Set<() => void>();
 export function readWatch(): Record<string, Watch> { try { return JSON.parse(localStorage.getItem(WATCH_KEY) || '{}') || {}; } catch { return {}; } }
 function writeWatch(w: Record<string, Watch>) { try { localStorage.setItem(WATCH_KEY, JSON.stringify(w)); } catch { /* private mode */ } wl.forEach(f => f()); }

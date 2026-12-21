@@ -343,7 +343,7 @@ export default {
       unwatch: () => { if (String(ev.id).startsWith('ll:')) unwatchLaunch(ev.id.slice(3)); this.setState({ sheet: false }); },
       subLabel: 'Calendar…', subscribe: () => { const id = String(ev.id).startsWith('ll:') ? ev.id.slice(3) : null; if (id) { try { sessionStorage.setItem('apogee.openCal', id); } catch (e) {} } this.setState({ sheet: false }); this.navGo({ tab: 'launches', launch: id }, 'Now'); },
       notifDesc: perm === 'granted' ? 'Allowed. Alerts show while Apogee is open.' : perm === 'denied' ? 'Blocked in this browser’s settings.' : perm === 'unsupported' ? 'Not supported here; the calendar covers it.' : 'Alerts while Apogee is open in a tab.',
-      notifLabel: perm === 'granted' ? 'Allowed' : 'Allow', allowNotif: async () => { try { await Notification.requestPermission(); } catch (e) {} this.forceUpdate(); }
+      notifLabel: perm === 'granted' ? 'Allowed' : 'Allow', allowNotif: async () => { try { const p = await Notification.requestPermission(); if (p === 'granted') localStorage.setItem('apogee.notify', '1'); } catch (e) {} this.forceUpdate(); }
     };
   },
 };
