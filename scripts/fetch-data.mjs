@@ -11,13 +11,13 @@
 // allows 15 calls an hour without a key, so this runs only in the scheduled deploy, never in a browser.
 // `node scripts/fetch-data.mjs --fixture` writes made-up but realistic data for working offline.
 import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
-import { packLaunch, updateHistory, FAMILIES, dur } from '../src/launch/pack.mjs';
-import { feedFor, eventTimes } from '../src/launch/ics.mjs';
+import { pathToFileURL } from 'node:url';
+import { packLaunch, updateHistory, FAMILIES, dur, HISTORY_VERSION, isValidHistory, historyCount, historyUpdated, historyUpdatedMs, isHistoryNewer, mergeHistory, historyEntry } from '../src/launch/pack.mjs';
+import { feedFor, eventTimes, dedupeLaunches } from '../src/launch/ics.mjs';
 import { mergeArchive, summarise, fileJSON } from '../src/launch/archive-pack.mjs';
 import { companyIdOf } from '../src/explore/links.js';
 
 const OUT = new URL('../public/data/', import.meta.url);
-mkdirSync(OUT, { recursive: true });
 const UA = { 'User-Agent': 'Apogee by IXORA (github.com/IXORA-Studios/Apogee)' };
 // An optional Launch Library key (repository secret LL2_TOKEN) lifts the 15-calls-an-hour cap; without one this stays well inside it.
 const LLH = process.env.LL2_TOKEN ? { ...UA, Authorization: `Token ${process.env.LL2_TOKEN}` } : UA;
@@ -91,21 +91,63 @@ function packFleet([ln, cf]) {
       height: num(c.length), diameter: num(c.diameter), reusable: c.reusable ?? null, active: c.active ?? null,
       info: c.info_url || null, wiki: c.wiki_url || null })).filter(c => c.name) };
 }
-const readJSON = (file, dflt) => { try { return JSON.parse(readFileSync(new URL(file, OUT))); } catch { return dflt; } };
+const readJSON = (file, dflt, dir = OUT) => { try { return JSON.parse(readFileSync(new URL(file, dir))); } catch { return dflt; } };
+
+/** Save launch-history.json safely: versioned ({ v, updated, ... }) and never overwriting newer history with older or empty history. */
+export function saveHistory(nextHist, { outDir = OUT } = {}) {
+  const existing = readJSON('launch-history.json', null, outDir);
+  if (isValidHistory(existing) && historyCount(existing) > 0 && !isHistoryNewer(nextHist, existing)) {
+    return existing;
+  }
+  const out = isValidHistory(nextHist) ? { ...nextHist, v: HISTORY_VERSION, updated: historyUpdated(nextHist) || nextHist.updated || '' } : { v: HISTORY_VERSION, updated: '' };
+  mkdirSync(outDir, { recursive: true });
+  writeFileSync(new URL('launch-history.json', outDir), JSON.stringify(out));
+  return out;
+}
+
+/**
+ * Restore launch-history.json from the deployed site whenever the cached copy is missing, corrupt, empty or older,
+ * following the archive's restore pattern. Never replaces newer local history with an older or empty remote copy.
+ */
+export async function restoreHistory({ outDir = OUT, fetchJSON = getJSON, siteUrl = DATA_SITE, fixture = false } = {}) {
+  const local = readJSON('launch-history.json', null, outDir);
+  const localValid = isValidHistory(local) && historyCount(local) > 0;
+  let remote = null;
+  if (!fixture) {
+    try { remote = await fetchJSON(siteUrl + 'launch-history.json'); }
+    catch (e) { if (!localValid) console.warn(`launch-history.json: no copy to restore (${e.message})`); }
+  }
+  const remoteValid = isValidHistory(remote) && historyCount(remote) > 0;
+  if (!localValid && remoteValid) {
+    const restored = mergeHistory({}, remote);
+    saveHistory(restored, { outDir });
+    console.log(`launch-history.json: restored ${historyCount(restored)} launches from the site (from ${restored.updated || 'unknown time'})`);
+    return restored;
+  }
+  if (localValid && remoteValid && historyUpdatedMs(remote) > historyUpdatedMs(local)) {
+    const merged = mergeHistory(local, remote);
+    saveHistory(merged, { outDir });
+    console.log(`launch-history.json: restored newer history from the site (${merged.updated})`);
+    return merged;
+  }
+  if (localValid) return local;
+  return { v: HISTORY_VERSION, updated: '' };
+}
 
 // Four calls an hour (soonest 40 in full, the next 100 in brief, the last 30 in full), well inside the 15 Launch Library allows.
 async function launches() {
   const at = new Date().toISOString();
+  const baseHist = await restoreHistory();
   let up, more = { results: [] }, prev = { results: [] };
   try { up = await getJSON(`${LL}/launches/upcoming/?limit=40&mode=detailed`); } catch (e) {
     console.warn(`launches.json: ${e.message}${existsSync(new URL('launches.json', OUT)) ? ' (kept the last file)' : ''}`);
-    if (!existsSync(new URL('launches.json', OUT))) { await restore('launches.json'); await restore('launch-history.json'); }
+    if (!existsSync(new URL('launches.json', OUT))) await restore('launches.json');
     return false;
   }
   try { more = await getJSON(`${LL}/launches/upcoming/?limit=100&offset=40&mode=normal`); } catch (e) { console.warn(`launches (later): ${e.message}`); }
   try { prev = await getJSON(`${LL}/launches/previous/?limit=30&mode=detailed`); } catch (e) { console.warn(`launches (recent): ${e.message}`); }
   const recent = (prev.results || []).map(packLaunch);
-  writeLaunches(at, [...(up.results || []), ...(more.results || [])].map(packLaunch), recent, 'Launch Library 2 (The Space Devs)');
+  writeLaunches(at, [...(up.results || []), ...(more.results || [])].map(packLaunch), recent, 'Launch Library 2 (The Space Devs)', baseHist);
   return recent;
 }
 
@@ -142,22 +184,33 @@ async function archive(recent, fixture) {
   console.log(`archive: ${Object.values(idx.cos).reduce((n, c) => n + c.n, 0)} launches in ${Object.keys(idx.cos).length} files (${touched.size} updated)`);
 }
 
-function writeLaunches(at, upcoming, recent, src) {
+function writeLaunches(at, upcoming, recent, src, baseHist) {
   const seen = new Set(), list = upcoming.filter(l => !seen.has(l.id) && seen.add(l.id)).sort((a, b) => Date.parse(a.net) - Date.parse(b.net));
-  const hist = updateHistory(readJSON('launch-history.json', {}), [...list, ...recent], at);
+  const curHist = baseHist ?? readJSON('launch-history.json', {});
+  const hist = updateHistory(curHist, [...list, ...recent], at);
   const year = new Date(at).getUTCFullYear(), stats = {};
   for (const l of recent) if (new Date(l.net).getUTCFullYear() === year && l.counts) { stats.orbitalYear = Math.max(stats.orbitalYear || 0, l.counts.orbitalYear || 0); }
-  writeFileSync(new URL('launch-history.json', OUT), JSON.stringify(hist));
+  saveHistory(hist);
   writeFileSync(new URL('launches.json', OUT), JSON.stringify({ v: 2, at, src, launches: list, recent, stats }));
   console.log(`launches.json: ${list.length} coming, ${recent.length} recent`);
 }
 
 // Subscription calendars, rebuilt from whatever launches.json holds (so they exist even when Launch Library refused this run)
 export const FEEDS = [['all', 'Every launch', 'Every orbital launch worldwide']].concat(FAMILIES.filter(f => f[0] !== 'other').map(([k, n]) => [k, n, `${n} launches`]));
+export function buildFeedPool(d, hist, now = Date.now()) {
+  const combined = dedupeLaunches([
+    ...(d.recent || []).filter(l => now - Date.parse(l.net) < 7 * 86400e3),
+    ...(d.launches || []),
+  ]);
+  return combined.filter(l => {
+    const tm = eventTimes(l, { entry: historyEntry(hist, l.id), now });
+    return !!tm && (Date.parse(l.net) < now + 120 * 86400e3 || !!tm.vague);
+  });
+}
 function feeds() {
   const d = readJSON('launches.json', null); if (!d) return;
   const hist = readJSON('launch-history.json', {}), stamp = Date.now(), dir = new URL('../cal/', OUT); mkdirSync(dir, { recursive: true });
-  const pool = [...(d.recent || []).filter(l => Date.now() - Date.parse(l.net) < 7 * 86400e3), ...(d.launches || [])].filter(l => eventTimes(l) && Date.parse(l.net) < Date.now() + 120 * 86400e3);
+  const pool = buildFeedPool(d, hist, stamp);
   const index = [];
   for (const [k, name, desc] of FEEDS) {
     const ls = k === 'all' ? pool : pool.filter(l => (l.families || []).includes(k));
@@ -299,11 +352,11 @@ function launchFixture() {
   ];
   const at = new Date().toISOString(), starship = up[5];
   // a slip history for Starship and NROL-53, as if watched over two weeks
-  const hist = {}; const past = (d, h, prec, st) => [new Date(now - d * 86400e3).toISOString(), iso(h), prec, st];
-  hist[starship.id] = { first: iso(-120), seen: [past(14, -120, 'DAY', 'TBD'), past(10, -48, 'DAY', 'TBD'), past(6, 3, 'HR', 'TBC'), past(2, 27, 'HR', 'TBC')], lastSeen: at };
-  hist[up[2].id] = { first: iso(-10), seen: [past(5, -10, 'MIN', 'Go')], lastSeen: at };
+  const hist = { v: HISTORY_VERSION, updated: at }; const past = (d, h, prec, st) => [new Date(now - d * 86400e3).toISOString(), iso(h), prec, st];
+  hist[starship.id] = { first: iso(-120), seen: [past(14, -120, 'DAY', 'TBD'), past(10, -48, 'DAY', 'TBD'), past(6, 3, 'HR', 'TBC'), past(2, 27, 'HR', 'TBC')], lastSeen: at, seq: 3 };
+  hist[up[2].id] = { first: iso(-10), seen: [past(5, -10, 'MIN', 'Go')], lastSeen: at, seq: 0 };
   writeFileSync(new URL('launch-history.json', OUT), JSON.stringify(hist));
-  writeLaunches(at, up.map(packLaunch), prev.map(packLaunch), 'fixture');
+  writeLaunches(at, up.map(packLaunch), prev.map(packLaunch), 'fixture', hist);
   // older flights, for the archive and its replays: one with a published flight plan, the rest on typical profiles
   const older = [
     L(-900, 'SpX', 'Falcon 9 Block 5', 'Starlink Group 12-7', '40', 'SEC', 'Success', { booster: ['B1080', 21, 'ASOG', 'A Shortfall of Gravitas', true], reusable: true, tl: F9TL, prog: ['Starlink'] }),
@@ -317,22 +370,26 @@ function launchFixture() {
   return [...prev, ...older].map(packLaunch);
 }
 
-if (process.argv.includes('--fixture')) await fixture();
-else {
-  // CelesTrak updates about every 2 hours and refuses a second download inside that window
-  if (fresh('sats.json', 115)) console.log('sats.json: still fresh, skipped');
-  else await build('sats.json', 'https://celestrak.org/NORAD/elements/gp.php?GROUP=active&FORMAT=json', packSats);
-  // launches every run (three an hour: 3 calls each); crews change rarely, so stations once an hour (2 calls)
-  if (fresh('stations.json', 55)) console.log('stations.json: still fresh, skipped');
-  else await build('stations.json', ['https://ll.thespacedevs.com/2.3.0/space_stations/?status=1&mode=detailed', 'https://ll.thespacedevs.com/2.3.0/expeditions/?is_active=true&mode=detailed&limit=20'], packStations);
-  // boosters and rocket records change slowly: twice a day (2 calls), keeping the hour's total under Launch Library's 15
-  if (fresh('fleet.json', 715)) console.log('fleet.json: still fresh, skipped');
-  else await build('fleet.json', [`${LL}/launchers/?is_placeholder=false&ordering=-flights&limit=100&mode=detailed`, `${LL}/launcher_configurations/?active=true&limit=100&mode=detailed`], packFleet);
-  const recent = await launches();
-  await archive(Array.isArray(recent) ? recent : []);
-  // a deploy with no launches or no orbits, or with sample data in them, must not happen: fail the run, and the site keeps
-  // serving the last good deploy (the scheduled job tries again in 20 minutes)
-  const bad = ['sats.json', 'launches.json'].filter(f => { const d = readJSON(f, null); return !d || d.src === 'fixture'; });
-  if (bad.length) { console.error(`No real data for ${bad.join(' and ')}: not deploying.`); process.exitCode = 1; }
+const isMain = process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url;
+if (isMain) {
+  mkdirSync(OUT, { recursive: true });
+  if (process.argv.includes('--fixture')) await fixture();
+  else {
+    // CelesTrak updates about every 2 hours and refuses a second download inside that window
+    if (fresh('sats.json', 115)) console.log('sats.json: still fresh, skipped');
+    else await build('sats.json', 'https://celestrak.org/NORAD/elements/gp.php?GROUP=active&FORMAT=json', packSats);
+    // launches every run (three an hour: 3 calls each); crews change rarely, so stations once an hour (2 calls)
+    if (fresh('stations.json', 55)) console.log('stations.json: still fresh, skipped');
+    else await build('stations.json', ['https://ll.thespacedevs.com/2.3.0/space_stations/?status=1&mode=detailed', 'https://ll.thespacedevs.com/2.3.0/expeditions/?is_active=true&mode=detailed&limit=20'], packStations);
+    // boosters and rocket records change slowly: twice a day (2 calls), keeping the hour's total under Launch Library's 15
+    if (fresh('fleet.json', 715)) console.log('fleet.json: still fresh, skipped');
+    else await build('fleet.json', [`${LL}/launchers/?is_placeholder=false&ordering=-flights&limit=100&mode=detailed`, `${LL}/launcher_configurations/?active=true&limit=100&mode=detailed`], packFleet);
+    const recent = await launches();
+    await archive(Array.isArray(recent) ? recent : []);
+    // a deploy with no launches or no orbits, or with sample data in them, must not happen: fail the run, and the site keeps
+    // serving the last good deploy (the scheduled job tries again in 20 minutes)
+    const bad = ['sats.json', 'launches.json'].filter(f => { const d = readJSON(f, null); return !d || d.src === 'fixture'; });
+    if (bad.length) { console.error(`No real data for ${bad.join(' and ')}: not deploying.`); process.exitCode = 1; }
+  }
+  feeds();
 }
-feeds();

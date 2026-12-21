@@ -14,9 +14,28 @@
 //   Colour     spring green where the calendar honours it (COLOR, X-APPLE-CALENDAR-COLOR).
 //   One UID per launch, and SEQUENCE counts its moves, so updates replace rather than duplicate.
 
+import { detectScrub, historyEntry, seqOf } from './pack.mjs';
+
 export const SITE = 'https://ixora-studios.github.io/Apogee/';
 const OUTCOME = { Success: 'Launched', Failure: 'Failure', 'Partial Failure': 'Partial failure', 'In Flight': 'In flight' };
 const FIRM = new Set(['SEC', 'MIN']), TIMED = new Set(['SEC', 'MIN', 'HR']), DAYISH = new Set(['DAY']);
+const VAGUE = new Set(['M', 'MON', 'MONTH', 'Q', 'QTR', 'Q1', 'Q2', 'Q3', 'Q4', 'QUARTER']);
+const isVaguePrec = p => !!p && VAGUE.has(String(p).toUpperCase());
+
+function hadCalendarTime(entry) {
+  if (!entry || !Array.isArray(entry.seen)) return false;
+  return entry.seen.some(r => {
+    const p = r && r[2];
+    return !p || TIMED.has(p) || DAYISH.has(p);
+  });
+}
+
+function resolveScrub(l, opts) {
+  if (!opts) return null;
+  if (opts.scrub !== undefined) return opts.scrub;
+  const entry = opts.entry || (opts.history ? historyEntry(opts.history, l.id) : null);
+  return entry ? detectScrub(l, entry, opts.now ?? Date.now()) : null;
+}
 
 /** "Falcon 9 Block 5" reads as Falcon 9 in a title */
 export const shortRocket = r => (r || '').replace(/\s+Block\s*\d+[A-Z]?$/i, '').replace(/\s+v1\.\d.*$/i, '').trim();
@@ -30,8 +49,8 @@ export function eventTitle(l) {
   return t;
 }
 
-/** null when the date is too vague for a calendar */
-export function eventTimes(l) {
+/** null when the date is too vague for a calendar (unless it previously had a calendar time or scrubbed to a month/quarter) */
+export function eventTimes(l, opts) {
   const t = Date.parse(l.net); if (!isFinite(t)) return null;
   if (TIMED.has(l.prec) || !l.prec) {
     const ws = Date.parse(l.winStart), we = Date.parse(l.winEnd);
@@ -40,13 +59,22 @@ export function eventTimes(l) {
     return { allDay: false, start, end, firm: FIRM.has(l.prec) && l.status === 'Go', tentative: !(OUTCOME[l.status] || FIRM.has(l.prec) && (l.status === 'Go' || l.status === 'Hold')) };
   }
   if (DAYISH.has(l.prec)) return { allDay: true, start: t, end: t + 86400e3, firm: false, tentative: !OUTCOME[l.status] };
+  if (isVaguePrec(l.prec) && opts) {
+    const entry = opts.entry || (opts.history ? historyEntry(opts.history, l.id) : null);
+    const sc = resolveScrub(l, opts);
+    if (opts.keepVague || sc || hadCalendarTime(entry)) {
+      return { allDay: true, start: t, end: t + 86400e3, firm: false, tentative: true, vague: true };
+    }
+  }
   return null;
 }
 
-export function eventSummary(l) {
-  const base = eventTitle(l), tm = eventTimes(l);
+export function eventSummary(l, opts) {
+  const base = eventTitle(l), tm = eventTimes(l, opts);
   if (OUTCOME[l.status]) return `${OUTCOME[l.status]} · ${base}`;
   if (l.status === 'Hold') return `Hold · ${base}`;
+  const sc = resolveScrub(l, opts);
+  if (sc) return `${sc.kind === 'recycle' ? 'Recycled' : 'Scrubbed'} · ${base}`;
   if (tm && tm.allDay) return `NET · ${base}`;
   return base;
 }
@@ -68,8 +96,8 @@ function fold(line) {
 
 export function launchUrl(l) { return `${SITE}#launch/${l.id}`; }
 
-export function eventDescription(l) {
-  const tm = eventTimes(l), t = Date.parse(l.net), lines = [];
+export function eventDescription(l, opts) {
+  const tm = eventTimes(l, opts), t = Date.parse(l.net), lines = [];
   if (tm && !tm.allDay) {
     const w = isFinite(Date.parse(l.winStart)) && isFinite(Date.parse(l.winEnd)) && l.winStart !== l.winEnd ? ` · window ${hm(Date.parse(l.winStart))}–${hm(Date.parse(l.winEnd))} UTC` : '';
     lines.push(`Liftoff (T-0): ${day(t)} ${hm(t)} UTC${l.prec === 'HR' ? ', to the hour' : ''}${w}`);
@@ -91,13 +119,16 @@ export function eventLocation(l) {
 }
 
 /** VEVENT lines for one launch; seq = how many times it has moved */
-export function vevent(l, { seq = 0, stamp = Date.now(), alarms = true } = {}) {
-  const tm = eventTimes(l); if (!tm) return null;
+export function vevent(l, { seq = 0, stamp = Date.now(), alarms = true, scrub, entry, history, keepVague } = {}) {
+  const opts = { scrub, entry, history, now: stamp, keepVague };
+  const sc = resolveScrub(l, opts);
+  const resolved = { ...opts, scrub: sc };
+  const tm = eventTimes(l, resolved); if (!tm) return null;
   const L = ['BEGIN:VEVENT', `UID:${l.id}@apogee.ixora`, `DTSTAMP:${utc(stamp)}`, `SEQUENCE:${seq}`];
   if (l.updated && isFinite(Date.parse(l.updated))) L.push(`LAST-MODIFIED:${utc(Date.parse(l.updated))}`);
   if (tm.allDay) L.push(`DTSTART;VALUE=DATE:${ymd(tm.start)}`, `DTEND;VALUE=DATE:${ymd(tm.end)}`);
   else L.push(`DTSTART:${utc(tm.start)}`, `DTEND:${utc(tm.end)}`);
-  L.push(`SUMMARY:${esc(eventSummary(l))}`, `DESCRIPTION:${esc(eventDescription(l))}`, `LOCATION:${esc(eventLocation(l))}`);
+  L.push(`SUMMARY:${esc(eventSummary(l, resolved))}`, `DESCRIPTION:${esc(eventDescription(l, resolved))}`, `LOCATION:${esc(eventLocation(l))}`);
   if (l.lat != null && l.lon != null) L.push(`GEO:${l.lat.toFixed(5)};${l.lon.toFixed(5)}`);
   L.push(`URL:${launchUrl(l)}`, `CATEGORIES:${esc(['Launch', l.providerAbbr || l.provider].filter(Boolean).join(','))}`.replace(/\\,/g, ','));
   L.push('TRANSP:TRANSPARENT', `STATUS:${l.status === 'Failure' && !isFinite(Date.parse(l.net)) ? 'CANCELLED' : tm.tentative ? 'TENTATIVE' : 'CONFIRMED'}`, 'CLASS:PUBLIC', 'COLOR:springgreen');
@@ -121,21 +152,21 @@ export function calendar(events, { name = 'Apogee · launches', desc = 'Rocket l
 }
 
 /** "Open in Google Calendar" link: a one-off copy that does not follow later moves */
-export function googleTemplate(l) {
-  const tm = eventTimes(l); if (!tm) return null;
+export function googleTemplate(l, opts) {
+  const tm = eventTimes(l, opts); if (!tm) return null;
   const dates = tm.allDay ? `${ymd(tm.start)}/${ymd(tm.end)}` : `${utc(tm.start)}/${utc(tm.end)}`;
-  const q = new URLSearchParams({ action: 'TEMPLATE', text: eventSummary(l), dates, details: eventDescription(l), location: eventLocation(l) });
+  const q = new URLSearchParams({ action: 'TEMPLATE', text: eventSummary(l, opts), dates, details: eventDescription(l, opts), location: eventLocation(l) });
   return `https://calendar.google.com/calendar/render?${q.toString()}`;
 }
 
 /** The same event as a Google Calendar API resource (for the optional two-way sync) */
-export function googleEvent(l, seq = 0) {
-  const tm = eventTimes(l); if (!tm) return null;
+export function googleEvent(l, seq = 0, opts) {
+  const tm = eventTimes(l, opts); if (!tm) return null;
   const when = ms => tm.allDay ? { date: new Date(ms).toISOString().slice(0, 10) } : { dateTime: new Date(ms).toISOString(), timeZone: 'UTC' };
   const reminders = [];
   if (tm.firm && !OUTCOME[l.status]) { reminders.push({ method: 'popup', minutes: 10 }); const v = (l.vids || [])[0], ws = v && v.start ? Date.parse(v.start) : NaN, lead = isFinite(ws) ? Math.round((tm.start - ws) / 60000) : 0; if (lead >= 3 && lead <= 120 && lead !== 10) reminders.push({ method: 'popup', minutes: lead }); }
   return {
-    id: googleId(l), summary: eventSummary(l), description: eventDescription(l), location: eventLocation(l), start: when(tm.start), end: when(tm.end),
+    id: googleId(l), summary: eventSummary(l, opts), description: eventDescription(l, opts), location: eventLocation(l), start: when(tm.start), end: when(tm.end),
     transparency: 'transparent', colorId: '2', sequence: seq, status: tm.tentative ? 'tentative' : 'confirmed', source: { title: 'Apogee', url: launchUrl(l) },
     reminders: { useDefault: false, overrides: reminders }, extendedProperties: { private: { apogee: l.id } },
   };
@@ -143,7 +174,26 @@ export function googleEvent(l, seq = 0) {
 /** Google event ids use base32hex (0-9, a-v); a launch's UUID is hex, so it fits as it is */
 export const googleId = l => 'apg' + String(l.id).toLowerCase().replace(/[^0-9a-f]/g, '');
 
-export function feedFor(name, desc, launches, history, stamp) {
-  const seq = id => { const e = history && history[id]; if (!e || !e.seen) return 0; let n = 0; for (let i = 1; i < e.seen.length; i++) if (e.seen[i][1] !== e.seen[i - 1][1] || e.seen[i][3] !== e.seen[i - 1][3]) n++; return n; };
-  return calendar(launches.map(l => vevent(l, { seq: seq(l.id), stamp })), { name, desc });
+/** De-duplicate launches by ID, preferring a terminal outcome or newer `updated` timestamp while preserving order. */
+export function dedupeLaunches(launches) {
+  const byId = new Map(), order = [];
+  for (const l of launches || []) {
+    if (!l || !l.id) continue;
+    const prev = byId.get(l.id);
+    if (!prev) { byId.set(l.id, l); order.push(l.id); continue; }
+    const prevDone = !!OUTCOME[prev.status], curDone = !!OUTCOME[l.status];
+    const prevUp = Date.parse(prev.updated || ''), curUp = Date.parse(l.updated || '');
+    if ((!prevDone && curDone) || (prevDone === curDone && isFinite(curUp) && (!isFinite(prevUp) || curUp > prevUp))) {
+      byId.set(l.id, l);
+    }
+  }
+  return order.map(id => byId.get(id));
+}
+
+export function feedFor(name, desc, launches, history, stamp = Date.now()) {
+  const unique = dedupeLaunches(launches);
+  return calendar(unique.map(l => {
+    const entry = historyEntry(history, l.id);
+    return vevent(l, { seq: seqOf(entry), stamp, entry, history });
+  }), { name, desc });
 }

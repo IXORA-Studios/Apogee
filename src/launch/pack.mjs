@@ -86,18 +86,159 @@ export function packLaunch(l) {
 }
 
 /**
- * The record of how a launch's time moved: { [id]: { first: net, seen: [[observedISO, net, prec, status], ...] } }.
+ * Launch history format (versioned):
+ *   { v: 1, updated: "<ISO>", [id]: { first: net, seen: [[observedISO, net, prec, status], ...], lastSeen: "<ISO>", seq: number } }
+ * Legacy unversioned files (without v/updated) are also accepted and upgraded on write.
+ */
+export const HISTORY_VERSION = 1;
+const META_KEYS = new Set(['v', 'updated']);
+const isValidISO = s => typeof s === 'string' && !!s && isFinite(Date.parse(s));
+const maxISO = (a, b) => {
+  const am = isValidISO(a) ? Date.parse(a) : -Infinity;
+  const bm = isValidISO(b) ? Date.parse(b) : -Infinity;
+  if (!isFinite(am) && !isFinite(bm)) return '';
+  return bm > am ? b : a;
+};
+const minISO = (a, b) => {
+  const am = isValidISO(a) ? Date.parse(a) : Infinity;
+  const bm = isValidISO(b) ? Date.parse(b) : Infinity;
+  if (!isFinite(am) && !isFinite(bm)) return '';
+  return bm < am ? b : a;
+};
+
+export function isValidHistory(h) {
+  if (!h || typeof h !== 'object' || Array.isArray(h)) return false;
+  if ('v' in h && (typeof h.v !== 'number' || !isFinite(h.v) || h.v < 1)) return false;
+  if ('updated' in h && h.updated !== '' && !isValidISO(h.updated)) return false;
+  for (const [k, e] of Object.entries(h)) {
+    if (META_KEYS.has(k)) continue;
+    if (!e || typeof e !== 'object' || Array.isArray(e) || !Array.isArray(e.seen)) return false;
+  }
+  return true;
+}
+
+export function historyEntry(h, id) {
+  if (!h || typeof h !== 'object' || !id || META_KEYS.has(id)) return null;
+  const e = h[id];
+  return e && typeof e === 'object' && Array.isArray(e.seen) ? e : null;
+}
+
+export function historyCount(h) {
+  if (!isValidHistory(h)) return 0;
+  let n = 0;
+  for (const k of Object.keys(h)) if (!META_KEYS.has(k)) n++;
+  return n;
+}
+
+export function historyUpdated(h) {
+  if (!isValidHistory(h)) return '';
+  let max = isValidISO(h.updated) ? h.updated : '';
+  for (const [k, e] of Object.entries(h)) {
+    if (META_KEYS.has(k)) continue;
+    if (isValidISO(e.lastSeen)) max = maxISO(max, e.lastSeen);
+    const last = e.seen.length ? e.seen[e.seen.length - 1] : null;
+    if (last && isValidISO(last[0])) max = maxISO(max, last[0]);
+  }
+  return max;
+}
+
+export function historyUpdatedMs(h) {
+  const s = historyUpdated(h);
+  return s ? Date.parse(s) : 0;
+}
+
+/** True when `candidate` may safely replace `current` (never replaces valid non-empty history with older or empty history). */
+export function isHistoryNewer(candidate, current) {
+  if (!isValidHistory(candidate)) return false;
+  if (!isValidHistory(current) || historyCount(current) === 0) return historyCount(candidate) > 0 || !isValidHistory(current);
+  if (historyCount(candidate) === 0) return false;
+  const cMs = historyUpdatedMs(candidate), curMs = historyUpdatedMs(current);
+  if (curMs > 0 && cMs < curMs) return false;
+  if (cMs === curMs && historyCount(candidate) < historyCount(current)) return false;
+  return true;
+}
+
+/** Count calendar-significant moves (time or status changes) in a `seen` list. */
+export function countSeqChanges(seen) {
+  if (!Array.isArray(seen)) return 0;
+  let n = 0;
+  for (let i = 1; i < seen.length; i++) if (seen[i][1] !== seen[i - 1][1] || seen[i][3] !== seen[i - 1][3]) n++;
+  return n;
+}
+
+/** Monotonic calendar SEQUENCE for one launch history entry. */
+export function seqOf(e) {
+  if (!e || typeof e !== 'object') return 0;
+  const stored = typeof e.seq === 'number' && isFinite(e.seq) ? e.seq : 0;
+  return Math.max(stored, countSeqChanges(e.seen));
+}
+
+function cloneEntry(e) {
+  const seen = Array.isArray(e.seen) ? e.seen.map(r => (Array.isArray(r) ? [...r] : r)) : [];
+  const out = { first: e.first, seen, seq: seqOf(e) };
+  if (e.lastSeen) out.lastSeen = e.lastSeen;
+  return out;
+}
+
+/** Merge two history objects without losing entries, transitions or SEQUENCE progress. */
+export function mergeHistory(base, incoming) {
+  const a = isValidHistory(base) ? base : {};
+  const b = isValidHistory(incoming) ? incoming : {};
+  const out = { v: HISTORY_VERSION, updated: maxISO(historyUpdated(a), historyUpdated(b)) };
+  const ids = new Set([...Object.keys(a), ...Object.keys(b)].filter(k => !META_KEYS.has(k)));
+  for (const id of ids) {
+    const ea = historyEntry(a, id), eb = historyEntry(b, id);
+    if (!ea) { out[id] = cloneEntry(eb); continue; }
+    if (!eb) { out[id] = cloneEntry(ea); continue; }
+    const seen = [...ea.seen.map(r => [...r])];
+    for (const r of eb.seen) {
+      if (!seen.some(x => x[0] === r[0] && x[1] === r[1] && x[2] === r[2] && x[3] === r[3])) seen.push([...r]);
+    }
+    seen.sort((x, y) => Date.parse(x[0]) - Date.parse(y[0]));
+    // Remove adjacent identical (net, prec, status) duplicates introduced across overlapping copies
+    const dedup = [];
+    for (const r of seen) {
+      const prev = dedup[dedup.length - 1];
+      if (!prev || prev[1] !== r[1] || prev[2] !== r[2] || prev[3] !== r[3]) dedup.push(r);
+    }
+    const trimmed = dedup.length > 40 ? [dedup[0], ...dedup.slice(-39)] : dedup;
+    const seq = Math.max(seqOf(ea), seqOf(eb), countSeqChanges(trimmed));
+    const entry = { first: minISO(ea.first, eb.first) || ea.first || eb.first, seen: trimmed, seq };
+    const ls = maxISO(ea.lastSeen, eb.lastSeen);
+    if (ls) entry.lastSeen = ls;
+    out[id] = entry;
+  }
+  return out;
+}
+
+/**
+ * The record of how a launch's time moved: { v: 1, updated, [id]: { first: net, seen: [[observedISO, net, prec, status], ...], lastSeen, seq } }.
  * A new entry is added only when the T-0, its precision or the status changes. Launches unseen for 60 days are dropped.
  */
 export function updateHistory(hist, launches, nowISO) {
-  const h = { ...(hist || {}) }, now = Date.parse(nowISO);
-  for (const l of launches) {
-    const e = h[l.id] || { first: l.net, seen: [] }, last = e.seen[e.seen.length - 1];
-    if (!last || last[1] !== l.net || last[2] !== l.prec || last[3] !== l.status) e.seen.push([nowISO, l.net, l.prec, l.status]);
-    if (e.seen.length > 40) e.seen = [e.seen[0], ...e.seen.slice(-39)];
-    e.lastSeen = nowISO; h[l.id] = e;
+  const src = isValidHistory(hist) ? hist : {};
+  const now = Date.parse(nowISO);
+  const h = { v: HISTORY_VERSION, updated: maxISO(historyUpdated(src), nowISO) };
+  for (const [k, e] of Object.entries(src)) {
+    if (!META_KEYS.has(k)) h[k] = cloneEntry(e);
   }
-  for (const id of Object.keys(h)) if (now - Date.parse(h[id].lastSeen || h[id].first || nowISO) > 60 * 86400e3) delete h[id];
+  for (const l of launches) {
+    const e = h[l.id] || { first: l.net, seen: [], seq: 0 };
+    const last = e.seen[e.seen.length - 1];
+    let seq = seqOf(e);
+    if (!last || last[1] !== l.net || last[2] !== l.prec || last[3] !== l.status) {
+      if (last && (last[1] !== l.net || last[3] !== l.status)) seq += 1;
+      e.seen.push([nowISO, l.net, l.prec, l.status]);
+    }
+    if (e.seen.length > 40) e.seen = [e.seen[0], ...e.seen.slice(-39)];
+    e.seq = Math.max(seq, countSeqChanges(e.seen));
+    e.lastSeen = nowISO;
+    h[l.id] = e;
+  }
+  for (const id of Object.keys(h)) {
+    if (META_KEYS.has(id)) continue;
+    if (now - Date.parse(h[id].lastSeen || h[id].first || nowISO) > 60 * 86400e3) delete h[id];
+  }
   return h;
 }
 
@@ -106,4 +247,84 @@ export function slips(e) {
   if (!e || !e.seen) return 0;
   let n = 0; for (let i = 1; i < e.seen.length; i++) if (e.seen[i][1] !== e.seen[i - 1][1]) n++;
   return n;
+}
+
+// Shared scrub/recycle detection used by both the app (src/sky/launches.ts) and calendar feeds (src/launch/ics.mjs).
+const HOUR_MS = 3600e3;
+const NOT_SCRUB_CUR = new Set(['Success', 'Failure', 'Partial Failure', 'In Flight']);
+const REAL_ATTEMPT_STATUS = new Set(['Go', 'Hold', 'TBC']);
+const SCRUB_WORDS = /\b(?:scrub(?:bed|bing|s)?|st(?:ood|and(?:ing)?)[\s-]*down|recycl(?:ed|ing|es?)?|abort(?:ed|ing|s)?(?!-system\b|\s+system\b|\s+test\b))\b/i;
+const RECYCLE_WORDS = /\b(?:scrub(?:bed|bing|s)?|st(?:ood|and(?:ing)?)[\s-]*down|recycl(?:ed|ing|es?)?)\b/i;
+const SCRUB_EXPIRY_MS = 18 * HOUR_MS;
+const CLUSTER_GAP_MS = 3 * HOUR_MS;
+
+function isRealAttempt(prec, status) {
+  if (!status || !REAL_ATTEMPT_STATUS.has(status)) return false;
+  if (prec === 'SEC' || prec === 'MIN') return true;
+  if (prec === 'HR') return status === 'Go' || status === 'Hold';
+  return false;
+}
+
+/**
+ * Detect whether a launch has scrubbed (>= 6 h move) or recycled (2 h to < 6 h move) during its countdown.
+ * Single source of truth for both the app and iCalendar feeds.
+ */
+export function detectScrub(l, entry, now = Date.now()) {
+  if (!l || (l.status && NOT_SCRUB_CUR.has(l.status))) return null;
+  const cur = Date.parse(l.net);
+  if (!isFinite(cur) || now >= cur) return null;
+
+  const rawSeen = (entry && Array.isArray(entry.seen)) ? entry.seen : [];
+  const entries = rawSeen
+    .map(r => ({ at: Date.parse(r?.[0]), t: Date.parse(r?.[1]), prec: r?.[2] ?? null, status: r?.[3] ?? null }))
+    .filter(r => isFinite(r.at) && isFinite(r.t) && r.at <= now)
+    .sort((a, b) => a.at - b.at);
+  if (entries.length < 2) return null;
+
+  // Collapse transitions seen within 3 h of each other into one move (original attempt -> settled time)
+  const clusters = [];
+  for (let i = 1; i < entries.length; i++) {
+    const curE = entries[i], prevE = entries[i - 1];
+    if (curE.t === prevE.t) continue;
+    const last = clusters[clusters.length - 1];
+    if (last && curE.at - last.lastAt <= CLUSTER_GAP_MS) {
+      last.lastAt = curE.at;
+      last.settled = curE;
+    } else {
+      clusters.push({ prev: prevE, firstAt: curE.at, lastAt: curE.at, settled: curE });
+    }
+  }
+
+  // Non-future updates on the launch
+  const validUpdates = (l.updates || [])
+    .map(x => ({ t: Date.parse(x?.t), text: String(x?.text || '') }))
+    .filter(x => isFinite(x.t) && x.t <= now)
+    .sort((a, b) => b.t - a.t);
+  const latestUpdate = validUpdates[0] || null;
+
+  for (let i = clusters.length - 1; i >= 0; i--) {
+    const c = clusters[i];
+    if (!isRealAttempt(c.prev.prec, c.prev.status)) continue;
+    const pt = c.prev.t, delta = c.settled.t - pt;
+    if (delta < 2 * HOUR_MS) continue;
+    if (cur - pt < 2 * HOUR_MS) continue;
+    const atObs = c.firstAt;
+    const kind = cur - pt >= 6 * HOUR_MS ? 'scrub' : 'recycle';
+    const latestInRange = !!(latestUpdate && Math.abs(latestUpdate.t - atObs) <= SCRUB_EXPIRY_MS);
+    const windowBefore = kind === 'recycle'
+      ? (latestInRange && RECYCLE_WORDS.test(latestUpdate.text) ? 6 * HOUR_MS : HOUR_MS)
+      : (latestInRange && SCRUB_WORDS.test(latestUpdate.text) ? 6 * HOUR_MS : 3 * HOUR_MS);
+    if (atObs < pt - windowBefore || atObs > pt + 6 * HOUR_MS) continue;
+    if (now < atObs || now - atObs >= SCRUB_EXPIRY_MS) continue;
+
+    // Pick the non-future scrub/stand-down/recycle/abort update nearest the transition, expiring with the label (18 h)
+    const scrubUpdates = validUpdates.filter(x =>
+      Math.abs(x.t - atObs) <= SCRUB_EXPIRY_MS && SCRUB_WORDS.test(x.text));
+    scrubUpdates.sort((a, b) => Math.abs(a.t - atObs) - Math.abs(b.t - atObs));
+    const u = scrubUpdates[0] || null;
+    const w = u ? u.text.replace(/\s+/g, ' ').trim().split(/(?<=\.)\s/)[0].replace(/\.$/, '') : null;   /* its first sentence: the next try is said beside it */
+    const why = w && w.length > 90 ? w.slice(0, w.lastIndexOf(' ', 88)) + '…' : w;
+    return { was: pt, at: atObs, why, kind };
+  }
+  return null;
 }
