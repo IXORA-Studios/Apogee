@@ -188,9 +188,9 @@ describe('sound engine, cues, and sand (#48 G4)', () => {
     expect(eng.listening()).toBeNull();
   });
 
-  it('Finding 17 & 21: context sleeps after arming, downloads at T-60s, wakes and ticks at T-20s, evicts buffer on stop/mode change', async () => {
+  it('Finding 17 & 21: context sleeps after arming, downloads and wakes at T-10m, evicts buffer on stop/mode change', async () => {
     const t0 = Date.parse('2026-12-20T21:00:00Z');
-    vi.setSystemTime(t0 - 10 * 60e3); // T-10 min
+    vi.setSystemTime(t0 - 30 * 60e3); // T-30 min
     const audioFetches: string[] = [];
     (globalThis as any).fetch = vi.fn(async (u: string) => {
       audioFetches.push(String(u));
@@ -206,7 +206,7 @@ describe('sound engine, cues, and sand (#48 G4)', () => {
     const ctx = FakeAudioContext.instances[0];
     expect(ctx).toBeDefined();
 
-    // Not unmetered -> no download at T-10 min
+    // Not unmetered -> no download at T-30 min
     expect(audioFetches.length).toBe(0);
 
     // Context sleeps 2.5 s after arming
@@ -214,11 +214,13 @@ describe('sound engine, cues, and sand (#48 G4)', () => {
     expect(ctx.state).toBe('suspended');
     expect(ctx.suspendCalls).toBe(1);
 
-    // Advance to T-60 s -> downloads launch/score.mp3 while context stays sleeping
-    await vi.advanceTimersByTimeAsync(9 * 60e3 - 2500);
+    // Advance to T-10 min -> downloads launch/score.mp3, wakes context, and starts 500 ms tick
+    const resumesBefore = ctx.resumeCalls;
+    await vi.advanceTimersByTimeAsync(20 * 60e3 - 2500);
     expect(audioFetches.length).toBe(1);
     expect(audioFetches[0]).toMatch(/launch\/score\.mp3$/);
-    expect(ctx.state).toBe('suspended');
+    expect(ctx.state).toBe('running');
+    expect(ctx.resumeCalls).toBeGreaterThan(resumesBefore);
     expect((window as any).__apogeeSound.buffers()).toContain('launch/score.mp3');
 
     // Mode change releases old score buffer
@@ -228,14 +230,8 @@ describe('sound engine, cues, and sand (#48 G4)', () => {
     expect(audioFetches.some(u => /launch\/seq\.mp3$/.test(u))).toBe(true);
     expect((window as any).__apogeeSound.buffers()).toContain('launch/seq.mp3');
 
-    // Advance to T-20 s -> wakes context and starts 500 ms tick
-    const resumesBefore = ctx.resumeCalls;
-    await vi.advanceTimersByTimeAsync(40e3 - 10);
-    expect(ctx.state).toBe('running');
-    expect(ctx.resumeCalls).toBeGreaterThan(resumesBefore);
-
     // Advance to T-12.5 s -> playback starts
-    await vi.advanceTimersByTimeAsync(7500);
+    await vi.advanceTimersByTimeAsync(10 * 60e3 - 12500 - 10);
     expect(eng.listening()?.playing).toBe(true);
     expect(ctx.bufStarts.length).toBe(1);
 

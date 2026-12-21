@@ -280,8 +280,8 @@ export async function preview(what: 'ui' | 'events' | 'launch') {
 // file time LAUNCH_T0 = the launch's T−0. Re-timed when the launch moves; stops on a hold or a scrub; stops when the webcast opens.
 const DONE_STATUS = new Set(['Success', 'Failure', 'Partial Failure']);
 const MAX_RETIME_MS = 2 * 3600e3;
-const DL_LEAD_MS = 60e3;
-const WAKE_LEAD_MS = 20e3;
+const DL_LEAD_MS = 600e3;
+const WAKE_LEAD_MS = 600e3;
 export type ListenState = { t0: number; status: string | null; scrub?: boolean | object | null };
 interface Listen {
   armed: boolean; awake: boolean; id: string; t0: number; origT0: number; mode: 'score' | 'seq';
@@ -301,7 +301,7 @@ function isScrubbedState(id: string, cur: ListenState): boolean {
   const x = launchById(id);
   return !!(x && scrubOf(x));
 }
-function checkListen(): 'ok' | 'hold' | 'stopped' {
+function checkListen(): 'ok' | 'retimed' | 'hold' | 'stopped' {
   if (!L.armed) return 'stopped';
   const cur = L.get && L.get();
   if (!cur || !isFinite(cur.t0)) { listenStop(); return 'stopped'; }
@@ -319,6 +319,7 @@ function checkListen(): 'ok' | 'hold' | 'stopped' {
     L.t0 = cur.t0;
     if (L.src) stopSrc();
     scheduleListen();
+    return 'retimed';
   }
   return 'ok';
 }
