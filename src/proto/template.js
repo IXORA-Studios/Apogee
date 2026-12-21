@@ -267,7 +267,7 @@ ${r.hideId ? html`<button class="oeye" aria-label=${r.eyeLabel} title=${r.eyeLab
 
 </div>
 <canvas ref=${v.barRef} width="140" height="200" aria-hidden="true" style="position:absolute;right:0;top:0;bottom:0;width:70px;height:100%;pointer-events:none;display:${v.barShow}"></canvas>
-<div ref=${v.hitRef} role="scrollbar" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow=${v.barNow} aria-label="Scroll the page" onPointerDown=${v.bDown} onPointerMove=${v.bMove} onPointerUp=${v.bUp} onPointerCancel=${v.bUp} onPointerEnter=${v.bEnter} onPointerLeave=${v.bLeave} style="position:absolute;right:0;top:0;bottom:0;width:22px;touch-action:none;display:${v.barShow}"></div>
+<div role="scrollbar" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow=${v.barNow} aria-label="Scroll the page" onPointerDown=${v.bDown} onPointerMove=${v.bMove} onPointerUp=${v.bUp} onPointerCancel=${v.bUp} onPointerEnter=${v.bEnter} onPointerLeave=${v.bLeave} style="position:absolute;right:0;top:0;bottom:0;width:22px;touch-action:none;display:${v.barShow}"></div>
 </div>
 
 <nav class="tabs glass xbar" aria-label="Main" style="flex:0 0 auto;justify-content:space-around;height:76px;padding:6px 8px 10px;box-sizing:border-box;border-radius:22px 22px 0 0">

@@ -428,7 +428,7 @@ export class CloseView {
     this.alive = false; cancelAnimationFrame(this.raf); clearTimeout(this.to);
     (this.offs || []).forEach(f => f()); try { this.ro && this.ro.disconnect(); } catch (e) {}
     this.host.classList.remove('gc-on', 'gc-split'); this.cv.remove(); this.ov.remove(); this.hud.remove();
-    if (this.crEl) this.crEl.remove(); if (this.promptEl) this.promptEl.remove(); if (this.paneEls) this.paneEls.forEach(e => e.remove()); if (this.img) { try { this.img.dispose(); } catch (e) {} this.img = null; }
+    if (this.crEl) this.crEl.remove(); if (this.promptEl) this.promptEl.remove(); if (this.paneEls) this.paneEls.forEach(e => e.remove()); if (this.img) { try { this.img.dispose(); } catch (e) {} this.img = null; } if (this.sb) { try { this.sb.dispose(); } catch (e) {} this.sb = null; }
     const x = this.gl && this.gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext();
   }
   // ---------------- the flight ----------------

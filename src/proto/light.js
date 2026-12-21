@@ -8,7 +8,7 @@ export default {
   // ---- the one light ----
   rel(e) { const r = this.rootEl.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; },
   measure() {
-    const root = this.rootEl; if (!root) return; const r = root.getBoundingClientRect(); this.rw = r.width; this.rh = r.height;
+    const root = this.rootEl; if (!root) return; const r = root.getBoundingClientRect(); this.rw = r.width;
     this.lit = Array.from(root.querySelectorAll('[data-lit]')).map(el => { const b = el.getBoundingClientRect(); return { el, x: b.left - r.left + b.width / 2, y: b.top - r.top + b.height / 2, k: el._lk || '' }; });
     for (const key in this.swEl) { const c = this.swEl[key]; if (c && c.isConnected) { const b = c.getBoundingClientRect(); this.sw[key] = this.sw[key] || {}; this.sw[key].cx = b.left - r.left + b.width / 2; this.sw[key].cy = b.top - r.top + b.height / 2; this.sw[key].sk = ''; } }
     this.barOff = null;   // the scroll bar's place, measured again with everything else
@@ -213,5 +213,4 @@ export default {
     };
     bead(y1 + R, [spec[0], spec[1]]); bead(y2 - R, [spec[3], spec[4]]);
   },
-  bodyTop() { if (!this.bodyEl || !this.rootEl) return 0; return this.bodyEl.getBoundingClientRect().top - this.rootEl.getBoundingClientRect().top; },
 };

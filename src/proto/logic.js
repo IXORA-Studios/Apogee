@@ -35,7 +35,7 @@ export class Logic extends Component {
   constructor(p) {
     super(p);
     let seen = false; try { seen = localStorage.getItem('apogee.fuseHelp') === '1'; } catch (e) {}
-    this.state = { now: Date.now(), start: Date.now(), watched: {}, lead: 0, leadFrom: 0, leadN: 0, sel: null, note: '', sheet: false, passAlert: true, skyPreview: false, skyLeft: false, movedSeen: false, amb: false, helpOpen: !seen, sub: false, pad: null, texOn: false, skyStart: Date.now(), barNow: 0, idle: false };
+    this.state = { now: Date.now(), start: Date.now(), watched: {}, lead: 0, leadFrom: 0, leadN: 0, sel: null, note: '', sheet: false, passAlert: true, skyPreview: false, skyLeft: false, movedSeen: false, amb: false, helpOpen: !seen, pad: null, texOn: false, skyStart: Date.now(), barNow: 0, idle: false };
     try { this.state.hide = JSON.parse(localStorage.getItem('apogee.hide') || '{}') || {}; } catch (e) { this.state.hide = {}; }
     this.state.shell = -1;
     this.state.tab = TAB_OF_PROP(this.props.tab); this.stacks = {}; this.lazy = {}; this.state.osel = 'iss'; this.state.gmenu = false; try { const gm0 = localStorage.getItem('apogee.globe'); this.state.gmode = ['ixora', 'earth', 'graphite'].includes(gm0) ? gm0 : null; } catch (e) { this.state.gmode = null; } this.state.follow = false; this.state.gTouched = false;
@@ -47,6 +47,7 @@ export class Logic extends Component {
     this.eco = (() => { try { const n = navigator; return (n.hardwareConcurrency || 8) <= 4 || (n.deviceMemory || 8) <= 4 || !!(n.connection && n.connection.saveData); } catch (e) { return false; } })();
     this.ecoFrost = lowFrostSignals(navigator, false);
     this.ecoBat = false;
+    this.onScroll = () => { this.mDirty = true; this.kick(); };
   }
   componentDidMount() {
     this.lastAlert = 0;
@@ -92,7 +93,6 @@ export class Logic extends Component {
     if (this.state.tab === 'explore') this.loadExplore();
     this.onFs = () => { if (!document.fullscreenElement && this.state.amb) this.exitAmb(); };
     document.addEventListener('fullscreenchange', this.onFs);
-    this.onScroll = () => { this.mDirty = true; this.kick(); };
     if (this.bodyEl) this.bodyEl.addEventListener('scroll', this.onScroll, { passive: true });
     try { this.ro = new ResizeObserver(() => { this.mDirty = true; this.queueLimb(); }); if (this.rootEl) this.ro.observe(this.rootEl); if (this.limbEl) this.ro.observe(this.limbEl); } catch (e) {}
     this.vis = true;
@@ -111,7 +111,7 @@ export class Logic extends Component {
     };
     this.lloop = loop; this.raf = requestAnimationFrame(loop);
   }
-  componentWillUnmount() { this.cleanupMotion && this.cleanupMotion(); window.removeEventListener('keydown', this.onPalKey, true); window.removeEventListener('pointerdown', this.onPalPress, true); window.removeEventListener('popstate', this.onHist); window.removeEventListener('hashchange', this.onHist); this.offTips && this.offTips(); this.offSnd && this.offSnd(); this.offFirst && this.offFirst(); clearTimeout(this.lto); clearTimeout(this.gTo); window.removeEventListener('resize', this.onDoorResize); this.offIn && this.offIn(); this.offHome && this.offHome(); this.offSt && this.offSt(); this.offLL && this.offLL(); this.offCat && this.offCat(); clearInterval(this.iv); clearTimeout(this.nt); cancelAnimationFrame(this.raf); cancelAnimationFrame(this.lr); cancelAnimationFrame(this.lq); this.fx && this.fx.remove(); this.fx = null; this.gStop(); clearTimeout(this.idT); this.limbTok = -1; window.removeEventListener('keydown', this.onKey); document.removeEventListener('fullscreenchange', this.onFs); if (this.bodyEl) this.bodyEl.removeEventListener('scroll', this.onScroll); try { this.ro && this.ro.disconnect(); this.io && this.io.disconnect(); } catch (e) {} this.releaseWake(); document.removeEventListener("scroll", this.onScFrost, { capture: true }); }
+  componentWillUnmount() { this.cleanupMotion && this.cleanupMotion(); setNavHandler(null); setPaletteHandler(null); window.removeEventListener('keydown', this.onPalKey, true); window.removeEventListener('pointerdown', this.onPalPress, true); window.removeEventListener('popstate', this.onHist); window.removeEventListener('hashchange', this.onHist); this.offTips && this.offTips(); this.offSnd && this.offSnd(); this.offFirst && this.offFirst(); this.offWW && this.offWW(); clearTimeout(this.lto); clearTimeout(this.gTo); clearTimeout(this.zhT); window.removeEventListener('resize', this.onDoorResize); this.offIn && this.offIn(); this.offHome && this.offHome(); this.offSt && this.offSt(); this.offLL && this.offLL(); this.offCat && this.offCat(); clearInterval(this.iv); clearTimeout(this.nt); cancelAnimationFrame(this.raf); cancelAnimationFrame(this.lr); cancelAnimationFrame(this.lq); this.fx && this.fx.remove(); this.fx = null; this.gStop(); clearTimeout(this.idT); this.limbTok = -1; window.removeEventListener('keydown', this.onKey); document.removeEventListener('fullscreenchange', this.onFs); if (this.bodyEl) this.bodyEl.removeEventListener('scroll', this.onScroll); if (this.sideEl) { this.sideEl.removeEventListener('scroll', this.onScroll); this.sideEl = null; } try { this.ro && this.ro.disconnect(); this.io && this.io.disconnect(); this.fzRO && this.fzRO.disconnect(); } catch (e) {} this.fzRO = null; this.releaseWake(); document.removeEventListener("scroll", this.onScFrost, { capture: true }); }
   componentDidUpdate(pp) {
     if (this.state.rpm && ((this.state.tab || 'now') !== 'orbit' || !String(this.state.osel || '').startsWith('L:'))) this.exitRp();
     if (pp.tab !== this.props.tab && this.props.tab && TAB_OF_PROP(this.props.tab) !== this.state.tab) this.setState({ tab: TAB_OF_PROP(this.props.tab) });
