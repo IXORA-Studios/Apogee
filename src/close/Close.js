@@ -413,7 +413,7 @@ export class CloseView {
   // ---------------- open, leave ----------------
   /** from: { lon, lat, R (px), cy (px) }; how: { ship: fly in to the ship } or { grab: pointer event to continue as a tilt } */
   open(from, how = {}) {
-    this.size(); this.oy = 1 - 2 * (from.cy / this.H); this.oy = -this.oy; // the flat globe sits a little below centre
+    this.size(); this.ins = this.api.inset ? this.api.inset() : null; this.oy = 1 - 2 * (from.cy / this.H); this.oy = -this.oy; // the flat globe sits a little below centre
     snap(this.lon, from.lon); snap(this.lat, from.lat); snap(this.ld, CloseView.ldFor(from.R, this.H)); snap(this.tilt, 0); snap(this.head, 0); this.alt = 0; this.focus = null;
     this.from = from; this.alive = true; this.leaving = false; this.fadeIn = 0; this.cv.style.opacity = this.ov.style.opacity = '0'; this.hud.style.opacity = '0';
     this.host.classList.add('gc-on');
