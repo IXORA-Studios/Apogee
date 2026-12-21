@@ -16,6 +16,7 @@ export type History = Record<string, { first: string; seen: [string, string, str
 
 let list: Launch[] | null = null, recent: Launch[] = [], hist: History = {}, feeds: { id: string; name: string; n: number }[] = [];
 let at = '', src = '', live: Record<string, number> = {};
+let histOk = false, histAt = '';
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach(f => f());
 export const launchesAt = () => at;
@@ -58,24 +59,70 @@ function take(d: any) {
   list = ok.launches; recent = ok.recent; at = d.at || ''; src = String(d.src || '');
   return true;
 }
+function validHistory(h: any): h is History {
+  return !!h && typeof h === 'object' && !Array.isArray(h);
+}
+function historyTimestamp(h: History): string {
+  let max = '';
+  for (const e of Object.values(h)) {
+    if (!e || typeof e !== 'object') continue;
+    if (typeof e.lastSeen === 'string' && e.lastSeen > max) max = e.lastSeen;
+    const last = Array.isArray(e.seen) && e.seen.length ? e.seen[e.seen.length - 1] : null;
+    if (last && typeof last[0] === 'string' && last[0] > max) max = last[0];
+  }
+  return max;
+}
+function historyNeedsRefresh(): boolean {
+  if (!histOk || !Object.keys(hist).length) return true;
+  if (at && (!histAt || histAt < at)) return true;
+  return false;
+}
+async function fetchHistory(): Promise<boolean> {
+  try {
+    const r = await fetch('data/launch-history.json', { cache: 'no-cache' });
+    if (!r.ok) return false;
+    const h = await r.json();
+    if (!validHistory(h)) return false;
+    const hAt = historyTimestamp(h);
+    if (hAt && hAt > histAt) histAt = hAt;
+    hist = mergeHist(h, hist);
+    histOk = true;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function loadLaunches(url = 'data/launches.json') {
   try {
     const [d, h, c] = await Promise.all([
       fetch(url, { cache: 'no-cache' }).then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status))))),
-      fetch('data/launch-history.json', { cache: 'no-cache' }).then(r => (r.ok ? r.json() : {})).catch(() => ({})),
+      fetch('data/launch-history.json', { cache: 'no-cache' }).then(r => (r.ok ? r.json() : null)).catch(() => null),
       fetch('cal/index.json', { cache: 'no-cache' }).then(r => (r.ok ? r.json() : { feeds: [] })).catch(() => ({ feeds: [] })),
     ]);
-    take(d); hist = h || {}; feeds = c.feeds || []; emit();
+    take(d);
+    if (validHistory(h)) { hist = mergeHist(h, hist); histAt = historyTimestamp(h); histOk = true; }
+    else { histOk = false; }
+    feeds = c.feeds || [];
+    emit();
   } catch (e) { console.warn('Apogee: no launch data', e); }
   setInterval(() => reload(url), 10 * 60e3);
   setInterval(() => nearT0(false), 30e3); nearT0(false);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { reload(url); nearT0(true); } });
 }
-async function reload(url: string) {
+export async function reload(url = 'data/launches.json') {
+  let changed = false;
   try {
-    const r = await fetch(url, { cache: 'no-cache' }); if (!r.ok) return; const d = await r.json();
-    if (take(d)) { const h = await fetch('data/launch-history.json', { cache: 'no-cache' }).then(x => (x.ok ? x.json() : null)).catch(() => null); if (h) hist = mergeHist(h, hist); emit(); }
+    const r = await fetch(url, { cache: 'no-cache' });
+    if (r.ok) {
+      const d = await r.json();
+      if (take(d)) changed = true;
+    }
   } catch { /* offline: keep what we have */ }
+  if (changed || historyNeedsRefresh()) {
+    if (await fetchHistory()) changed = true;
+  }
+  if (changed) emit();
 }
 
 // Near T-0 the 20-minute file is too slow, so the page asks Launch Library itself at key checkpoints around the
@@ -294,44 +341,111 @@ const shortSite = (l: Launch) => {
   return [loc, pad].filter(Boolean).join(' ');
 };
 
+const NOT_SCRUB_CUR = new Set(['Success', 'Failure', 'Partial Failure', 'In Flight']);
+const REAL_ATTEMPT_STATUS = new Set(['Go', 'Hold', 'TBC']);
+const SCRUB_WORDS = /\b(?:scrub(?:bed|bing|s)?|st(?:ood|and(?:ing)?)[\s-]*down|recycl(?:ed|ing|es?)?|abort(?:ed|ing|s)?(?!-system\b|\s+system\b|\s+test\b))\b/i;
+const RECYCLE_WORDS = /\b(?:scrub(?:bed|bing|s)?|st(?:ood|and(?:ing)?)[\s-]*down|recycl(?:ed|ing|es?)?)\b/i;
+const SCRUB_EXPIRY_MS = 18 * HOUR_MS;
+const CLUSTER_GAP_MS = 3 * HOUR_MS;
+
+function isRealAttempt(prec: string | null | undefined, status: string | null | undefined): boolean {
+  if (!status || !REAL_ATTEMPT_STATUS.has(status)) return false;
+  if (prec === 'SEC' || prec === 'MIN') return true;
+  if (prec === 'HR') return status === 'Go' || status === 'Hold';
+  return false;
+}
+
 /** Up to `n` coming launches as Now-page events; `off` is seconds after `start` (ms). */
-/** a scrub: Launch Library has no "scrubbed" status; a scrubbed launch just gets a new time (often a day later) and
- *  goes back to TBC or Go. So: the time moved 6 h or more later, the move was seen around that attempt's countdown
- *  (3 h before its T-0 to 6 h after: the history file can take a while to catch it), and it happened within the last 18 h. Returns when the attempt was, and the
- *  reason when Launch Library's latest note gives one. */
-export function scrubOf(l: Launch, now = Date.now()): { was: number; at: number; why: string | null } | null {
-  const e = hist[l.id] as any, seen = (e && e.seen) || [], cur = Date.parse(l.net);
-  for (let i = seen.length - 1; i > 0; i--) {
-    const at = Date.parse(seen[i][0]), t = Date.parse(seen[i][1]), pt = Date.parse(seen[i - 1][1]);
-    if (!(t - pt >= 6 * 3600e3) || Math.abs(t - cur) > 3600e3) continue;
-    if (at >= pt - 3 * 3600e3 && at <= pt + 6 * 3600e3 && now - at < 18 * 3600e3) {
-      const u = ((l as any).updates || []).find((x: any) => now - Date.parse(x.t) < 12 * 3600e3 && /scrub|stand(ing)? down|abort|leak|weather|recycl/i.test(x.text || ''));
-      const w = u ? String(u.text).replace(/\s+/g, ' ').trim().split(/(?<=\.)\s/)[0].replace(/\.$/, '') : null;   /* its first sentence: the next try is said beside it */
-      return { was: pt, at, why: w && w.length > 90 ? w.slice(0, w.lastIndexOf(' ', 88)) + '…' : w };
+/** a scrub or recycle: Launch Library has no "scrubbed" status; a scrubbed launch moves to a new time and returns to
+ *  TBC/Go. A real attempt (SEC/MIN, or HR when Go/Hold; status Go/Hold/TBC) that moved >= 6 h later during its
+ *  countdown is a scrub; 2 h to < 6 h is a recycle. Transitions within 3 h are collapsed into one move, the label
+ *  stays through later refinements until 18 h have passed or the next attempt's T-0 arrives, and future-dated records
+ *  are ignored. */
+export function scrubOf(l: Launch, now = Date.now()): { was: number; at: number; why: string | null; kind: 'scrub' | 'recycle' } | null {
+  if (l.status && NOT_SCRUB_CUR.has(l.status)) return null;
+  const cur = Date.parse(l.net);
+  if (!isFinite(cur) || now >= cur) return null;
+
+  const e = hist[l.id] as any, rawSeen = (e && Array.isArray(e.seen)) ? e.seen : [];
+  type SeenEntry = { at: number; t: number; prec: string | null; status: string | null };
+  const entries: SeenEntry[] = rawSeen
+    .map((r: any) => ({ at: Date.parse(r?.[0]), t: Date.parse(r?.[1]), prec: r?.[2] ?? null, status: r?.[3] ?? null }))
+    .filter((r: SeenEntry) => isFinite(r.at) && isFinite(r.t) && r.at <= now)
+    .sort((a: SeenEntry, b: SeenEntry) => a.at - b.at);
+  if (entries.length < 2) return null;
+
+  // Collapse transitions seen within 3 h of each other into one move (original attempt -> settled time)
+  type Cluster = { prev: SeenEntry; firstAt: number; lastAt: number; settled: SeenEntry };
+  const clusters: Cluster[] = [];
+  for (let i = 1; i < entries.length; i++) {
+    const curE = entries[i], prevE = entries[i - 1];
+    if (curE.t === prevE.t) continue;
+    const last = clusters[clusters.length - 1];
+    if (last && curE.at - last.lastAt <= CLUSTER_GAP_MS) {
+      last.lastAt = curE.at;
+      last.settled = curE;
+    } else {
+      clusters.push({ prev: prevE, firstAt: curE.at, lastAt: curE.at, settled: curE });
     }
+  }
+
+  // Non-future updates on the launch
+  const validUpdates = ((l as any).updates || [])
+    .map((x: any) => ({ t: Date.parse(x?.t), text: String(x?.text || '') }))
+    .filter((x: { t: number; text: string }) => isFinite(x.t) && x.t <= now)
+    .sort((a: { t: number }, b: { t: number }) => b.t - a.t);
+  const latestUpdate = validUpdates[0] || null;
+
+  for (let i = clusters.length - 1; i >= 0; i--) {
+    const c = clusters[i];
+    if (!isRealAttempt(c.prev.prec, c.prev.status)) continue;
+    const pt = c.prev.t, delta = c.settled.t - pt;
+    if (delta < 2 * HOUR_MS) continue;
+    if (cur - pt < 2 * HOUR_MS) continue;
+    const atObs = c.firstAt;
+    const kind: 'scrub' | 'recycle' = cur - pt >= 6 * HOUR_MS ? 'scrub' : 'recycle';
+    const latestInRange = !!(latestUpdate && Math.abs(latestUpdate.t - atObs) <= SCRUB_EXPIRY_MS);
+    const windowBefore = kind === 'recycle'
+      ? (latestInRange && RECYCLE_WORDS.test(latestUpdate!.text) ? 6 * HOUR_MS : HOUR_MS)
+      : (latestInRange && SCRUB_WORDS.test(latestUpdate!.text) ? 6 * HOUR_MS : 3 * HOUR_MS);
+    if (atObs < pt - windowBefore || atObs > pt + 6 * HOUR_MS) continue;
+    if (now < atObs || now - atObs >= SCRUB_EXPIRY_MS) continue;
+
+    // Pick the non-future scrub/stand-down/recycle/abort update nearest the transition, expiring with the label (18 h)
+    const scrubUpdates = validUpdates.filter((x: { t: number; text: string }) =>
+      Math.abs(x.t - atObs) <= SCRUB_EXPIRY_MS && SCRUB_WORDS.test(x.text));
+    scrubUpdates.sort((a: { t: number }, b: { t: number }) => Math.abs(a.t - atObs) - Math.abs(b.t - atObs));
+    const u = scrubUpdates[0] || null;
+    const w = u ? u.text.replace(/\s+/g, ' ').trim().split(/(?<=\.)\s/)[0].replace(/\.$/, '') : null;   /* its first sentence: the next try is said beside it */
+    const why = w && w.length > 90 ? w.slice(0, w.lastIndexOf(' ', 88)) + '…' : w;
+    return { was: pt, at: atObs, why, kind };
   }
   return null;
 }
 
 export function liveEvents(start: number, now = Date.now(), n = 4) {
   if (!list) return null;
+  const hasFuture = list.some(l => { const t = Date.parse(l.net); return isFinite(t) && t > now; });
   const out = [];
   for (const l of list) {
     const t = Date.parse(l.net);
     if (!isFinite(t) || t < now - 2 * 3600e3) continue;
+    const st = l.status || '';
+    // A launch more than 20 min past T-0 with no outcome and not In Flight, Hold or live yields the hero to the next future launch
+    if (hasFuture && now - t > 20 * 60e3 && st !== 'In Flight' && st !== 'Hold' && !l.live) continue;
     const [tz, tzn] = zone(l.tz, t), rem = (t - now) / 1000;
     const crewed = /human|crew/i.test(l.missionType || '') || /crew|soyuz|shenzhou|axiom/i.test(l.mission || '');
-    const st = l.status || '';
+    const sc0 = scrubOf(l, now);
     const base = st === 'Hold' ? 'hold' : st === 'In Flight' || l.live && rem < 0 ? 'live'
-      : st === 'Go' && rem < 3600 ? 'go' : scrubOf(l, now) ? 'scrub' : st === 'Go' && (l.prec === 'SEC' || l.prec === 'MIN') ? 'conf' : 'net';
-    const sc = base === 'scrub' ? scrubOf(l, now) : null;
+      : st === 'Go' && rem < 3600 ? 'go' : sc0 ? 'scrub' : st === 'Go' && (l.prec === 'SEC' || l.prec === 'MIN') ? 'conf' : 'net';
+    const sc = base === 'scrub' ? sc0 : null;
     // no announced payload (common for Chinese launches): name it by its rocket, and credit the operator
     const unknown = !l.mission || /unknown|undisclosed|tbd|classified payload/i.test(l.mission);
     out.push({
       id: 'll:' + l.id, name: unknown ? (l.rocket || l.name.split('|')[0].trim()) : l.mission,
       vehicle: unknown ? (l.providerAbbr || l.provider || 'Launch') : (shortRocket(l.rocket) || l.provider || 'Rocket'), site: shortSite(l),
       pad: (l.site || '').split(',')[0].toUpperCase(), lat: l.lat ?? 0, lon: l.lon ?? 0, tz, tzn,
-      glyph: crewed ? 'ic-station' : 'ic-rocket', off: (t - start) / 1000, base, provider: l.provider, statusName: l.statusName, scrubWhy: sc ? sc.why : null, live: true,
+      glyph: crewed ? 'ic-station' : 'ic-rocket', off: (t - start) / 1000, base, provider: l.provider, statusName: l.statusName, scrubWhy: sc ? sc.why : null, scrubKind: sc ? sc.kind : null, live: true,
     });
     if (out.length >= n) break;
   }

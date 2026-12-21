@@ -69,7 +69,7 @@ export default {
     const day = sky ? '' : this.siteDay(tms, ev.tz);
     // your own day is named whenever it isn't the pad's day (21:36 in Florida is 01:36 Sunday in Berlin)
     const lday = this.dayStr(td) + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][td.getMonth()], yours = (lday === day ? '' : this.dayStr(td).split(' ')[0] + ' ') + localT + ' your time';
-    const words = { net: 'NET', conf: 'Confirmed', moved: 'Moved', go: 'Go', hold: 'Hold', live: 'Liftoff', scrub: 'Scrubbed', sky: up ? 'Overhead' : 'Look ' + Lb.r };
+    const words = { net: 'NET', conf: 'Confirmed', moved: 'Moved', go: 'Go', hold: 'Hold', live: 'Liftoff', scrub: ev.scrubKind === 'recycle' ? 'Recycled' : 'Scrubbed', sky: up ? 'Overhead' : 'Look ' + Lb.r };
     const details = {
       net: 'No earlier than ' + day + ', ' + siteT + ' ' + (ev.tzn || '') + ' \u00b7 ' + yours,
       conf: day + ' · ' + siteT + ' ' + (ev.tzn || '') + ' · ' + yours,
@@ -77,7 +77,7 @@ export default {
       go: 'Final hour · window opens ' + siteT + ' ' + (ev.tzn || ''),
       hold: ev.live ? 'Holding · a new time follows when the team sets it' : 'Holding at T−00:09:30 · new time to come',
       live: 'Lifted off ' + siteT + ' ' + (ev.tzn || ''),
-      scrub: (ev.live ? (ev.scrubWhy ? ev.scrubWhy.replace(/\.$/, '') : 'Stood down for today') : 'Weather') + ' · next attempt NET ' + day + ', ' + siteT + ' ' + (ev.tzn || '') + (ev.live ? ' · ' + yours : ''),
+      scrub: (ev.live ? (ev.scrubWhy ? ev.scrubWhy.replace(/\.$/, '') : ev.scrubKind === 'recycle' ? 'Recycled' : 'Stood down') : 'Weather') + ' · next attempt NET ' + day + ', ' + siteT + ' ' + (ev.tzn || '') + (ev.live ? ' · ' + yours : ''),
       sky: 'Rises ' + localT + ' · ' + Math.max(1, Math.round(pDur / 60)) + ' min overhead · ' + Lb.he + '° high'
     };
     const cut = { net: '', conf: '', moved: 'pearl', go: 'lit', hold: 'amb', live: 'lit', scrub: 'rose', sky: 'lit' }[status];
