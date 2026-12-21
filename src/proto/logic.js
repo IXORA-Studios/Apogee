@@ -14,6 +14,14 @@ import { installTips } from '../tips.js';
 import { TAB_OF_PROP } from './shared.js';
 const FROSTED = '.body, .lmain, .lside, .xwrap, .sidein';
 export { DEFAULTS, OPTIONS } from './shared.js';
+/** Narrower low-power test for dropping frost to opaque fills (.lowp): Data Saver, battery <= 20% off charger, <= 2 cores, or <= 2 GB RAM. */
+export function lowFrostSignals(n, ecoBat = false) {
+  try {
+    const cores = n && typeof n.hardwareConcurrency === 'number' && n.hardwareConcurrency > 0 ? n.hardwareConcurrency : 8;
+    const mem = n && typeof n.deviceMemory === 'number' && n.deviceMemory > 0 ? n.deviceMemory : 8;
+    return !!(ecoBat || cores <= 2 || mem <= 2 || (n && n.connection && n.connection.saveData));
+  } catch (e) { return !!ecoBat; }
+}
 import routes from './routes.js';
 import globe from './globe.js';
 import settings from './settings.js';
@@ -35,8 +43,9 @@ export class Logic extends Component {
     // the one light: the system, then the pointer (a tap places it), then rest at the top left, breathing on a 10 s cycle
     this.L = { x: 60, y: 40 }; this.T = { x: 60, y: 40 }; this.lz = 330; this.inside = false; this.lastPointer = -1e9; this.placed = null; this.t = 0;
     this.sw = {}; this.swEl = {}; this.lit = []; this.mDirty = true;
-    // low-power devices (few cores, little memory, data saver, a low battery off the charger) get calmer, slower passive motion and opaque fallback fills
+    // low-power devices (few cores, little memory, data saver, a low battery off the charger) get calmer, slower passive motion
     this.eco = (() => { try { const n = navigator; return (n.hardwareConcurrency || 8) <= 4 || (n.deviceMemory || 8) <= 4 || !!(n.connection && n.connection.saveData); } catch (e) { return false; } })();
+    this.ecoFrost = lowFrostSignals(navigator, false);
     this.ecoBat = false;
   }
   componentDidMount() {
@@ -118,6 +127,7 @@ export class Logic extends Component {
   }
   motionOn() { const r = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); return (this.props.motion ?? true) && !this.reduce && !r; }
   lowPower() { return !!(this.eco || this.ecoBat); }
+  lowFrost() { return !!(this.ecoFrost || this.ecoBat); }
   // wake the sleeping loops at once (a touch, a key, a new state)
   kick() { if (this.lto && this.lloop) { clearTimeout(this.lto); this.lto = 0; this.raf = requestAnimationFrame(this.lloop); } this.gKick(); }
   poke() { if (!this.state.amb) return; if (this.state.idle) this.setState({ idle: false }); clearTimeout(this.idT); this.idT = setTimeout(() => { if (this.state.amb) this.setState({ idle: true }); }, 2600); }
