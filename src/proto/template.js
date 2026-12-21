@@ -360,7 +360,7 @@ ${v.fbOpen ? html`
 <div class="fbchips" role="radiogroup" aria-label="What is it?">${v.fbTopics.map((c) => html`<button class="lchip ${c.on === 'true' ? 'sunk on' : 'raised'}" data-lit="1" role="radio" aria-checked=${c.on} onClick=${c.pick}>${c.label}</button>`)}</div>
 <textarea class="sunk fbta" aria-label="Your feedback" maxlength="2000" rows="6" placeholder="What would make Apogee better, or what went wrong?" value=${v.fbText} onInput=${v.fbInput}></textarea>
 <div class="fbrow"><label class="fbchk"><input type="checkbox" checked=${v.fbDetails === 'true'} onChange=${v.fbToggleDetails}/><span>Include app details: version, browser, system, device type, page.</span></label><span class="mono">${v.fbCount}</span></div>
-<div style="display:flex;gap:14px;align-items:center;margin-top:14px;flex-wrap:wrap"><span class="pfloor"><button class="raised key" data-lit="1" data-snd="confirm" disabled=${!v.fbCanSend} onClick=${v.fbSend}>${v.fbRelay ? 'Send' : 'Open on GitHub'}</button></span><span style="font-size:13px;color:var(--ink2)" role="status">${v.fbDone}</span></div>
+<div style="display:flex;gap:14px;align-items:center;margin-top:14px;flex-wrap:wrap"><span class="pfloor"><button class="raised key" data-lit="1" data-snd="confirm" disabled=${!v.fbCanSend} onClick=${v.fbSend}>${v.fbRelay ? (v.fbSent ? 'Sent' : 'Send') : 'Open on GitHub'}</button></span><span style="font-size:13px;color:var(--ink2)" role="status">${v.fbDone}</span></div>
 </div>
 </div>
 ` : null}

@@ -477,7 +477,7 @@ export default {
 
   openAbout() { this._openPanel('about'); },
   closeAbout() { this._closePanel('about', false); },
-  openFb() { this._openPanel('fb', { fbDone: '' }); crumb('note', 'feedback opened'); },
+  openFb() { this._openPanel('fb', { fbDone: '', fbSent: false }); crumb('note', 'feedback opened'); },
   closeFb() { this._closePanel('fb', false); },
 
   cleanupMotion() {
