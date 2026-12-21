@@ -8,6 +8,7 @@ import { onHome } from '../sky/passes';
 import { onStations } from '../sky/stations';
 import { onInstallable } from '../app-update';
 import { onSound, onFirstSound } from '../sound/engine';
+import { checkWatchAlerts } from '../launch/alerts.js';
 import { setNavHandler, setPaletteHandler, tabFromHash } from '../nav.js';
 import { installTips } from '../tips.js';
 import { TAB_OF_PROP } from './shared.js';
@@ -36,7 +37,8 @@ export class Logic extends Component {
     this.sw = {}; this.swEl = {}; this.lit = []; this.mDirty = true;
   }
   componentDidMount() {
-    this.offLL = onLaunches(() => this.forceUpdate()); this.offSnd = onSound(() => this.forceUpdate()); this.offFirst = onFirstSound(() => setTimeout(() => { if (!this.state.note) this.say('Sounds on. Change them in More \u2192 Sound.'); }, 400)); /* never over a message the tap itself asked for */
+    this.lastAlert = 0;
+    this.offLL = onLaunches(() => { checkWatchAlerts(); this.forceUpdate(); }); this.offSnd = onSound(() => this.forceUpdate()); this.offFirst = onFirstSound(() => setTimeout(() => { if (!this.state.note) this.say('Sounds on. Change them in More \u2192 Sound.'); }, 400)); /* never over a message the tap itself asked for */
     this.offWW = onWatch(() => this.forceUpdate());
     this.offHome = onHome(() => { this.pg = null; this.pgK = null; this.forceUpdate(); });
     this.onDoorResize = () => { this.rootEl && this.rootEl.querySelectorAll('.xhead, .xbar').forEach(b => { b._dx = null; }); this.placeDoor(); requestAnimationFrame(() => this.placeDoor()); }; window.addEventListener('resize', this.onDoorResize); requestAnimationFrame(() => this.placeDoor());
@@ -47,7 +49,11 @@ export class Logic extends Component {
     this.offSt = onStations(() => { this.OB = null; this.forceUpdate(); });
     this.offCat = onCatalog(() => { this.OB = null; this.gK = ''; this.forceUpdate(); });
     this.reduce = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
-    this.iv = setInterval(() => { if (!document.hidden) this.setState({ now: Date.now() }); }, 1000);
+    this.iv = setInterval(() => {
+      const now = Date.now();
+      if (!document.hidden) this.setState({ now });
+      if (now - (this.lastAlert || 0) >= 15000) { this.lastAlert = now; checkWatchAlerts(now); }
+    }, 1000);
     this.onKey = e => { this.poke(); if (e.key === 'Escape' && this.state.rpm) { this.exitRp(); return; } if (e.key === 'Escape' && (this.state.about || this.state.snd || this.state.fb)) { if (this.state.about) this.closeAbout(); if (this.state.fb) this.closeFb(); if (this.state.snd) this.setState({ snd: false }); return; } if (e.key === 'Escape' && (this.state.more || this.state.ddOpen)) { if (this.state.more) this.closeMore(); if (this.state.ddOpen) this.setState({ ddOpen: false }); return; } if (e.key === 'Escape' && this.state.gmenu) { this.setState({ gmenu: false }); return; } if (e.key === 'Escape' && (this.state.amb || this.state.sheet)) { if (this.state.amb) this.exitAmb(); this.setState({ sheet: false }); return; }
       const typing = e.target && e.target.closest && e.target.closest('input, textarea, select, [contenteditable]'); if (typing || this.state.tab !== 'orbit' || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === 'Escape') this.deselect(); else if ((e.key === '+' || e.key === '=') && this.gv) this.gZoomTo((this.gv.zt || 1) * 1.6); else if (e.key === '-' && this.gv) this.gZoomTo((this.gv.zt || 1) / 1.6); else if (e.key === '0' && this.gv) this.gZoomTo(1); };
