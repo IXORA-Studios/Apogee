@@ -2,7 +2,7 @@
 // Code-health guards (#48 G8: findings 18, 27, 28):
 // - Proto mixin & template contract: no duplicate keys, expected method set, every template v.<key> supplied by renderVals().
 // - Unmount cleanup & double-tap homeFlow guard.
-// - Baked catch heights with ±3 m setter range-check, and Starbase part validation without throwing or leaking GL buffers.
+// - Baked catch heights with absolute sanity range checks (booster 30–150 m, catch 30–200 m), and Starbase part validation without throwing or leaking GL buffers.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -255,6 +255,40 @@ describe('Finding 27: unmount cleanup and homeFlow double-tap guard', () => {
     await p3;
     expect(inst.homeAsking).toBe(false);
   });
+
+  it('gStop resets state.closeOn to false when disposing the close view', async () => {
+    let inst: any = null;
+    class Host extends Logic {
+      constructor(p: any) { super(p); inst = this; }
+      render() {
+        const v = this.renderVals();
+        return h('div', { ref: v.rootRef, 'data-zoom-out-off': v.zoomOutOff, 'data-split': v.splitAsk ? '1' : '0' });
+      }
+    }
+
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    preactRender(h(Host, { tab: 'orbit', scenario: 'Hours out (confirmed)', motion: true }), container);
+
+    const closeDispose = vi.fn();
+    inst.gv = { zt: 1, zoom: 1 };
+    inst.closeV = { dispose: closeDispose, kick: vi.fn(), alive: true };
+    inst.closeOn = true;
+    inst.setState({ closeOn: true, splitAsk: 'test-id' });
+    await Promise.resolve();
+    expect(inst.state.closeOn).toBe(true);
+    expect(inst.renderVals().zoomOutOff).toBe('false');
+    expect(inst.renderVals().splitAsk).toBeNull();
+
+    inst.gStop();
+    await Promise.resolve();
+    expect(closeDispose).toHaveBeenCalledTimes(1);
+    expect(inst.closeV).toBeNull();
+    expect(inst.closeOn).toBe(false);
+    expect(inst.state.closeOn).toBe(false);
+    expect(inst.renderVals().zoomOutOff).toBe('true');
+    expect(inst.renderVals().splitAsk).not.toBeNull();
+  });
 });
 
 describe('Finding 28: catch height defaults/range-checks and Starbase part validation', () => {
@@ -264,7 +298,7 @@ describe('Finding 28: catch height defaults/range-checks and Starbase part valid
     vi.restoreAllMocks();
   });
 
-  it('bakes measured Starbase heights as defaults and range-checks setters within ±3 m', () => {
+  it('bakes measured Starbase heights as defaults and range-checks setters (booster 30–150 m, catch 30–200 m)', () => {
     // Verify baked defaults match the shipped public/models/starbase.json + starbase.bin
     const meta = JSON.parse(readFileSync(resolve(ROOT, 'public/models/starbase.json'), 'utf8'));
     const binBuf = readFileSync(resolve(ROOT, 'public/models/starbase.bin'));
@@ -289,35 +323,44 @@ describe('Finding 28: catch height defaults/range-checks and Starbase part valid
     expect(CATCH).toBe(CATCH_DEF);
     expect(SCATCH).toBe(SCATCH_DEF);
 
-    // Within ±3 m accepted
-    setStack(STACK_DEF + 2.5);
-    expect(STACK).toBe(STACK_DEF + 2.5);
-    setStack(STACK_DEF - 3);
-    expect(STACK).toBe(STACK_DEF - 3);
+    // V3-sized booster (72 m) and range endpoints 30–150 m accepted
+    setStack(72);
+    expect(STACK).toBe(72);
+    setStack(30);
+    expect(STACK).toBe(30);
+    setStack(150);
+    expect(STACK).toBe(150);
 
-    // Outside ±3 m or non-finite rejected
-    setStack(STACK_DEF + 3.01);
-    expect(STACK).toBe(STACK_DEF - 3);
-    setStack(STACK_DEF - 3.5);
-    expect(STACK).toBe(STACK_DEF - 3);
+    // Outside 30–150 m or non-finite rejected
+    setStack(29.99);
+    expect(STACK).toBe(150);
+    setStack(150.01);
+    expect(STACK).toBe(150);
+    setStack(0);
     setStack(NaN);
     setStack(Infinity);
     setStack(null as any);
-    expect(STACK).toBe(STACK_DEF - 3);
+    expect(STACK).toBe(150);
 
-    // setCatch within ±3 m accepted, out-of-range rejected independently
-    setCatch(116.18, 116.18 - (CATCH_DEF + 2), 116.18 - (SCATCH_DEF - 2));
-    expect(CATCH).toBeCloseTo(CATCH_DEF + 2, 6);
-    expect(SCATCH).toBeCloseTo(SCATCH_DEF - 2, 6);
+    // setCatch accepts finite values yielding catch heights in 30–200 m, rejects out-of-range independently
+    setCatch(140, 140 - 30, 140 - 110);
+    expect(CATCH).toBeCloseTo(30, 6);
+    expect(SCATCH).toBeCloseTo(110, 6);
+    setCatch(250, 250 - 200, 250 - 95);
+    expect(CATCH).toBeCloseTo(200, 6);
+    expect(SCATCH).toBeCloseTo(95, 6);
 
-    setCatch(116.18, 116.18 - (CATCH_DEF + 4), 116.18 - (SCATCH_DEF + 1));
-    expect(CATCH).toBeCloseTo(CATCH_DEF + 2, 6); // rejected (+4 m)
-    expect(SCATCH).toBeCloseTo(SCATCH_DEF + 1, 6); // accepted (+1 m)
+    setCatch(250, 250 - 200.01, 250 - 80);
+    expect(CATCH).toBeCloseTo(200, 6); // rejected (> 200 m)
+    expect(SCATCH).toBeCloseTo(80, 6); // accepted
+    setCatch(100, 100 - 29.99, 100 - 250);
+    expect(CATCH).toBeCloseTo(200, 6); // rejected (< 30 m)
+    expect(SCATCH).toBeCloseTo(80, 6); // rejected (< 30 m)
 
     setCatch(NaN, 50, 40);
     setCatch(116.18, null as any, undefined as any);
-    expect(CATCH).toBeCloseTo(CATCH_DEF + 2, 6);
-    expect(SCATCH).toBeCloseTo(SCATCH_DEF + 1, 6);
+    expect(CATCH).toBeCloseTo(200, 6);
+    expect(SCATCH).toBeCloseTo(80, 6);
   });
 
   it('validates Starbase parts, skips bad parts without throwing, and leaks zero GL buffers', async () => {
