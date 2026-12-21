@@ -52,7 +52,7 @@ const EXPECTED_METHODS = [
   'setTitle', 'openPath', 'scrollSnap', 'restoreScroll', 'scrollTop', 'saveTab', 'placeLabel',
   'tabGo', 'navGo', 'backRet', 'loadExplore', 'loadSearch', 'palOrigin', 'openPal', 'placeDoor',
   // globe.js
-  'gKick', 'lpSel', 'enterRp', 'exitRp', 'lpSetT', 'lpTime', 'orbObjs', 'catFacts', 'catObj',
+  'gKick', 'lpSel', 'leaveClose', 'enterRp', 'exitRp', 'lpSetT', 'lpTime', 'orbObjs', 'catFacts', 'catObj',
   'isStarlinkSel', 'pickCat', 'isHidden', 'toggleHide', 'groupDefs', 'groupStats', 'planes',
   'hiddenGroups', 'pickAt', 'satPos', 'inertialPos', 'gUnproj', 'gAim', 'gZoomTo', 'gPt',
   'deselect', 'gBasis', 'gInit', 'gAux', 'gMode', 'gStart', 'gStop', 'openClose', 'panelR',

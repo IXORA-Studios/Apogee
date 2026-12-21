@@ -3,7 +3,7 @@ import { Starbase } from './starbase';
 import { Plumes, Trails, Puffs, ENGINES } from './plume';
 import { Imagery, IMAGERY_GLSL, EOX } from './imagery';
 import { makeSwarm } from '../sky/swarm';
-import { flightAt, add, sub, mul, dot, cross, nrm, v3, toLL, yup, frame, ease, CATCH } from './flight';
+import { flightAt, add, sub, mul, dot, cross, nrm, v3, toLL, yup, frame, ease, CATCH, lookLimit } from './flight';
 import { telemetry } from '../launch/telemetry.js';
 // The close view: the In orbit globe seen through a real camera, so it can tilt toward the horizon, turn, and come
 // down to the surface (Google-Earth style), and so a Starship flight can be seen up close: ship and Super Heavy as
@@ -20,7 +20,8 @@ const ICON = {
   booster: '<rect x="8.5" y="3" width="7" height="17.5" rx="1"/><path d="M6.4 5.5h2.1M15.5 5.5h2.1M9.5 20.5l-.8 1.5M14.5 20.5l.8 1.5"/>',
   pez: '<rect x="5" y="4" width="14" height="16" rx="2"/><path d="M8 9h8M8 12.5h8M8 16h5"/>',
   tower: '<path d="M6 21V3h4v18M6 7.5h4M6 12h4M6 16.5h4M10 6h8M10 9h6"/><path d="M14 21l2.2-6.5 2.2 6.5"/>',
-  free: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c3.2 3.2 3.2 13.8 0 17"/>',
+  globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c3.2 3.2 3.2 13.8 0 17M12 3.5c-3.2 3.2-3.2 13.8 0 17"/>',
+  free: '<path d="M2.8 12S6.2 5.8 12 5.8 21.2 12 21.2 12 17.8 18.2 12 18.2 2.8 12 2.8 12z"/><circle cx="12" cy="12" r="2.8"/>',
   split: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 5v14"/>',
   swap: '<path d="M7 7h12l-3-3M17 17H5l3 3"/>',
   sat: '<path d="M4 14l6-6 6 6-6 6z"/><path d="M14 4l6 6"/>',
@@ -484,7 +485,9 @@ export class CloseView {
   }
   // ---------------- input ----------------
   xy(e) { const r = this.ov.getBoundingClientRect(), o = this.po || [0, 0]; return [e.clientX - r.left - o[0], e.clientY - r.top - o[1]]; }
-  maxTilt() { const d = Math.exp(this.ld.x); return this.focus ? 88 : 80 - 50 * Math.min(1, Math.max(0, (d - .05) / 1.5)); }
+  // on a craft the camera swings right round it, below as well as above, so it can look up into space; it stops short of
+  // the ground (lookLimit, in flight.js). On the globe itself it tilts toward the horizon only
+  maxTilt() { const d = Math.exp(this.ld.x); return this.focus ? lookLimit(this.alt, d) : 80 - 50 * Math.min(1, Math.max(0, (d - .05) / 1.5)); }
   setLd(x) { const lo = this.focus ? Math.log(.04 / RE_KM) : Math.log(.004), hi = Math.log(5); snap(this.ld, Math.max(lo, Math.min(hi, x))); }
   down(e, handed) {
     if (!handed && this.fl) { this.fl = null; }
@@ -565,8 +568,9 @@ export class CloseView {
     // in a split the dial steers the pane last touched
     const inA = fn => () => sp2 ? this.inPane(sp2.active, fn) : fn();
     const foc = () => sp2 ? this.inPane(sp2.active, () => this.focus) : this.focus;
+    const home = () => { key('globe', 'Back to the globe', false, () => { if (this.split) this.endSplit(this.split.active); this.leave(); }).removeAttribute('aria-pressed'); sep(); };
     if (f && f.P && f.P.starship) {
-      key('ship', f.stacked ? 'Ship (on the stack)' : 'Ship', foc() === 'ship', inA(() => this.flyTo('ship')));
+      home(); key('ship', f.stacked ? 'Ship (on the stack)' : 'Ship', foc() === 'ship', inA(() => this.flyTo('ship')));
       if (f.boost) key('booster', 'Super Heavy', foc() === 'booster', inA(() => this.flyTo('booster')));
       if (f.pez) key('pez', 'Payload door', foc() === 'pez', inA(() => this.flyTo('pez')));
       if (f.pad) key('tower', 'Tower', foc() === 'tower', inA(() => this.flyTo('tower')));
@@ -574,7 +578,7 @@ export class CloseView {
       if (this.canSplit(f) || sp2) { sep(); key('split', sp2 ? 'One view' : 'Split screen: Super Heavy and the ship', !!sp2, () => sp2 ? this.endSplit(sp2.active) : this.startSplit());
         if (sp2) key('swap', 'Swap the two views', false, () => this.swapPanes()); }
     } else if (this.target === 'sat') {
-      key('sat', 'Starlink', this.focus === 'sat', () => this.flyTo('sat')); key('free', 'Free look', !this.focus, () => this.free());
+      home(); key('sat', 'Starlink', this.focus === 'sat', () => this.flyTo('sat')); key('free', 'Free look', !this.focus, () => this.free());
     }
     if (dial.childElementCount) { h.append(dial); this.dialEl = dial; }
     const r = document.createElement('span'); r.className = 'gcread mono'; this.readEl = r; h.append(r);
