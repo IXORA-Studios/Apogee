@@ -286,7 +286,7 @@ describe('Finding 27: unmount cleanup and homeFlow double-tap guard', () => {
     expect(inst.closeV).toBeNull();
     expect(inst.closeOn).toBe(false);
     expect(inst.state.closeOn).toBe(false);
-    expect(inst.renderVals().zoomOutOff).toBe('true');
+    expect(inst.renderVals().zoomOutOff).toBe('false');   // zooming out never stops at the globe: it goes on to the Moon
     expect(inst.renderVals().splitAsk).not.toBeNull();
   });
 });

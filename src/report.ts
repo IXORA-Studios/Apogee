@@ -57,7 +57,7 @@ const FIXED_LABELS = new Set([
   'Ambient view', 'Exit ambient', 'Share this launch', 'Alerts for this launch',
   'What is this line?', 'Back to the schedule', 'Clear search', 'Clear',
   'Play', 'Pause', 'Replay the flight', 'Pause the replay', 'End the replay',
-  'Back to the globe', 'Ship', 'Ship (on the stack)', 'Super Heavy', 'Payload door', 'Tower', 'Free look',
+  'Back to the globe', 'Earth and the Moon', 'Solar system', 'Ship', 'Ship (on the stack)', 'Super Heavy', 'Payload door', 'Tower', 'Free look',
   'One view', 'Split screen: Super Heavy and the ship', 'Swap the two views', 'Make this the only view', 'Starlink',
   'Fly to this Starlink', 'Fly to Starship and Super Heavy', 'Stop following', 'Follow the rocket',
   'Pick a craft to follow it', 'Follow the ISS', 'Follow Tiangong', 'Follow Hubble',

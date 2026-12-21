@@ -138,7 +138,8 @@ export default {
   },
   gZoomTo(z, x, y) {
     const v = this.gv; if (!v) return; if (this.closeOn && this.closeV) { this.closeV.zoomStep(z > (v.zt || 1) ? 1 : -1); return; }   // one globe: the keys keep zooming the near view
-    if (z > 6 && (v.zt || 1) >= 5.99 && !this.closeOn) { this.openClose({}); return; } const zt = Math.max(1, Math.min(6, z)); if (Math.abs(zt - (v.zt || 1)) < 1e-4) return;
+    if (z > 6 && (v.zt || 1) >= 5.99 && !this.closeOn) { this.openClose({}); return; }
+    if (z < 1 && (v.zt || 1) <= 1.001 && !this.closeOn) { this.openClose({ space: 'moon' }); return; }   // and out the other way: past the globe's edge, to the Moon const zt = Math.max(1, Math.min(6, z)); if (Math.abs(zt - (v.zt || 1)) < 1e-4) return;
     if (x == null && this.gC) { x = this.gC[0]; y = this.gC[1]; } v.zt = zt; v.za = { p: this.gUnproj(x, y), x, y }; v.touch = performance.now(); v.fly = false; this.gKick();
   },
   gPt(e) { const r = (this.ovEl || e.currentTarget).getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; },
@@ -220,7 +221,7 @@ export default {
           inset: () => { const r = this.panelR(); if (r) return { r, b: 0 }; const pn = this.state.rpm && st.querySelector('.rpanel'); if (!pn) return null; const a = st.getBoundingClientRect(), b = pn.getBoundingClientRect(); return { r: 0, b: Math.max(0, a.bottom - b.top + 8) }; },
           panel: () => !!this.state.rpm, asked: this.splitAsked || (this.splitAsked = {}),
           launch: () => { const L = this.lpSel(); return L ? { P: L.P, l: L.l } : null; }, time: () => { const L = this.lpSel(); return L ? this.lpTime(L) : null; },
-          say: t => this.say(t),
+          say: t => this.say(t), dark: () => this.rootEl.classList.contains('dk'), sky: () => window.__apogeeSky || 'space',
           over: (pj, W0, H0, dpr) => this.gDrawOverPJ(pj, W0, H0, dpr),
           sat: tMs => { const dt = tMs || Date.now(); const o = this.orbObjs().find(x => x.id === this.state.osel) || (this.pickObj && this.pickObj.id === this.state.osel ? this.pickObj : null); if (!o || o.cat == null || !/starlink/i.test(o.name || '')) return null; return { p: this.satPos(o, dt), name: o.name }; },
           pick: (e, pj) => { if (!this.pickAt(e, pj)) this.deselect(); },
