@@ -12,11 +12,19 @@
 // Material:  the old surface crumbles in patches → the sand swirls once round the planet (a wind that pans with the lap)
 //            → it settles from the centre out, ticks widening → the new surface prints → silence.
 // A re-pick mid-flight is a gust, never a restart. Nothing loops, nothing plays at rest or with reduced motion.
-import { eventsHost } from './engine';
+import { eventsHost, onSound, settings } from './engine';
 
-type Ga = { kind: number; t0: number; spread: number; dur: number };
+type Ga = { kind: number; t0: number; spread: number; dur: number; lowPower?: boolean };
 interface Bank { grains: AudioBuffer[]; crumbs: AudioBuffer[]; ticks: AudioBuffer[]; noise: AudioBuffer; C: AudioContext }
 let bank: Bank | null = null;
+let ecoBat = false;
+try { (navigator as unknown as { getBattery?: () => Promise<{ charging: boolean; level: number; addEventListener: (e: string, f: () => void) => void }> }).getBattery?.().then(b => { const f = () => { ecoBat = !b.charging && b.level <= .2; }; f(); b.addEventListener('levelchange', f); b.addEventListener('chargingchange', f); }); } catch { /* fine */ }
+export function lowPower(): boolean {
+  try {
+    const n = navigator as Navigator & { deviceMemory?: number; connection?: { saveData?: boolean } };
+    return ecoBat || (n.hardwareConcurrency || 8) <= 4 || (n.deviceMemory || 8) <= 4 || !!n.connection?.saveData;
+  } catch { return ecoBat; }
+}
 
 // ---------- the grain bank: built once per audio context, in a few milliseconds ----------
 function bandGrain(C: AudioContext, f: number, q: number, len: number, crackle = 0): AudioBuffer {
@@ -64,10 +72,14 @@ function stats(kind: number, sp: number, du: number, tt: number) {
 }
 
 // ---------- one performance ----------
-interface Run { C: AudioContext; out: GainNode; tone: BiquadFilterNode; lanes: GainNode[]; at: number; end: number; next: number; timer: number; kind: number; sp: number; du: number; gusts: number[]; cap: number; printed: boolean; nodes: AudioScheduledSourceNode[] }
+const MAX_GUST_VOICES = 2;
+interface GustVoice { s: AudioBufferSourceNode; g: GainNode; end: number }
+interface Run { C: AudioContext; out: GainNode; tone: BiquadFilterNode; lanes: GainNode[]; at: number; end: number; next: number; timer: number; kind: number; sp: number; du: number; gusts: number[]; gustVoices: GustVoice[]; cap: number; printed: boolean; nodes: AudioScheduledSourceNode[] }
 let run: Run | null = null;
 
-export function globeSand(ga: Ga | null) {
+onSound(() => { const s = settings(); if (!s.on || !s.events) stop(0); });
+
+export function globeSand(ga: Ga | null, low?: boolean) {
   stop(.15); if (!ga) return;
   const sp = ga.spread, du = ga.dur, total = sp + .22 + du + .75, H = eventsHost(total + 1); if (!H) return;
   const { C, bus } = H, B = getBank(C), at = C.currentTime + (ga.t0 - performance.now()) / 1000, end = at + total;
@@ -75,26 +87,36 @@ export function globeSand(ga: Ga | null) {
   out.gain.setValueAtTime(ga.kind === 0 ? .8 : 1, Math.max(C.currentTime, at)); out.gain.setValueAtTime(out.gain.value, end - .35); out.gain.linearRampToValueAtTime(0, end);
   // four fixed pan lanes, so a grain costs two nodes, not four
   const lanes = [-.8, -.3, .3, .8].map(p => { const g = C.createGain(), pn = C.createStereoPanner(); pn.pan.value = p; g.connect(pn); pn.connect(tone); return g; });
-  const cores = navigator.hardwareConcurrency || 4, cap = cores >= 8 ? 620 : cores >= 4 ? 460 : 300;
-  run = { C, out, tone, lanes, at, end, next: Math.max(at, C.currentTime), timer: 0, kind: ga.kind, sp, du, gusts: [], cap, printed: false, nodes: [] };
+  const lp = low ?? ga.lowPower ?? lowPower();
+  const cores = navigator.hardwareConcurrency || 4, cap = lp ? 220 : (cores >= 8 ? 620 : cores >= 4 ? 460 : 300);
+  run = { C, out, tone, lanes, at, end, next: Math.max(at, C.currentTime), timer: 0, kind: ga.kind, sp, du, gusts: [], gustVoices: [], cap, printed: false, nodes: [] };
   continuous(run, B);
   run.timer = window.setInterval(tick, 25); tick();
 }
 export function globeSandSteer() {   // a new pick while the sand is in the air: a gust, the swirl carries on
-  if (!run) return; const R = run, t = R.C.currentTime; R.gusts.push(t - R.at);
+  if (!run) return; const R = run, t = R.C.currentTime;
+  R.gustVoices = R.gustVoices.filter(v => v.end > t);
+  if (R.gustVoices.length >= MAX_GUST_VOICES) return;
+  R.gusts.push(t - R.at);
+  if (R.gusts.length > 8) R.gusts.splice(0, R.gusts.length - 8);
   const g = R.C.createGain(), s = R.C.createBufferSource(), f = R.C.createBiquadFilter(), pn = R.C.createStereoPanner();
   s.buffer = getBank(R.C).noise; s.loop = true; f.type = 'bandpass'; f.Q.value = .8; f.frequency.setValueAtTime(700, t); f.frequency.linearRampToValueAtTime(1500, t + .25); f.frequency.linearRampToValueAtTime(600, t + .9);
   pn.pan.setValueAtTime(-.6, t); pn.pan.linearRampToValueAtTime(.6, t + .9);
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.09, t + .18); g.gain.linearRampToValueAtTime(0, t + .95);
   s.connect(f); f.connect(pn); pn.connect(g); g.connect(R.out); s.start(t, Math.random()); s.stop(t + 1); R.nodes.push(s);
+  const gv: GustVoice = { s, g, end: t + 1 };
+  R.gustVoices.push(gv);
+  s.onended = () => { try { g.disconnect(); } catch { /* fine */ } R.gustVoices = R.gustVoices.filter(v => v !== gv); };
   eventsHost(1.6);
 }
 export function globeSandStop() { stop(.2); }
 function stop(fade: number) {
-  if (!run) return; const R = run; run = null; clearInterval(R.timer);
-  const t = R.C.currentTime; R.out.gain.cancelScheduledValues(t); R.out.gain.setValueAtTime(R.out.gain.value, t); R.out.gain.linearRampToValueAtTime(0, t + fade);
-  R.nodes.forEach(n => { try { n.stop(t + fade + .02); } catch { /* already done */ } });
-  setTimeout(() => { try { R.out.disconnect(); } catch { /* fine */ } }, (fade + .2) * 1000);
+  if (!run) return; const R = run; run = null; clearInterval(R.timer); R.gustVoices = [];
+  const t = R.C.currentTime; R.out.gain.cancelScheduledValues(t); R.out.gain.setValueAtTime(R.out.gain.value, t);
+  if (fade > 0) R.out.gain.linearRampToValueAtTime(0, t + fade); else R.out.gain.setValueAtTime(0, t);
+  R.nodes.forEach(n => { try { n.stop(t + fade + (fade > 0 ? .02 : 0)); } catch { /* already done */ } });
+  if (fade > 0) setTimeout(() => { try { R.out.disconnect(); } catch { /* fine */ } }, (fade + .2) * 1000);
+  else { try { R.out.disconnect(); } catch { /* fine */ } }
 }
 
 // the continuous layers, drawn once from the statistics: the tone (brightness), the wind body and the low weight
@@ -129,6 +151,7 @@ function play(R: Run, buf: AudioBuffer, t: number, g: number, pan: number) {
 function tick() {
   const R = run; if (!R) return; const B = getBank(R.C), now = R.C.currentTime, dt = .025;
   if (now > R.end + .2) { const r = R; run = null; clearInterval(r.timer); setTimeout(() => { try { r.out.disconnect(); } catch { /* fine */ } }, 400); return; }
+  if (R.next < now) R.next = now;   // skip missed slices instead of scheduling a burst in the past
   while (R.next < Math.min(R.end, now + .35)) {   // the timeline is fixed, so schedule well ahead: a busy frame never makes a gap
     const t = R.next, tt = t - R.at, S = stats(R.kind, R.sp, R.du, tt), gust = R.gusts.some(g => tt > g && tt < g + .6) ? 1.6 : 1;
     // the flow: a Poisson stream; denser with more points moving and faster, capped for the device

@@ -269,7 +269,7 @@ export default {
       rootCls: (dark ? 'dk' : '') + (sky ? ' sky' : '') + (ambient ? ' ambient' : '') + (ambient && st.idle ? ' idle' : '') + (st.rpm ? ' rpm' : '') + (!this.motionOn() ? ' nomo' : ''), idleCls: st.amb && st.idle ? 'idle' : '', poke: () => this.poke(), decoRef: n => { if (!n || n === this.decoEl) return; this.topoSig = ''; this.decoEl = n; }, rootRef: n => { this.rootEl = n; },
       ambientOn: st.amb, enterAmbient: () => this.enterAmb(), exitAmbient: () => this.exitAmb(),
       banner, ev, sel: !!selEv, heroLabel: sky ? 'ISS pass' : 'Next launch',
-      sndHero: { id: ev.id, status, rem, t0: tms, live, sky, up, watched: String(ev.id).startsWith('ll:') && !!readWatch()[ev.id.slice(3)], next: heroIsNext },
+      sndHero: { id: ev.id, status, rem, t0: tms, live, sky, up, watched: String(ev.id).startsWith('ll:') && !!readWatch()[ev.id.slice(3)], next: heroIsNext, scrubWas: ev.scrubWas ?? null, scrubAt: ev.scrubAt ?? null },
       ...this.soundVals(), ...this.fbVals(), noteTop: !!(st.fb || st.about || st.snd || st.sheet),   // a message over an open sheet goes to the top, clear of its controls
       eyebrow: sky ? 'Sky mode · ISS' : (selEv ? 'Selected · ' : live ? 'Live · ' : 'Next · ') + ev.vehicle,
       statusWord: words[status], statusDetail: details[status], cutCls: cut,
