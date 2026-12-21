@@ -77,9 +77,9 @@ body{margin:0}
 .ambient .omenu{display:none!important}
 .omenu{position:absolute;right:16px;bottom:14px;width:44px;height:44px;z-index:5}
 .omenu .okey{position:absolute;inset:0}
-.omenu::before{content:"";position:absolute;right:-14px;bottom:-14px;width:214px;height:214px;border-top-left-radius:100%;background:rgba(246,244,239,.78);-webkit-backdrop-filter:blur(16px) saturate(1.1);backdrop-filter:blur(16px) saturate(1.1);box-shadow:inset 1px 1px 0 rgba(255,255,255,.9),-6px -6px 24px -10px rgba(36,48,44,.3);transform-origin:100% 100%;transform:scale(.2);opacity:0;pointer-events:none;transition:transform .42s cubic-bezier(.45,.05,.35,1),opacity .3s cubic-bezier(.45,.05,.35,1)}
+.omenu::before{content:"";position:absolute;right:-14px;bottom:-14px;width:214px;height:214px;border-top-left-radius:100%;background:rgba(246,244,239,.78);box-shadow:inset 1px 1px 0 rgba(255,255,255,.9),-6px -6px 24px -10px rgba(36,48,44,.3);transform-origin:100% 100%;transform:scale(.2);opacity:0;pointer-events:none;transition:transform .42s cubic-bezier(.45,.05,.35,1),opacity .3s cubic-bezier(.45,.05,.35,1)}
 .omenu::after{content:"";position:absolute;right:-14px;bottom:-14px;width:214px;height:214px;border-top-left-radius:100%;background-image:url(tex/grain.svg);mix-blend-mode:multiply;opacity:0;transform-origin:100% 100%;transform:scale(.2);pointer-events:none;transition:transform .42s cubic-bezier(.45,.05,.35,1),opacity .3s}
-.omenu.open::before{transform:scale(1);opacity:1}.omenu.open::after{transform:scale(1);opacity:.7}
+.omenu.open::before{transform:scale(1);opacity:1;-webkit-backdrop-filter:blur(16px) saturate(1.1);backdrop-filter:blur(16px) saturate(1.1)}.omenu.open::after{transform:scale(1);opacity:.7}
 .dk .omenu::before{background:rgba(24,27,28,.8);box-shadow:inset 1px 1px 0 rgba(255,255,255,.07),-6px -6px 24px -10px rgba(0,0,0,.6)}.dk .omenu::after{mix-blend-mode:overlay}
 .omenu .oarc,.omenu [role=radiogroup]{position:relative;z-index:1}.omenu .oarc{position:absolute}.osph.mini{position:absolute;inset:6px;width:auto;height:auto;box-shadow:inset calc(var(--sx,0)*-2px) calc(var(--sy,0)*-2px) 4px rgba(36,48,44,.25)}
 .oarc{position:absolute;right:22px;bottom:22px;width:106px;height:106px;pointer-events:none;overflow:visible}.oarc path{stroke-dasharray:1;stroke-dashoffset:1;opacity:0;transition:stroke-dashoffset .55s cubic-bezier(.45,.05,.35,1),opacity .3s}
@@ -252,7 +252,7 @@ body{margin:0}
 
 /* zoom keys beside follow: a pair on one sunk bed */
 .ozoom{display:flex;gap:6px}.ozk[aria-disabled=true]{opacity:.38;pointer-events:none}
-.lbed{position:absolute;left:0;top:0;width:2200px;height:1640px;margin:-820px 0 0 -1100px;z-index:-1;pointer-events:none;will-change:transform;transform:translate3d(60px,40px,0);background:radial-gradient(1100px 820px at 50% 50%,#faf8f4 0%,#ece9e2 46%,#ddd9d0 100%)}
+.lbed{position:absolute;left:0;top:0;width:2200px;height:1640px;margin:-820px 0 0 -1100px;z-index:-1;pointer-events:none;transform:translate3d(60px,40px,0);background:radial-gradient(1100px 820px at 50% 50%,#faf8f4 0%,#ece9e2 46%,#ddd9d0 100%)}
 .dk .lbed{background:radial-gradient(1100px 820px at 50% 50%,#23272a 0%,#16191a 48%,#0f1112 100%)}
 /* the close view (src/close): a real camera laid over the flat globe; the flat globe and its keys step back under it */
 .ostage>*{transition:opacity .35s cubic-bezier(.45,.05,.35,1)}
@@ -366,8 +366,6 @@ body{margin:0}
 .dk .gt{background:linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,0) 40%),rgba(22,24,25,.18);box-shadow:0 1px 3px rgba(0,0,0,.2),0 20px 46px -14px rgba(0,0,0,.5)}
 .dk .gt::after{opacity:.5}
 .dk .gt::before{mix-blend-mode:soft-light;opacity:.6}
-@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.gt{background:rgba(250,249,245,.88)}.dk .gt{background:rgba(22,24,25,.9)}}
-@media (prefers-reduced-transparency:reduce){.gt{background:var(--blade)!important;-webkit-backdrop-filter:none;backdrop-filter:none}}
 .side.nside{flex-direction:column;gap:12px;padding:6px 20px 24px;box-sizing:border-box}
 .nstack{gap:12px}
 .nfade{display:none}
@@ -516,13 +514,33 @@ abbr[title]{text-decoration:underline dotted;text-decoration-thickness:1px;text-
    Content that scrolls up under the top edge of a page, or of a side column, passes through the same frost as the foot of
    Now's side stack: a 16 px blur on a paper tint that fades in over 80 px. It shows only once the frame has scrolled, so a
    page at rest is never blurred; the seam under the nav stays as it is. The class is set by a passive scroll listener. */
-.body::before,.lmain::before,.lside::before,.xwrap::before,.sidein::before{content:"";display:block;position:sticky;top:0;flex:0 0 auto;height:80px;margin-bottom:-80px;z-index:3;pointer-events:none;opacity:0;transition:opacity .25s;
-  -webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3);background:linear-gradient(0deg,rgba(243,241,236,0),rgba(243,241,236,.55) 80%);
-  -webkit-mask-image:linear-gradient(0deg,transparent,#000 62%);mask-image:linear-gradient(0deg,transparent,#000 62%)}
-.sidein::before{margin-bottom:-90px}.sidein.nstack::before{margin-bottom:-92px}   /* the column's own gap would otherwise push the first tile down */
+@container (max-width:899px){
+  .body::before{content:"";display:block;position:sticky;top:0;flex:0 0 auto;height:80px;margin-bottom:-80px;z-index:3;pointer-events:none;opacity:0;transition:opacity .25s;
+    background:linear-gradient(0deg,rgba(243,241,236,0),rgba(243,241,236,.55) 80%);
+    -webkit-mask-image:linear-gradient(0deg,transparent,#000 62%);mask-image:linear-gradient(0deg,transparent,#000 62%)}
+  .dk .body::before,.ap.dk .body::before{background:linear-gradient(0deg,rgba(20,22,23,0),rgba(20,22,23,.55) 80%)}
+  .body[data-scd]::before{opacity:1;-webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3)}
+}
+@container (min-width:900px){
+  .lmain::before,.lside::before,.xwrap::before,.sidein::before{content:"";display:block;position:sticky;top:0;flex:0 0 auto;height:80px;margin-bottom:-80px;z-index:3;pointer-events:none;opacity:0;transition:opacity .25s;
+    background:linear-gradient(0deg,rgba(243,241,236,0),rgba(243,241,236,.55) 80%);
+    -webkit-mask-image:linear-gradient(0deg,transparent,#000 62%);mask-image:linear-gradient(0deg,transparent,#000 62%)}
+  .sidein::before{margin-bottom:-90px}.sidein.nstack::before{margin-bottom:-92px}   /* the column's own gap would otherwise push the first tile down */
+  .lside::before{margin:0 -20px -80px;border-radius:26px 26px 0 0}
+  .dk .lmain::before,.dk .lside::before,.dk .xwrap::before,.dk .sidein::before,
+  .ap.dk .lmain::before,.ap.dk .lside::before,.ap.dk .xwrap::before,.ap.dk .sidein::before{background:linear-gradient(0deg,rgba(20,22,23,0),rgba(20,22,23,.55) 80%)}
+  .lmain[data-scd]::before,.lside[data-scd]::before,.xwrap[data-scd]::before,.sidein[data-scd]::before{opacity:1;-webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3)}
+}
 @container (min-width:1440px){.side.nside .sidein.nstack::before{margin-bottom:-80px}}
-.lside::before{margin:0 -20px -80px;border-radius:26px 26px 0 0}
-.dk .body::before,.dk .lmain::before,.dk .lside::before,.dk .xwrap::before,.dk .sidein::before,
-.ap.dk .body::before,.ap.dk .lmain::before,.ap.dk .lside::before,.ap.dk .xwrap::before,.ap.dk .sidein::before{background:linear-gradient(0deg,rgba(20,22,23,0),rgba(20,22,23,.55) 80%)}
-[data-scd]::before{opacity:1}
 .ambient .body::before{display:none}
+/* Reduced transparency, no-backdrop, and low-power fallback: reuse .gt's existing opaque fill with no blur */
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  .gt,.glass,.hblk,.rpanel,.body[data-scd]::before,.lmain[data-scd]::before,.lside[data-scd]::before,.xwrap[data-scd]::before,.sidein[data-scd]::before{background:rgba(250,249,245,.88)}
+  .dk .gt,.dk .glass,.dk .hblk,.dk .rpanel,.dk .body[data-scd]::before,.dk .lmain[data-scd]::before,.dk .lside[data-scd]::before,.dk .xwrap[data-scd]::before,.dk .sidein[data-scd]::before,.ap.dk .body[data-scd]::before,.ap.dk .lmain[data-scd]::before,.ap.dk .lside[data-scd]::before,.ap.dk .xwrap[data-scd]::before,.ap.dk .sidein[data-scd]::before{background:rgba(22,24,25,.9)}
+}
+@media (prefers-reduced-transparency:reduce){
+  .gt,.glass,.hblk,.rpanel,.omenu.open::before,.ap:not(.ambient) .side.nside .nfade,.body[data-scd]::before,.lmain[data-scd]::before,.lside[data-scd]::before,.xwrap[data-scd]::before,.sidein[data-scd]::before{background:var(--blade)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+  .nsk{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+}
+.ap.lowp .gt,.ap.lowp .glass,.ap.lowp .hblk,.ap.lowp .rpanel,.ap.lowp .omenu.open::before,.ap.lowp:not(.ambient) .side.nside .nfade,.ap.lowp .body[data-scd]::before,.ap.lowp .lmain[data-scd]::before,.ap.lowp .lside[data-scd]::before,.ap.lowp .xwrap[data-scd]::before,.ap.lowp .sidein[data-scd]::before{background:var(--blade)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+.ap.lowp .nsk{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}

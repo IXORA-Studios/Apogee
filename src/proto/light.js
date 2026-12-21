@@ -32,9 +32,10 @@ export default {
     const k = this.reduce ? 1 : 1 - Math.exp(-dt * 8);
     this.L.x += (this.T.x - this.L.x) * k; this.L.y += (this.T.y - this.L.y) * k;
     const busy = Object.values(this.sw).some(a => a.kT < 1 || Math.abs(a.hov - a.hovT) > .01 || Math.abs(a.prs - a.prsT) > .01 || (a.g > .01 && motion)) || this.barBusy;
-    // interaction runs at full rate; the breathing light and glowing switches at 20 a second (10 on low power); a still page sleeps
+    // interaction runs at full rate; while Now is idle under frosted tiles the passive light steps at 5/s (200 ms) instead of 20/s; a still page sleeps
     const moving = Math.abs(this.T.x - this.L.x) + Math.abs(this.T.y - this.L.y) > .4, breathe = motion && !this.placed && !this.inside && !this.lowPower();
-    const passive = this.lowPower() ? 100 : 50, handOn = (this.inside && (moving || now - this.lastPointer < 300)) || this.barDrag || this.barBusy || Object.values(this.sw).some(a => a.kT < 1 || Math.abs(a.hov - a.hovT) > .01 || Math.abs(a.prs - a.prsT) > .01);
+    const nowIdle = (this.state.tab || 'now') === 'now' && !this.state.amb && !this.inside && now - this.lastPointer > 1500;
+    const passive = nowIdle ? 200 : this.lowPower() ? 100 : 50, handOn = (this.inside && (moving || now - this.lastPointer < 300)) || this.barDrag || this.barBusy || Object.values(this.sw).some(a => a.kT < 1 || Math.abs(a.hov - a.hovT) > .01 || Math.abs(a.prs - a.prsT) > .01);
     const nap = handOn ? 0 : busy || breathe || moving ? passive : 400;
     if (!handOn && now - this.lastDraw < passive - 4) return Math.max(4, passive - (now - this.lastDraw)); this.lastDraw = now;
     const Lk = Math.round(this.L.x / 2) + ',' + Math.round(this.L.y / 2);
