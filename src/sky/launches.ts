@@ -344,6 +344,7 @@ const shortSite = (l: Launch) => {
 const NOT_SCRUB_CUR = new Set(['Success', 'Failure', 'Partial Failure', 'In Flight']);
 const REAL_ATTEMPT_STATUS = new Set(['Go', 'Hold', 'TBC']);
 const SCRUB_WORDS = /\b(?:scrub(?:bed|bing|s)?|st(?:ood|and(?:ing)?)[\s-]*down|recycl(?:ed|ing|es?)?|abort(?:ed|ing|s)?(?!-system\b|\s+system\b|\s+test\b))\b/i;
+const RECYCLE_WORDS = /\b(?:scrub(?:bed|bing|s)?|st(?:ood|and(?:ing)?)[\s-]*down|recycl(?:ed|ing|es?)?)\b/i;
 const SCRUB_EXPIRY_MS = 18 * HOUR_MS;
 const CLUSTER_GAP_MS = 3 * HOUR_MS;
 
@@ -402,8 +403,11 @@ export function scrubOf(l: Launch, now = Date.now()): { was: number; at: number;
     if (delta < 2 * HOUR_MS) continue;
     if (cur - pt < 2 * HOUR_MS) continue;
     const atObs = c.firstAt;
-    const latestHasScrub = !!(latestUpdate && Math.abs(latestUpdate.t - atObs) <= SCRUB_EXPIRY_MS && SCRUB_WORDS.test(latestUpdate.text));
-    const windowBefore = latestHasScrub ? 6 * HOUR_MS : 3 * HOUR_MS;
+    const kind: 'scrub' | 'recycle' = cur - pt >= 6 * HOUR_MS ? 'scrub' : 'recycle';
+    const latestInRange = !!(latestUpdate && Math.abs(latestUpdate.t - atObs) <= SCRUB_EXPIRY_MS);
+    const windowBefore = kind === 'recycle'
+      ? (latestInRange && RECYCLE_WORDS.test(latestUpdate!.text) ? 6 * HOUR_MS : HOUR_MS)
+      : (latestInRange && SCRUB_WORDS.test(latestUpdate!.text) ? 6 * HOUR_MS : 3 * HOUR_MS);
     if (atObs < pt - windowBefore || atObs > pt + 6 * HOUR_MS) continue;
     if (now < atObs || now - atObs >= SCRUB_EXPIRY_MS) continue;
 
@@ -414,7 +418,7 @@ export function scrubOf(l: Launch, now = Date.now()): { was: number; at: number;
     const u = scrubUpdates[0] || null;
     const w = u ? u.text.replace(/\s+/g, ' ').trim().split(/(?<=\.)\s/)[0].replace(/\.$/, '') : null;   /* its first sentence: the next try is said beside it */
     const why = w && w.length > 90 ? w.slice(0, w.lastIndexOf(' ', 88)) + '…' : w;
-    return { was: pt, at: atObs, why, kind: cur - pt >= 6 * HOUR_MS ? 'scrub' : 'recycle' };
+    return { was: pt, at: atObs, why, kind };
   }
   return null;
 }
@@ -427,8 +431,8 @@ export function liveEvents(start: number, now = Date.now(), n = 4) {
     const t = Date.parse(l.net);
     if (!isFinite(t) || t < now - 2 * 3600e3) continue;
     const st = l.status || '';
-    // A launch more than 20 min past T-0 with no outcome and not In Flight or live yields the hero to the next future launch
-    if (hasFuture && now - t > 20 * 60e3 && st !== 'In Flight' && !l.live) continue;
+    // A launch more than 20 min past T-0 with no outcome and not In Flight, Hold or live yields the hero to the next future launch
+    if (hasFuture && now - t > 20 * 60e3 && st !== 'In Flight' && st !== 'Hold' && !l.live) continue;
     const [tz, tzn] = zone(l.tz, t), rem = (t - now) / 1000;
     const crewed = /human|crew/i.test(l.missionType || '') || /crew|soyuz|shenzhou|axiom/i.test(l.mission || '');
     const sc0 = scrubOf(l, now);

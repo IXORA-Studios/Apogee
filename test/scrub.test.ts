@@ -278,6 +278,36 @@ describe('scrubs', () => {
     expect(scrubVals.cutCls).toBe('rose');
   });
 
+  it('recycles: 14:00 -> 16:30 seen at 11:30 is not a recycle without wording; seen at 13:40 is', async () => {
+    const lEarly = L('2026-12-20T16:30:00Z', 'Go');
+    const nowEarly = Date.parse('2026-12-20T11:45:00Z');
+    vi.useFakeTimers(); vi.setSystemTime(nowEarly);
+    let m = await load(lEarly, { f16: { first: '2026-12-20T14:00:00Z', seen: [
+      ['2026-12-20T10:00:00Z', '2026-12-20T14:00:00Z', 'MIN', 'Go'],
+      ['2026-12-20T11:30:00Z', '2026-12-20T16:30:00Z', 'MIN', 'Go'],
+    ] } });
+    expect(m.scrubOf(lEarly as any, nowEarly)).toBeNull();
+
+    // Same move at 11:30 WITH recycle/scrub/stand-down wording counts as a recycle
+    const lWithWording = L('2026-12-20T16:30:00Z', 'Go', [
+      { t: '2026-12-20T11:25:00Z', text: 'Recycled to a later window due to upper-level winds.' },
+    ]);
+    m = await load(lWithWording, { f16: { first: '2026-12-20T14:00:00Z', seen: [
+      ['2026-12-20T10:00:00Z', '2026-12-20T14:00:00Z', 'MIN', 'Go'],
+      ['2026-12-20T11:30:00Z', '2026-12-20T16:30:00Z', 'MIN', 'Go'],
+    ] } });
+    expect(m.scrubOf(lWithWording as any, nowEarly)?.kind).toBe('recycle');
+
+    // Same move seen at 13:40 (within 1 h of 14:00) without wording counts as a recycle
+    const nowLate = Date.parse('2026-12-20T13:50:00Z');
+    vi.setSystemTime(nowLate);
+    m = await load(lEarly, { f16: { first: '2026-12-20T14:00:00Z', seen: [
+      ['2026-12-20T10:00:00Z', '2026-12-20T14:00:00Z', 'MIN', 'Go'],
+      ['2026-12-20T13:40:00Z', '2026-12-20T16:30:00Z', 'MIN', 'Go'],
+    ] } });
+    expect(m.scrubOf(lEarly as any, nowLate)?.kind).toBe('recycle');
+  });
+
   // Finding 14: stale past launch yields hero to next future launch
   it('a stale 10:00 Go at 11:30 yields the hero to 11:45', async () => {
     const now = Date.parse('2026-12-20T11:30:00Z');
@@ -297,6 +327,11 @@ describe('scrubs', () => {
     const webcast = L('2026-12-20T10:00:00Z', 'Go', [], { id: 'web', mission: 'Live Stream Mission', live: true });
     m = await load([webcast, next], {}, '2026-12-20T11:25:00Z');
     expect(m.liveEvents(now, now)![0].id).toBe('ll:web');
+
+    // Hold at T+30 min with another launch at T+45 min stays the hero
+    const holding = L('2026-12-20T11:00:00Z', 'Hold', [], { id: 'hold', mission: 'Holding Mission', live: false });
+    m = await load([holding, next], {}, '2026-12-20T11:25:00Z');
+    expect(m.liveEvents(now, now)![0].id).toBe('ll:hold');
   });
 
   // Finding 23: refetch history on its own when missing, failed, or older than launches.json
