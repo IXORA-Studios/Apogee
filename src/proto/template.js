@@ -42,8 +42,8 @@ ${v.ret ? html`<button class="raised xret" data-lit="1" onClick=${v.ret.back} ar
 <div style="display:flex;gap:10px">
 <button class="lens xambk" data-lit="1" aria-label="Ambient view" data-tip="Ambient view" onClick=${v.enterAmbient}><span class="pr spec"></span><span class="gl"><svg class="hi" width="20" height="20" aria-hidden="true"><use href="#ic-ambient"></use></svg><svg class="ink" width="20" height="20" aria-hidden="true"><use href="#ic-ambient"></use></svg></span></button>
 <button class="lens" data-lit="1" data-pal="1" aria-label="Search" aria-keyshortcuts="Control+K Meta+K /" data-tip=${'Search · ' + (/Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘' : 'Ctrl') + ' K'} onClick=${v.onSearch}><span class="pr spec"></span><span class="gl"><svg class="hi" width="20" height="20" aria-hidden="true"><use href="#ic-search"></use></svg><svg class="ink" width="20" height="20" aria-hidden="true"><use href="#ic-search"></use></svg></span></button>
-<button class="lens xmore" data-lit="1" aria-label="More" data-tip="More" aria-haspopup="menu" aria-expanded=${v.moreOpen ? 'true' : 'false'} onClick=${v.toggleMore}><span class="pr spec"></span><span class="gl"><svg class="hi" width="20" height="20" aria-hidden="true"><use href="#ic-more"></use></svg><svg class="ink" width="20" height="20" aria-hidden="true"><use href="#ic-more"></use></svg></span></button>
-${v.moreOpen ? html`<div class="xmenu glass" role="menu" aria-label="More">
+<button class="lens xmore" ref=${v.moreBtnRef} data-lit="1" aria-label="More" data-tip="More" aria-haspopup="menu" aria-expanded=${v.moreExpanded ? 'true' : 'false'} onClick=${v.toggleMore}><span class="pr spec"></span><span class="gl"><svg class="hi" width="20" height="20" aria-hidden="true"><use href="#ic-more"></use></svg><svg class="ink" width="20" height="20" aria-hidden="true"><use href="#ic-more"></use></svg></span></button>
+${v.moreOpen ? html`<div class=${'xmenu-scrim' + (v.moreScrimOn ? ' on' : '')} aria-hidden="true"></div><div class="xmenu glass" ref=${v.menuRef} role="menu" aria-label="More">
 <div class="mono xmh">Appearance</div>
 ${v.themeRows.map((r) => html`<button class="xrow ${r.cls}" role="menuitemradio" aria-checked=${r.on} onClick=${r.pick}><span class="xseam"></span><svg width="20" height="20" aria-hidden="true"><use href="#${r.ic}"></use></svg><span class="xl">${r.label}</span><svg class="xchk" width="18" height="18" aria-hidden="true"><use href="#ic-check"></use></svg></button>`)}
 <div class="xsep"></div>
@@ -322,11 +322,11 @@ ${(v.leadChips || []).map((l) => html`<button class="opt" role="radio" aria-chec
 
 ${v.palOpen && v.Pal ? html`<${v.Pal} scope=${v.palScope} onClose=${v.closePal} from=${v.palFrom} motion=${v.motionOn} />` : null}
 ${v.aboutOpen ? html`
-<div onClick=${v.closeAbout} style="position:absolute;inset:0;z-index:7;background:rgba(20,22,23,.28)"></div>
-<div class="glass" data-lit="1" role="dialog" aria-modal="true" aria-label="About Apogee" style="position:absolute;z-index:8;left:50%;bottom:0;transform:translateX(-50%);width:min(100%,460px);max-height:92%;overflow-y:auto;box-sizing:border-box;border-radius:26px 26px 0 0;padding:10px 20px 22px">
+<div class=${'sh-scrim' + (v.aboutIn ? ' on' : '')} ref=${v.aboutScrimRef} onClick=${v.closeAbout}></div>
+<div class=${'glass sh-panel' + (v.aboutIn ? ' on' : '') + (v.aboutClosing ? ' closing' : '')} ref=${v.aboutPanelRef} data-lit="1" role="dialog" aria-modal="true" aria-label="About Apogee">
 <div style="position:relative">
-<div class="seam" style="width:36px;height:4px;margin:0 auto 10px"></div>
-<div style="display:flex;align-items:center;justify-content:space-between"><div><div class="mono">About</div><div style="font-family:'Red Hat Display',sans-serif;font-weight:600;font-size:20px;margin-top:2px">Apogee</div></div><button class="lens" data-lit="1" aria-label="Close" onClick=${v.closeAbout}><span class="pr spec"></span><span class="gl"><svg class="hi" width="18" height="18" aria-hidden="true"><use href="#ic-close"></use></svg><svg class="ink" width="18" height="18" aria-hidden="true"><use href="#ic-close"></use></svg></span></button></div>
+<div class="seam sh-handle" style="width:36px;height:4px;margin:0 auto 10px"></div>
+<div class="sh-head" style="display:flex;align-items:center;justify-content:space-between"><div><div class="mono">About</div><div style="font-family:'Red Hat Display',sans-serif;font-weight:600;font-size:20px;margin-top:2px">Apogee</div></div><button class="lens" data-lit="1" aria-label="Close" onClick=${v.closeAbout}><span class="pr spec"></span><span class="gl"><svg class="hi" width="18" height="18" aria-hidden="true"><use href="#ic-close"></use></svg><svg class="ink" width="18" height="18" aria-hidden="true"><use href="#ic-close"></use></svg></span></button></div>
 <div style="font-size:13px;color:var(--ink2);margin:10px 0 4px">Launches and everything in orbit, live. A space tracker by IXORA.</div>
 <div class="lkv xabk">
 <div><span class="mono">Launches</span><span>Launch Library 2 by The Space Devs · ${v.aboutData.launches}</span></div>
@@ -351,11 +351,11 @@ ${v.aboutOpen ? html`
 </div>
 ` : null}
 ${v.fbOpen ? html`
-<div onClick=${v.closeFb} style="position:absolute;inset:0;z-index:7;background:rgba(20,22,23,.28)"></div>
-<div class="glass" data-lit="1" role="dialog" aria-modal="true" aria-label="Send feedback" style="position:absolute;z-index:8;left:50%;bottom:0;transform:translateX(-50%);width:min(100%,460px);max-height:92%;overflow-y:auto;box-sizing:border-box;border-radius:26px 26px 0 0;padding:10px 20px 22px">
+<div class=${'sh-scrim' + (v.fbIn ? ' on' : '')} ref=${v.fbScrimRef} onClick=${v.closeFb}></div>
+<div class=${'glass sh-panel' + (v.fbIn ? ' on' : '') + (v.fbClosing ? ' closing' : '')} ref=${v.fbPanelRef} data-lit="1" role="dialog" aria-modal="true" aria-label="Send feedback">
 <div style="position:relative">
-<div class="seam" style="width:36px;height:4px;margin:0 auto 10px"></div>
-<div style="display:flex;align-items:center;justify-content:space-between"><div><div class="mono">Feedback</div><div style="font-family:'Red Hat Display',sans-serif;font-weight:600;font-size:20px;margin-top:2px">Tell IXORA</div></div><button class="lens" data-lit="1" aria-label="Close" onClick=${v.closeFb}><span class="pr spec"></span><span class="gl"><svg class="hi" width="18" height="18" aria-hidden="true"><use href="#ic-close"></use></svg><svg class="ink" width="18" height="18" aria-hidden="true"><use href="#ic-close"></use></svg></span></button></div>
+<div class="seam sh-handle" style="width:36px;height:4px;margin:0 auto 10px"></div>
+<div class="sh-head" style="display:flex;align-items:center;justify-content:space-between"><div><div class="mono">Feedback</div><div style="font-family:'Red Hat Display',sans-serif;font-weight:600;font-size:20px;margin-top:2px">Tell IXORA</div></div><button class="lens" data-lit="1" aria-label="Close" onClick=${v.closeFb}><span class="pr spec"></span><span class="gl"><svg class="hi" width="18" height="18" aria-hidden="true"><use href="#ic-close"></use></svg><svg class="ink" width="18" height="18" aria-hidden="true"><use href="#ic-close"></use></svg></span></button></div>
 <div style="font-size:13px;line-height:1.45;color:var(--ink2);margin:10px 0 14px">What you write is posted publicly on Apogee's GitHub page, where IXORA reads it. Leave out anything personal, like your email, phone number or where you live.</div>
 <div class="fbchips" role="radiogroup" aria-label="What is it?">${v.fbTopics.map((c) => html`<button class="lchip ${c.on === 'true' ? 'sunk on' : 'raised'}" data-lit="1" role="radio" aria-checked=${c.on} onClick=${c.pick}>${c.label}</button>`)}</div>
 <textarea class="sunk fbta" aria-label="Your feedback" maxlength="2000" rows="6" placeholder="What would make Apogee better, or what went wrong?" value=${v.fbText} onInput=${v.fbInput}></textarea>

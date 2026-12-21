@@ -11,7 +11,7 @@ export default {
     const st = this.state, text = st.fbText || '', n = text.trim().length, topic = st.fbTopic || 'idea';
     const ghUrl = () => 'https://github.com/IXORA-Studios/Apogee/issues/new?' + new URLSearchParams({ title: '[feedback · ' + topic + '] ' + scrub(text.trim().split('\n')[0], 80), body: scrub(text.trim(), 2000) + '\n\n(from Apogee · ' + pageOf(location.hash) + ')', labels: 'feedback' }).toString();
     return {
-      fbOpen: !!st.fb, openFb: () => { this.setState({ fb: true, more: false, fbDone: '', fbSent: false }); crumb('note', 'feedback opened'); }, closeFb: () => this.setState({ fb: false }),
+      fbOpen: !!(st.fb || st.fbClosing), fbIn: !!st.fbIn, fbClosing: !!st.fbClosing, fbPanelRef: this.sheetPanelRef('fb'), fbScrimRef: this.sheetScrimRef('fb'), openFb: () => this.openFb(), closeFb: () => this.closeFb(),
       fbText: text, fbInput: e => this.setState({ fbText: e.target.value.slice(0, 2000), fbDone: '', fbSent: false }), fbCount: n + ' / 2000', fbCanSend: n >= 3,
       fbTopics: [['idea', 'Idea'], ['bug', 'Something\u2019s wrong'], ['other', 'Other']].map(([k, l]) => ({ label: l, on: topic === k ? 'true' : 'false', pick: () => this.setState({ fbTopic: k }) })),
       fbDetails: st.fbDetails !== false ? 'true' : 'false', fbToggleDetails: () => this.setState({ fbDetails: st.fbDetails === false }),
@@ -37,7 +37,7 @@ export default {
     const lv = ['Soft', 'Medium', 'Full'], lvd = Math.abs(S.level - (st.lvFrom ?? S.level)), ldur = this.reduce ? 0 : Math.min(.42, .18 + .1 * lvd), SC = 'cubic-bezier(.45,.05,.35,1)';
     const modes = [['score', 'With the score'], ['seq', 'Machines only']], mi = S.launchMode === 'seq' ? 1 : 0;
     return {
-      sndOpen: !!st.snd, openSnd: () => this.setState({ snd: true, more: false }), closeSnd: () => this.setState({ snd: false }), sndSub: S.on ? 'On · ' + lv[S.level].toLowerCase() : 'Off', sndRows: rows,
+      sndOpen: !!st.snd, openSnd: () => { this.closeMore({ returnFocus: false }); this.setState({ snd: true }); }, closeSnd: () => this.setState({ snd: false }), sndSub: S.on ? 'On · ' + lv[S.level].toLowerCase() : 'Off', sndRows: rows,
       lvChips: lv.map((l, i) => ({ label: l, on: S.level === i ? 'true' : 'false', ti: S.level === i ? '0' : '-1', pick: () => { if (i !== S.level) { this.setState({ lvFrom: S.level, lvN: (st.lvN || 0) + 1 }); set({ level: i }); } } })),
       lvBead: 'left: calc(' + S.level + ' * 100% / 3 + 13px); top: 14px; transition: left ' + ldur.toFixed(2) + 's ' + SC + '; animation: ' + (st.lvN ? (st.lvN % 2 ? 'beadA' : 'beadB') + ' ' + ldur.toFixed(2) + 's ' + SC : 'none'), lvLand: (ldur * .8).toFixed(2) + 's',
       hoverChips: (window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches) ? [['hum', 'Hum'], ['glass', 'Glass'], ['breath', 'Air'], ['off', 'Off']].map(([k, l]) => ({ label: l, on: (S.hover || 'hum') === k ? 'true' : 'false', ti: (S.hover || 'hum') === k ? '0' : '-1', pick: () => { set({ hover: k }); if (k !== 'off') hoverSound(k, true); } })) : null,

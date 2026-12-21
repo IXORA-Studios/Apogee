@@ -20,6 +20,7 @@ import light from './light.js';
 import planet from './planet.js';
 import globeShaders from './globe-shaders.js';
 import render from './render.js';
+import motion from './motion.js';
 
 export class Logic extends Component {
   constructor(p) {
@@ -47,7 +48,7 @@ export class Logic extends Component {
     this.offCat = onCatalog(() => { this.OB = null; this.gK = ''; this.forceUpdate(); });
     this.reduce = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
     this.iv = setInterval(() => { if (!document.hidden) this.setState({ now: Date.now() }); }, 1000);
-    this.onKey = e => { this.poke(); if (e.key === 'Escape' && this.state.rpm) { this.exitRp(); return; } if (e.key === 'Escape' && (this.state.about || this.state.snd || this.state.fb)) { this.setState({ about: false, snd: false, fb: false }); return; } if (e.key === 'Escape' && (this.state.more || this.state.ddOpen)) { this.setState({ more: false, ddOpen: false }); return; } if (e.key === 'Escape' && this.state.gmenu) { this.setState({ gmenu: false }); return; } if (e.key === 'Escape' && (this.state.amb || this.state.sheet)) { if (this.state.amb) this.exitAmb(); this.setState({ sheet: false }); return; }
+    this.onKey = e => { this.poke(); if (e.key === 'Escape' && this.state.rpm) { this.exitRp(); return; } if (e.key === 'Escape' && (this.state.about || this.state.snd || this.state.fb)) { if (this.state.about) this.closeAbout(); if (this.state.fb) this.closeFb(); if (this.state.snd) this.setState({ snd: false }); return; } if (e.key === 'Escape' && (this.state.more || this.state.ddOpen)) { if (this.state.more) this.closeMore(); if (this.state.ddOpen) this.setState({ ddOpen: false }); return; } if (e.key === 'Escape' && this.state.gmenu) { this.setState({ gmenu: false }); return; } if (e.key === 'Escape' && (this.state.amb || this.state.sheet)) { if (this.state.amb) this.exitAmb(); this.setState({ sheet: false }); return; }
       const typing = e.target && e.target.closest && e.target.closest('input, textarea, select, [contenteditable]'); if (typing || this.state.tab !== 'orbit' || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === 'Escape') this.deselect(); else if ((e.key === '+' || e.key === '=') && this.gv) this.gZoomTo((this.gv.zt || 1) * 1.6); else if (e.key === '-' && this.gv) this.gZoomTo((this.gv.zt || 1) / 1.6); else if (e.key === '0' && this.gv) this.gZoomTo(1); };
     window.addEventListener('keydown', this.onKey);
@@ -94,7 +95,7 @@ export class Logic extends Component {
     };
     this.lloop = loop; this.raf = requestAnimationFrame(loop);
   }
-  componentWillUnmount() { window.removeEventListener('keydown', this.onPalKey, true); window.removeEventListener('pointerdown', this.onPalPress, true); window.removeEventListener('popstate', this.onHist); window.removeEventListener('hashchange', this.onHist); this.offTips && this.offTips(); this.offSnd && this.offSnd(); this.offFirst && this.offFirst(); clearTimeout(this.lto); clearTimeout(this.gTo); window.removeEventListener('resize', this.onDoorResize); this.offIn && this.offIn(); this.offHome && this.offHome(); this.offSt && this.offSt(); this.offLL && this.offLL(); this.offCat && this.offCat(); clearInterval(this.iv); clearTimeout(this.nt); cancelAnimationFrame(this.raf); cancelAnimationFrame(this.lr); cancelAnimationFrame(this.lq); this.fx && this.fx.remove(); this.fx = null; this.gStop(); clearTimeout(this.idT); this.limbTok = -1; window.removeEventListener('keydown', this.onKey); document.removeEventListener('fullscreenchange', this.onFs); if (this.bodyEl) this.bodyEl.removeEventListener('scroll', this.onScroll); try { this.ro && this.ro.disconnect(); this.io && this.io.disconnect(); } catch (e) {} this.releaseWake(); document.removeEventListener("scroll", this.onScFrost, { capture: true }); }
+  componentWillUnmount() { this.cleanupMotion && this.cleanupMotion(); window.removeEventListener('keydown', this.onPalKey, true); window.removeEventListener('pointerdown', this.onPalPress, true); window.removeEventListener('popstate', this.onHist); window.removeEventListener('hashchange', this.onHist); this.offTips && this.offTips(); this.offSnd && this.offSnd(); this.offFirst && this.offFirst(); clearTimeout(this.lto); clearTimeout(this.gTo); window.removeEventListener('resize', this.onDoorResize); this.offIn && this.offIn(); this.offHome && this.offHome(); this.offSt && this.offSt(); this.offLL && this.offLL(); this.offCat && this.offCat(); clearInterval(this.iv); clearTimeout(this.nt); cancelAnimationFrame(this.raf); cancelAnimationFrame(this.lr); cancelAnimationFrame(this.lq); this.fx && this.fx.remove(); this.fx = null; this.gStop(); clearTimeout(this.idT); this.limbTok = -1; window.removeEventListener('keydown', this.onKey); document.removeEventListener('fullscreenchange', this.onFs); if (this.bodyEl) this.bodyEl.removeEventListener('scroll', this.onScroll); try { this.ro && this.ro.disconnect(); this.io && this.io.disconnect(); } catch (e) {} this.releaseWake(); document.removeEventListener("scroll", this.onScFrost, { capture: true }); }
   componentDidUpdate(pp) {
     if (this.state.rpm && ((this.state.tab || 'now') !== 'orbit' || !String(this.state.osel || '').startsWith('L:'))) this.exitRp();
     if (pp.tab !== this.props.tab && this.props.tab && TAB_OF_PROP(this.props.tab) !== this.state.tab) this.setState({ tab: TAB_OF_PROP(this.props.tab) });
@@ -108,7 +109,7 @@ export class Logic extends Component {
     if (!prev || !this.motionOn()) return;
     el.querySelectorAll('[data-k]').forEach((s, i) => { if (s.className === 'dg' && prev[i] !== undefined && prev[i] !== s.textContent && s.animate) s.animate([{ transform: 'translateY(-55%) scaleY(1.18)', opacity: 0 }, { transform: 'translateY(4%) scaleY(.96)', opacity: 1, offset: .6 }, { transform: 'none', opacity: 1 }], { duration: 380, easing: 'cubic-bezier(.45,.05,.35,1)' }); });
   }
-  motionOn() { return (this.props.motion ?? true) && !this.reduce; }
+  motionOn() { const r = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); return (this.props.motion ?? true) && !this.reduce && !r; }
   lowPower() { return !!(this.eco || this.ecoBat); }
   // wake the sleeping loops at once (a touch, a key, a new state)
   kick() { if (this.lto && this.lloop) { clearTimeout(this.lto); this.lto = 0; this.raf = requestAnimationFrame(this.lloop); } this.gKick(); }
@@ -116,4 +117,4 @@ export class Logic extends Component {
 }
 
 // the app, surface by surface (each file says what it holds)
-Object.assign(Logic.prototype, routes, globe, settings, light, planet, globeShaders, render);
+Object.assign(Logic.prototype, routes, globe, settings, light, planet, globeShaders, render, motion);

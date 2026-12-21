@@ -4,17 +4,19 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render } from 'preact';
 import settings from '../src/proto/settings.js';
+import motion from '../src/proto/motion.js';
 import template from '../src/proto/template.js';
 import { setEndpoint } from '../src/report';
 
 function makeHost() {
-  const host = {
-    state: { fb: true, fbText: '', fbTopic: 'idea', fbDetails: true, fbDone: '', fbSent: false },
+  const host = Object.assign({
+    state: { fb: true, fbIn: true, fbClosing: false, fbText: '', fbTopic: 'idea', fbDetails: true, fbDone: '', fbSent: false },
     say: vi.fn(),
     forceUpdate: vi.fn(),
+    motionOn: () => false,
     swH: () => ({}),
-    setState(patch) { Object.assign(this.state, patch); },
-  };
+    setState(patch, cb) { Object.assign(this.state, patch); if (cb) cb(); },
+  }, motion);
   host.fbVals = settings.fbVals.bind(host);
   return host;
 }
