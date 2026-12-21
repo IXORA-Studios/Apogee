@@ -16,10 +16,11 @@ export default {
       fbTopics: [['idea', 'Idea'], ['bug', 'Something\u2019s wrong'], ['other', 'Other']].map(([k, l]) => ({ label: l, on: topic === k ? 'true' : 'false', pick: () => this.setState({ fbTopic: k }) })),
       fbDetails: st.fbDetails !== false ? 'true' : 'false', fbToggleDetails: () => this.setState({ fbDetails: st.fbDetails === false }),
       fbRelay: canSend(), fbDone: st.fbDone || '',
-      fbSend: () => {
+      fbSend: async () => {
         if (!canSend()) { open(ghUrl(), '_blank', 'noopener'); this.setState({ fbDone: 'Opened on GitHub: post it there to send it.' }); return; }
-        const r = sendFeedback(text, topic, st.fbDetails !== false);
+        const r = await sendFeedback(text, topic, st.fbDetails !== false);
         if (r === 'empty') return;
+        if (r === 'failed') { this.setState({ fbDone: 'Could not send.' }); this.say('Could not send feedback.'); return; }
         this.setState({ fbText: '', fbDone: r === 'sent' ? 'Sent. Thank you.' : 'Saved. It sends when you\u2019re back online.' });
         this.say(r === 'sent' ? 'Feedback sent. Thank you.' : 'Feedback saved; it sends when you\u2019re online.');
       },

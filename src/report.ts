@@ -3,9 +3,9 @@
 // Privacy, by construction: a report is built only from the app's own state (what broke, where in the code, which page,
 // the last few things tapped, by the names of the controls), never from anything the person has given the app. No
 // location or home, no watch list, nothing typed (search or anything else), no stored settings, no exact screen size,
-// no IP address (the relay never reads it or passes it on), no identifier of any kind. Everything that leaves is
-// scrubbed again just before it goes. Feedback is only what the person types, with email addresses and phone numbers
-// removed, and it is posted publicly: the sheet says so.
+// no IP address read, stored or posted (the relay never reads it; Cloudflare sees it at the edge, as for any website),
+// no identifier of any kind. Everything that leaves is scrubbed again just before it goes. Feedback is only what the
+// person types, with email addresses and phone numbers removed, and it is posted publicly: the sheet says so.
 //
 // Delivery: queued on the device, sent when the device is online on Wi-Fi or a wired connection (or on any connection
 // where the browser can't tell, which is most iPhones). Feedback the person sends goes as soon as there is any
@@ -13,41 +13,62 @@
 
 import { appBuild } from './app-update';
 
-const ENDPOINT: string = (import.meta.env.VITE_REPORT_URL as string | undefined) || '';
+let ENDPOINT: string = (import.meta.env.VITE_REPORT_URL as string | undefined) || '';
 const QK = 'apogee.reports', SK = 'apogee.reports.sent', OK = 'apogee.reports.on';
 const MAX_QUEUE = 20, DAILY = 5;
 
 export type Crumb = { t: number; k: 'tab' | 'tap' | 'key' | 'page' | 'net' | 'view' | 'note'; w: string };
 export interface BugReport { kind: 'bug'; fp: string; message: string; stack: string; where: string; build: string; page: string; crumbs: Crumb[]; env: Env; at: string }
-export interface Feedback { kind: 'feedback'; topic: 'bug' | 'idea' | 'other'; text: string; build: string; page: string; env: Env | null; at: string }
-export interface Env { browser: string; os: string; form: 'phone' | 'tablet' | 'desktop'; theme: 'light' | 'dark'; motion: boolean; webgl2: boolean; online: boolean }
+export interface Feedback { kind: 'feedback'; topic: 'bug' | 'idea' | 'other'; text: string; build: string; page: string; env: Env | null; at: string; failed?: boolean }
+export interface Env { browser: string; os: string; form: 'phone' | 'tablet' | 'desktop'; webgl2: boolean }
 type Item = BugReport | Feedback;
 
 // ---------- scrubbing: what leaves, leaves clean ----------
 const EMAIL = /[\w.+-]+@[\w-]+(\.[\w-]+)+/g;
-const PHONE = /(?<![\w.:/-])\+?\d[\d ().-]{7,}\d(?![\w.])/g;
+const PHONE = /(?<![\w.:/-])\+?(?:\(\d{1,4}\)\s*[\d ().\/-]{5,}|\d[\d ().\/-]{7,})\d(?![\w.])/g;
 const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
-const COORD = /-?\d{1,3}\.\d{2,},\s*-?\d{1,3}\.\d{2,}/g;
+const COORD = /(?:\b(?:[Ll]at(?:itude)?|[Ll]on(?:gitude)?)\s*[:=]?\s*[-+]?\d{1,3}\.\d+(?:[,\s]+(?:[Ll]on(?:gitude)?\s*[:=]?\s*)?[-+]?\d{1,3}\.\d+)?|\d{1,3}°\s*\d{1,2}(?:\.\d+)?[′'](?:\s*\d{1,2}(?:\.\d+)?[″"])?\s*[NSEWnsew](?:[,\s]+\d{1,3}°\s*\d{1,2}(?:\.\d+)?[′'](?:\s*\d{1,2}(?:\.\d+)?[″"])?\s*[NSEWnsew])?|\d{1,3}(?:\.\d+)?°\s*[NSEWnsew](?:[,\s]+\d{1,3}(?:\.\d+)?°\s*[NSEWnsew])?|(?<![\w.])[-+]?\d{1,3}\.\d+(?:,\s*|\s+)[-+]?\d{1,3}\.\d+(?![\w.])|(?<![\w.])\d{1,3}\.\d+\s*[NSEW]\b)/g;
 const URLS = /\bhttps?:\/\/[^\s'")]+/g;
+const QUOTED = /"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\\n])*`|(?<!\w)'(?:\\.|[^'\\\n])*'(?!\w)/g;
+
+/** remove the contents of quoted strings ("…", '…', `…`) from crash messages before scrubbing */
+function stripQuoted(s: string): string {
+  return s.replace(QUOTED, m => m[0] + m[m.length - 1]);
+}
+
 /** an address keeps its file and line (that's the bug); its host and anything after ? or # go */
 const urlPath = (u: string) => { const pos = (u.match(/(:\d+:\d+)$/) || [''])[0]; try { const x = new URL(u.slice(0, u.length - pos.length)); return x.pathname.replace(/^.*\/(assets\/)/, '$1') + pos; } catch { return '<url>'; } };
 export function scrub(s: unknown, max = 600): string {
   return String(s ?? '').replace(URLS, urlPath).replace(EMAIL, '<email>').replace(COORD, '<place>').replace(UUID, '<id>').replace(PHONE, '<number>')
     .replace(/[\u0000-\u0008\u000b-\u001f]/g, '').slice(0, max);
 }
+
 /** where you are, by section only: #launch/<id> is "launch", #explore/vehicle/falcon-9 is "explore/vehicle" */
 export function pageOf(hash: string): string {
   const h = String(hash || '').replace(/^#/, ''); if (!h) return 'now';
   const [a, b] = h.split('/'); if (a === 'launch') return 'launch';
   return b && a === 'explore' ? 'explore/' + b.replace(/[^a-z-]/g, '').slice(0, 20) : a.replace(/[^a-z-]/g, '').slice(0, 20) || 'now';
 }
-/** what was tapped, named by the control, never by its content: an icon key by its label, anything else by its kind */
+
+/** allowlist of fixed app control aria-labels (never user content or item/shell names) */
+const FIXED_LABELS = new Set([
+  'Later launch', 'Earlier launch', 'Close', 'Search', 'More',
+  'Zoom in (+)', 'Zoom out (−)', 'Zoom in', 'Zoom out',
+  'Ambient view', 'Exit ambient', 'Share this launch', 'Alerts for this launch',
+  'What is this line?', 'Back to the schedule', 'Clear search', 'Clear',
+  'Play', 'Pause', 'Replay the flight', 'Pause the replay', 'End the replay',
+  'Ship', 'Ship (on the stack)', 'Super Heavy', 'Payload door', 'Tower', 'Free look',
+  'One view', 'Split screen: Super Heavy and the ship', 'Swap the two views', 'Make this the only view', 'Starlink',
+  'Fly to this Starlink', 'Fly to Starship and Super Heavy', 'Stop following', 'Follow the rocket',
+  'Pick a craft to follow it', 'Follow the ISS', 'Follow Tiangong', 'Follow Hubble',
+]);
+
+/** what was tapped, named by the control, never by its content: an allowlisted icon label, anything else by its kind */
 export function nameOf(el: Element | null): string {
   if (!el) return 'page';
   const tag = el.tagName.toLowerCase(), role = el.getAttribute('role'), cls = (el.getAttribute('class') || '').split(/\s+/).filter(c => /^[a-z][\w-]{1,20}$/.test(c) && !/^(raised|sunk|key|lens|glass|on|off|pr|spec|gl)$/.test(c))[0] || '';
   const label = el.getAttribute('aria-label') || '', words = (el.textContent || '').trim();
-  // a fixed label on a key with no words of its own is the app's text; labels on rows and cards can carry content
-  const own = label && !words && label.length <= 28 && !/\d/.test(label) ? ' "' + label + '"' : '';
+  const own = label && !words && FIXED_LABELS.has(label) ? ' "' + label + '"' : '';
   return (role || tag) + (cls ? '.' + cls : '') + own;
 }
 
@@ -58,19 +79,28 @@ export function crumb(k: Crumb['k'], w: string) { crumbs.push({ t: Math.round(pe
 // ---------- what device, roughly: enough to reproduce, too coarse to tell anyone apart ----------
 export function env(): Env {
   const ua = navigator.userAgent, m = (re: RegExp) => (ua.match(re) || [])[1];
-  const browser = /Edg\//.test(ua) ? 'Edge ' + m(/Edg\/(\d+)/) : /Firefox\//.test(ua) ? 'Firefox ' + m(/Firefox\/(\d+)/) : /Chrome\//.test(ua) ? 'Chrome ' + m(/Chrome\/(\d+)/)
-    : /Version\/(\d+).*Safari/.test(ua) ? 'Safari ' + m(/Version\/(\d+)/) : 'Other';
+  const ver = (name: string, re: RegExp) => { const v = m(re); return v ? name + ' ' + v : name; };
+  const browser = /Edg\//.test(ua) ? ver('Edge', /Edg\/(\d+)/) : /Firefox\//.test(ua) ? ver('Firefox', /Firefox\/(\d+)/) : /Chrome\//.test(ua) ? ver('Chrome', /Chrome\/(\d+)/)
+    : /Version\/(\d+).*Safari/.test(ua) ? ver('Safari', /Version\/(\d+)/) : 'Other';
   const os = /iPhone|iPad|iPod/.test(ua) || (/Mac/.test(navigator.platform || '') && navigator.maxTouchPoints > 1) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Mac/.test(ua) ? 'macOS' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : 'Other';
   const w = Math.min(screen.width, screen.height);
   let gl2 = false; try { gl2 = !!document.createElement('canvas').getContext('webgl2'); } catch { /* none */ }
-  return { browser, os, form: w < 600 ? 'phone' : w < 1000 ? 'tablet' : 'desktop', theme: document.querySelector('.dk') ? 'dark' : 'light',
-    motion: !matchMedia('(prefers-reduced-motion: reduce)').matches, webgl2: gl2, online: navigator.onLine };
+  return { browser, os, form: w < 600 ? 'phone' : w < 1000 ? 'tablet' : 'desktop', webgl2: gl2 };
 }
 
 // ---------- the person's switch (More → Sound has its own; this one lives in About) ----------
 export const reportsOn = () => { try { return localStorage.getItem(OK) !== '0'; } catch { return false; } };
-export function setReportsOn(on: boolean) { try { localStorage.setItem(OK, on ? '1' : '0'); if (!on) localStorage.removeItem(QK); } catch { /* private mode */ } }
+export function setReportsOn(on: boolean) {
+  try {
+    localStorage.setItem(OK, on ? '1' : '0');
+    if (!on) {
+      const kept = read<Item[]>(QK, []).filter(x => x.kind !== 'bug');
+      if (kept.length) write(QK, kept); else localStorage.removeItem(QK);
+    }
+  } catch { /* private mode */ }
+}
 export const canSend = () => !!ENDPOINT;
+export function setEndpoint(url: string) { ENDPOINT = url; }
 
 let build = '';
 export function setBuild(b: string) { build = b; }
@@ -78,22 +108,65 @@ const buildNow = () => build || (appBuild() || '').split(' ')[0];
 const read = <T,>(k: string, d: T): T => { try { return JSON.parse(localStorage.getItem(k) || '') ?? d; } catch { return d; } };
 const write = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* full or private */ } };
 
+const itemKey = (it: Item) => (it.kind === 'bug'
+  ? `bug|${it.fp}|${it.at}|${it.page}|${it.where}|${it.message}`
+  : `fb|${it.topic}|${it.at}|${it.page}|${it.text}`);
+
+function wireBody(it: Item): string {
+  if (it.kind === 'feedback') {
+    const { failed: _f, ...rest } = it;
+    return JSON.stringify(rest);
+  }
+  return JSON.stringify(it);
+}
+
+function updateQueue(fn: (q: Item[]) => Item[]) {
+  write(QK, fn(read<Item[]>(QK, [])));
+}
+
+function removeOne(q: Item[], target: Item): Item[] {
+  const key = itemKey(target);
+  let removed = false;
+  return q.filter(x => {
+    if (!removed && itemKey(x) === key) { removed = true; return false; }
+    return true;
+  });
+}
+
+function markFeedbackFailed(q: Item[], target: Feedback): Item[] {
+  const key = itemKey(target);
+  let marked = false;
+  return q.map(x => {
+    if (!marked && x.kind === 'feedback' && itemKey(x) === key) { marked = true; return { ...x, failed: true }; }
+    return x;
+  });
+}
+
+function pushQueue(it: Item) {
+  updateQueue(q => {
+    q.push(it);
+    while (q.length > MAX_QUEUE) q.shift();
+    return q;
+  });
+}
+
 /** a short, stable name for a kind of crash: its message and where it was thrown */
 export function fingerprint(message: string, stack: string): string {
   const top = (stack.split('\n').find(l => /\.(js|ts)/.test(l)) || '').replace(/:\d+:\d+/g, '').trim();
-  let h = 2166136261; for (const c of scrub(message, 200) + '|' + top) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); }
+  let h = 2166136261; for (const c of scrub(stripQuoted(message), 200) + '|' + top) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); }
   return (h >>> 0).toString(16).padStart(8, '0');
 }
 
 function enqueue(it: Item) {
-  const q = read<Item[]>(QK, []); q.push(it); while (q.length > MAX_QUEUE) q.shift(); write(QK, q); flush();
+  pushQueue(it);
+  flush();
 }
 
 /** something broke: queue a report (if the person allows it), once per kind per version per day */
 export function reportBug(err: unknown, where = 'window') {
   if (!reportsOn()) return;
   const e = err instanceof Error ? err : new Error(typeof err === 'string' ? err : 'Non-error thrown');
-  const message = scrub(e.message, 300), stack = scrub(e.stack || '', 1800), fp = fingerprint(message, stack);
+  const message = scrub(stripQuoted(e.message || ''), 300), stack = scrub(stripQuoted(e.stack || ''), 1800), fp = fingerprint(message, stack);
   const day = new Date().toISOString().slice(0, 10), sent = read<Record<string, string>>(SK, {});
   const key = fp + '@' + build;
   if (sent[key] === day) return;
@@ -102,11 +175,38 @@ export function reportBug(err: unknown, where = 'window') {
   enqueue({ kind: 'bug', fp, message, stack, where: scrub(where, 40), build: buildNow(), page: pageOf(location.hash), crumbs: crumbs.slice(), env: env(), at: new Date().toISOString().slice(0, 16) + 'Z' });
 }
 
+async function postItem(it: Item): Promise<Response | null> {
+  if (!ENDPOINT || !navigator.onLine) return null;
+  return fetch(ENDPOINT, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: wireBody(it),
+    credentials: 'omit',
+    referrerPolicy: 'no-referrer',
+    keepalive: true,
+    cache: 'no-store',
+  }).catch(() => null);
+}
+
+const inFlight = new Set<string>();
+
 /** what the person wrote, as they wrote it, less any email address or phone number */
-export function sendFeedback(text: string, topic: Feedback['topic'], withDetails: boolean): 'sent' | 'queued' | 'empty' {
+export async function sendFeedback(text: string, topic: Feedback['topic'], withDetails: boolean): Promise<'sent' | 'queued' | 'failed' | 'empty'> {
   const t = scrub(text.trim(), 2000); if (t.length < 3) return 'empty';
-  enqueue({ kind: 'feedback', topic, text: t, build: buildNow(), page: pageOf(location.hash), env: withDetails ? env() : null, at: new Date().toISOString().slice(0, 16) + 'Z' });
-  return navigator.onLine && ENDPOINT ? 'sent' : 'queued';
+  const item: Feedback = { kind: 'feedback', topic, text: t, build: buildNow(), page: pageOf(location.hash), env: withDetails ? env() : null, at: new Date().toISOString().slice(0, 16) + 'Z' };
+  pushQueue(item);
+  if (!ENDPOINT || !navigator.onLine) return 'queued';
+  const k = itemKey(item);
+  inFlight.add(k);
+  let res: Response | null;
+  try { res = await postItem(item); } finally { inFlight.delete(k); }
+  if (!res) return 'queued';
+  if (res.ok) { updateQueue(cur => removeOne(cur, item)); return 'sent'; }
+  if (res.status >= 400 && res.status < 500 && res.status !== 429) {
+    updateQueue(cur => markFeedbackFailed(cur, item));
+    return 'failed';
+  }
+  return 'queued';
 }
 
 // ---------- delivery ----------
@@ -116,13 +216,21 @@ let busy = false;
 export async function flush() {
   if (busy || !ENDPOINT || !navigator.onLine) return; busy = true;
   try {
-    let q = read<Item[]>(QK, []);
-    for (const it of q.slice()) {
+    const snap = read<Item[]>(QK, []);
+    for (const it of snap) {
       if (it.kind === 'bug' && (!onWifi() || !reportsOn())) continue;   // crashes wait for Wi-Fi; feedback goes now
-      const res = await fetch(ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(it), credentials: 'omit', referrerPolicy: 'no-referrer', keepalive: true, cache: 'no-store' }).catch(() => null);
-      if (!res) break;                                           // offline after all: try later
-      if (res.ok || (res.status >= 400 && res.status < 500 && res.status !== 429)) { q = q.filter(x => x !== it && JSON.stringify(x) !== JSON.stringify(it)); write(QK, q); }
-      else break;                                                // the relay is busy or down: try later
+      if (it.kind === 'feedback' && it.failed) continue;                // already rejected by relay; keep marked failed
+      if (inFlight.has(itemKey(it))) continue;                          // currently being sent by sendFeedback
+      const res = await postItem(it);
+      if (!res) break;                                                  // offline after all: try later
+      if (res.ok) {
+        updateQueue(cur => removeOne(cur, it));
+      } else if (res.status >= 400 && res.status < 500 && res.status !== 429) {
+        if (it.kind === 'feedback') updateQueue(cur => markFeedbackFailed(cur, it));
+        else updateQueue(cur => removeOne(cur, it));
+      } else {
+        break;                                                          // the relay is busy or down: try later
+      }
     }
   } finally { busy = false; }
 }
