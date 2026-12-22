@@ -7,15 +7,24 @@ holds the only GitHub token; the web page never sees it.
 
 Exactly two shapes, checked field by field (`validate()` in `worker.js`), under 16 KB, from the app's own origin:
 
-- **bug**: a crash fingerprint, the error message and stack, the page section (`now`, `launch`, `explore/vehicle`…),
-  the last 25 things that happened by the names of the controls (`button.nsk "Later launch"`, `page orbit`), and a
-  coarse device line (`Safari 18 · iOS · phone · dark`).
+- **bug**: the error message and stack (the worker computes the crash fingerprint itself from the cleaned message and
+  stack and ignores any sent `fp`), the page section (`now`, `launch`, `explore/vehicle`…; unknown pages become
+  `other`, empty stays empty), the last 25 things that happened by the names of the controls (`button.nsk "Later launch"`,
+  `page orbit`), and a coarse device line (`Safari 18 · iOS · phone`).
 - **feedback**: a topic (bug, idea, other), the text the person typed, the page section, and the device line only if
   they ticked "include app details".
 
+Both shapes require a valid `at` timestamp within 30 days before and 1 day after now, and reject a `build` that is
+present but malformed.
+
 It never reads, logs or forwards IP addresses or other headers, scrubs everything again (emails, phone numbers,
-coordinates, UUIDs, URLs), and stores nothing. The same crash again adds a one-line comment to its open issue (at most
-20) instead of a new issue. Labels: `auto-report` + `bug` for crashes; `feedback` + `bug`/`enhancement`/`question`.
+coordinates, UUIDs, URLs — `<link>` in feedback, `assets/<file>:line:col` or `<url>` in crashes — and quoted strings
+in crash messages/stacks), escapes Markdown link/image characters and HTML comments in feedback, and persists nothing
+(it keeps only an in-memory 24 h feedback content hash map and per-minute rate-limit fallback windows: 5/min for
+feedback, 10/min for crashes, below the shared 30/min limit). The same crash again adds a one-line comment to its open
+`auto-report` issue whose title starts with `[bug <fp>]` (at most 20) instead of a new issue. Feedback de-duplication
+reserves the content hash before any network call (releasing it if creation fails) and verifies cross-isolate hits by
+exact `<!-- fb:<hash> -->` marker. Labels: `auto-report` + `bug` for crashes; `feedback` + `bug`/`enhancement`/`question`.
 
 ## Setting it up (once, about ten minutes)
 
