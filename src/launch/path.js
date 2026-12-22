@@ -9,25 +9,61 @@ export const sepTime = ev => find(ev, /stage\s*\d?\s*sep|hot.?stag/i, 0) ?? find
 /** the start of entry, however the plan words it ("Entry", "Atmospheric Entry", "Reentry") */
 export const ENTRY = /^entry$|atmospheric entry|^re-?entry/i;
 // the height a long flight's ship is said to fly at, from the mission's description ("approximately 275 km above Earth")
-const saidHeight = l => { const m = /(?:altitude|fly at|orbit)[^.]{0,40}?(\d{3,4})\s*km|(\d{3,4})\s*km above/i.exec(l.missionDesc || l.desc || ''); const h = m ? Number(m[1] || m[2]) : null; return h && h > 150 && h < 2000 ? h : null; };
+const saidHeight = l => { const m = /(?:altitude|fly at|orbit)[^.]{0,40}?(\d{3,4})\s*km|(\d{3,4})\s*km above/i.exec(l.missionDesc || ''); const h = m ? Number(m[1] || m[2]) : null; return h && h > 150 && h < 2000 ? h : null; };
 const ecef = (lat, lon) => [Math.cos(lat * D) * Math.cos(lon * D), Math.cos(lat * D) * Math.sin(lon * D), Math.sin(lat * D)];
 const nrm = v => { const h = Math.hypot(...v); return v.map(x => x / h); };
 const spin = (p, t) => { const a = W_E * t, c = Math.cos(a), s = Math.sin(a); return [p[0] * c + p[1] * s, -p[0] * s + p[1] * c, p[2]]; };
 const ease = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
 const slerp = (a, b, u) => { const d = Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])), w = Math.acos(d); if (w < 1e-6) return a.slice(); const s = Math.sin(w), ka = Math.sin((1 - u) * w) / s, kb = Math.sin(u * w) / s; return [0, 1, 2].map(i => a[i] * ka + b[i] * kb); };
 
-/** the target orbit's tilt and which way to leave the pad, guessed from the orbit's name, the mission and the site */
+/** the target orbit's tilt and which way to leave the pad: what the mission says, else what its fleet, orbit and site
+ *  usually fly. An estimate: `why` says what it rests on. Names are matched on the mission and program only, never on
+ *  the description (it names rivals and other craft); the description is read for a stated inclination. */
 export function orbitGuess(l) {
-  const lat = l.lat || 0, txt = [l.mission, l.desc, l.program && l.program.join ? l.program.join(' ') : ''].join(' '), o = (l.orbit || '').toUpperCase(), site = l.site || '';
-  if (/starship/i.test(l.rocket || '') && /starbase|boca chica/i.test(site)) return { inc: 26.4, south: false, why: 'Starship test corridor, east over the Gulf' };
-  if (/SSO|SUN.?SYNC/.test(o)) return { inc: 97.5, south: true, why: 'sun-synchronous' };
-  if (/^PO|POLAR/.test(o)) return { inc: 90, south: true, why: 'polar' };
-  if (/\bISS\b|crew dragon|crew-\d|crs-\d|cygnus|soyuz|progress|axiom|\bax-\d|starliner|htv|dream chaser/i.test(txt)) return { inc: 51.64, south: false, why: 'to the ISS' };
-  if (/shenzhou|tianzhou|tiangong/i.test(txt)) return { inc: 41.5, south: true, why: 'to Tiangong' };
-  if (/starlink/i.test(txt)) return /vandenberg/i.test(site) ? { inc: 53, south: true, why: 'Starlink shell' } : { inc: 43, south: true, why: 'Starlink shell' };
-  if (/GTO|GEO|GSO|MEO|HEO|TLI|LUNAR|HELIO|MARS|L1|L2/.test(o)) return { inc: Math.abs(lat), south: false, why: 'due east' };
-  if (/vandenberg/i.test(site)) return { inc: 70, south: true, why: 'westward-coast default' };
-  return { inc: Math.max(Math.abs(lat), 0), south: false, why: 'due east' };
+  const lat = Math.abs(l.lat || 0), o = (l.orbit || '').toUpperCase(), site = l.site || '', rocket = l.rocket || '';
+  const txt = [l.mission, l.program && l.program.join ? l.program.join(' ') : ''].join(' '), at = re => re.test(site), is = re => re.test(txt);
+  const VAN = at(/vandenberg/i), BASE = at(/starbase|boca chica/i), BAI = at(/baikonur/i), PLE = at(/plesetsk/i);
+  const poleN = at(/guiana|kourou|plesetsk|vostochny|baikonur|and[oø]ya|esrange|kiruna|saxavord|shetland/i);   // polar flights leave these northward
+  const g = (inc, south, why) => ({ inc: inc > 90 ? inc : Math.max(inc, lat), south, why });   // no orbit is tilted less than its pad's latitude
+  const ship = /starship/i.test(rocket);
+
+  if (at(/palmachim/i)) return g(142, false, 'west over the Mediterranean');
+  const m = /inclin(?:ation|ed)[^.\d]{0,20}(\d{1,3}(?:\.\d+)?)\s*(?:°|deg)|(\d{1,3}(?:\.\d+)?)[\s-]*(?:°|deg\w*)[\s-]*inclination/i.exec(l.missionDesc || ''), said = m ? Number(m[1] || m[2]) : null;
+  if (said != null && said >= lat && said <= 145) return g(said, said > 80 ? !poleN : VAN || ship && BASE, 'as stated for the mission');
+
+  if (ship && BASE && /^SUB/.test(o)) return g(26.4, false, 'Starship test corridor, east over the Gulf');
+  if (ship) return g(30.5, true, BASE ? 'as on earlier orbital Starship flights' : 'assumed as from Starbase');
+
+  if (/SSO|SUN.?SYNC/.test(o)) return g(97.5, !poleN, 'sun-synchronous');
+  if (/^PO|POLAR/.test(o)) return g(90, !poleN, 'polar');
+
+  if (is(/starlink/i)) {
+    const n = Number((/group (\d+)/i.exec(txt) || [])[1] || 0);
+    if ([3, 17].includes(n)) return g(97.6, true, 'Starlink polar shell');
+    if ([2, 15].includes(n)) return g(70, VAN, 'Starlink 70° shell');
+    if ([1, 4, 7, 8, 9, 10, 11].includes(n) || !n && VAN) return g(53, VAN, 'Starlink 53° shell');
+    return g(43, true, 'Starlink 43° shell');
+  }
+  if (is(/\bISS\b|international space station|crew dragon|crew-\d|crs-\d|cygnus|soyuz ms|progress ms|axiom|\bax-\d|starliner|htv-|dream chaser|polaris dawn|inspiration4/i)) return g(51.64, false, 'as for the ISS');
+  if (is(/shenzhou|tianzhou|tiangong|tianhe|wentian|mengtian/i)) return g(41.5, !at(/jiuquan/i), 'to Tiangong');
+  if (is(/kuiper|amazon leo/i)) return g(51.9, false, 'Amazon Leo shell');
+  if (is(/satnet|guowang/i)) return /8A/.test(rocket) ? g(50, true, 'SatNet 50° shell') : g(86.5, !poleN, 'SatNet polar shell');
+  if (is(/bandwagon/i)) return g(45.4, true, 'mid-inclination rideshare');
+  if (is(/oneweb/i)) return g(87.9, !poleN, 'OneWeb shell');
+  if (is(/iridium/i)) return g(86.4, !poleN, 'Iridium shell');
+  if (is(/galileo/i)) return g(56, false, 'Galileo');
+  if (is(/glonass/i)) return g(64.8, false, 'GLONASS');
+  if (is(/\bgps\b/i)) return g(55, false, 'GPS');
+  if (is(/beidou/i) && /MEO|GSO/.test(o)) return g(55, false, 'BeiDou');
+  if (is(/qzss|michibiki/i) && !/^GEO/.test(o)) return g(43, false, 'QZSS');
+  if (is(/navic|irnss|\bnvs-/i)) return g(29, false, 'NavIC');
+  if (is(/molniya|tundra|arktika|meridian/i) || /^ELLIP/.test(o)) return g(63.4, VAN, 'Molniya-type');
+
+  if (VAN) return g(70, true, 'south, as every Vandenberg flight');
+  if (BAI) return g(51.6, false, 'Baikonur corridor');
+  if (PLE) return g(70, false, 'Plesetsk corridor');
+  if (at(/sriharikota|satish/i) && /GTO|GSTO|GEO|GSO/.test(o)) return g(21, true, 'Sriharikota corridor');
+  return g(lat, false, 'due east');
 }
 
 /** build the path: returns at(t) → { p: [x,y,z] in Earth radii (Earth-fixed, at time net+t), h km, v km/s, dr km }, plus booster and marks */
@@ -39,7 +75,7 @@ export function launchPath(l) {
   const az = g.south ? Math.PI - Math.asin(sa) : Math.asin(sa);
   const p0 = ecef(lat, lon), E = [-Math.sin(lon * D), Math.cos(lon * D), 0], N = [-Math.sin(lat * D) * Math.cos(lon * D), -Math.sin(lat * D) * Math.sin(lon * D), Math.cos(lat * D)];
   const d0 = [0, 1, 2].map(i => Math.sin(az) * E[i] + Math.cos(az) * N[i]);
-  const tS = find(ev, /seco|sec[o0]-1|engine cutoff/i, 60) ?? (starship ? 520 : 540), hI = starship ? 180 : 200, vI = 7.6;
+  const tS = find(ev, /seco|sec[o0]-1|engine cutoff/i, 60) ?? (starship ? 520 : 540), hI = starship ? (/^SUB/i.test(l.orbit || '') ? 180 : saidHeight(l) ?? 275) : 200, vI = 7.6;
   const tEnt = starship ? find(ev, /^entry|re-?entry|atmospheric entry/i, tS) : null;
   const tEnd = Math.max(ev.length ? ev[ev.length - 1][0] : tS + 600, tS + 60);
   // a ship that comes home to the tower: its entry ends over the pad, caught by the chopsticks
