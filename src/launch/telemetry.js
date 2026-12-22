@@ -16,9 +16,9 @@ export function stagesOf(P, l) {
 }
 
 /** which engines burn, ring by ring, as lists of on/off (spread evenly when a ring is only partly lit) */
-function litRings(eng, thr, starship, upper) {
+function litRings(eng, thr, starship, upper, each) {
   const on = x => (x || 0) > .4, spread = (n, k) => { const a = Array(n).fill(false); for (let i = 0; i < k; i++) a[Math.round(i * n / k) % n] = true; return a; };
-  if (starship) return eng.rings.map((r, i) => Array(r.n).fill(on(thr[i])));
+  if (starship) return eng.rings.map((r, i) => i === 0 && each ? each.map(on) : Array(r.n).fill(on(thr[i])));
   if (upper) return [[on(thr[0]) || on(thr[1])]];
   // a Falcon first stage: centre alone, centre and two (three), or all nine
   return [[on(thr[0])], spread(8, (on(thr[1]) ? 2 : 0) + (on(thr[2]) ? 6 : 0))];
@@ -41,7 +41,7 @@ function propTable(L) {
     rows.push([t, ea, ep, es]);
     const bl = F.boost ? count(litRings(S.booster.eng, F.boost.thr || [], st, false)) : 0;
     if (F.stacked) ea += bl * step; else ep += bl * step;
-    es += count(litRings(S.ship.eng, F.ship.thr || [], st, true)) * step;
+    es += count(litRings(S.ship.eng, F.ship.thr || [], st, true, F.ship.each)) * step;
     t += step;
   }
   T = { rows, ea, ep, es }; PROP.set(L.P, T); return T;
@@ -76,7 +76,7 @@ export function telemetry(L, t) {
   const F = flightAt(L, t0), F2 = flightAt(L, t0 + dt); if (!F || !F2) return null;
   const st = !!P.starship, S = stagesOf(P, L.l), D = downrange(P), prop = propAt(L, t), a = P.at(Math.max(0, t));
   const stack = F.stacked ? { h: t <= 0 ? 0 : a.h, v: t <= 0 ? 0 : a.v } : null;
-  const ship = { ...S.ship, ...stageAt(L, F.ship, F2.ship, dt, D, stack), lit: litRings(S.ship.eng, F.ship.thr || [], st, true), prop: prop.ship };
+  const ship = { ...S.ship, ...stageAt(L, F.ship, F2.ship, dt, D, stack), lit: litRings(S.ship.eng, F.ship.thr || [], st, true, F.ship.each), prop: prop.ship };
   let booster = null;
   if (F.boost && F2.boost) {
     const landed = P.booster && t >= P.booster.tLand;
