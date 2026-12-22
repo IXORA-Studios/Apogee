@@ -1,7 +1,7 @@
 // The rocket in the Now page's next-up slice. Until a rocket has a model that is right for it, the slice shows a plain
-// silhouette of its family, read from its name, and "Landing Soon" in the brand face: a silhouette, never an imitation
-// drawing. Starship's is drawn to scale for its generation (V3 now, V4 when a launch says so: src/launch/starship.js);
-// when the supplied V3 model lands, renders of it go in public/img (scripts/render-stack.html) and replace the silhouette.
+// silhouette of its family, read from its name: a silhouette, never an imitation drawing. Starship's is drawn to scale
+// for its generation (V3 now, V4 when a launch says so: src/launch/starship.js); when the supplied V3 model lands,
+// renders of it go in public/img (scripts/render-stack.html) and replace the silhouette.
 // Silhouettes are drawn in a 30-wide box, as tall as the family is slender.
 import { html } from './html.js';
 import { STARSHIP, starshipGen } from '../launch/starship.js';
@@ -56,8 +56,8 @@ export function starshipShape(gen = 'V3') {
   return [H, body, det];
 }
 
-/** the slice's rocket, h px tall at most: a silhouette and "Landing Soon" until the rocket has a model that's right */
+/** the slice's rocket, h px tall at most: a plain silhouette until the rocket has a model that's right */
 export function rocketArt(rocket, h, name) {
   const fam = familyOf(rocket), f = fam === 'starship' ? starshipShape(starshipGen(rocket, name)) : F[fam], w = h * 30 / f[0];
-  return html`<span class="nrm nrs"><svg class="nrk" aria-hidden="true" viewBox=${'0 0 30 ' + f[0]} width=${w.toFixed(1)} height=${h}><path d=${f[1] + f[2]}></path></svg><span class="nrsoon">Landing Soon</span></span>`;
+  return html`<span class="nrm nrs"><svg class="nrk" aria-hidden="true" viewBox=${'0 0 30 ' + f[0]} width=${w.toFixed(1)} height=${h}><path d=${f[1] + f[2]}></path></svg></span>`;
 }

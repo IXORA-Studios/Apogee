@@ -413,9 +413,8 @@ body{margin:0}
 .nrm{position:relative;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end}
 .nrk{height:100%;width:auto;display:block;position:relative;object-fit:contain}
 .nrkd,.dk .nrkl{display:none}.dk .nrkd{display:block}
-/* no model yet: a flat silhouette of the family, and the promise in the brand face */
-.nrs .nrk{height:calc(100% - 26px);opacity:.9}.nrs .nrk path{fill:rgba(29,32,33,.16)}.dk .nrs .nrk path{fill:rgba(236,232,223,.14)}
-.nrsoon{flex:none;margin-top:8px;font-family:'Red Hat Display',sans-serif;font-weight:500;font-size:12px;letter-spacing:.02em;white-space:nowrap;color:var(--ink2)}
+/* no model yet: a flat silhouette of the family, centred in its space */
+.nrs{justify-content:center}.nrs .nrk{opacity:.9}.nrs .nrk path{fill:rgba(29,32,33,.16)}.dk .nrs .nrk path{fill:rgba(236,232,223,.14)}
 .nsglow{position:absolute;left:50%;bottom:2px;width:110px;height:26px;margin-left:-55px;border-radius:50%;background:radial-gradient(closest-side,rgba(63,224,138,.45),transparent);filter:blur(4px)}.dk .nsglow{background:radial-gradient(closest-side,rgba(63,224,138,.55),transparent)}
 .nsc{display:flex;flex-direction:column;margin-top:auto;padding:16px 0 18px 20px;margin-right:46%;position:relative}
 .nscd{font-family:'Red Hat Display',sans-serif;font-weight:300;font-size:34px;line-height:1;margin-top:6px;font-variant-numeric:tabular-nums;white-space:nowrap}
