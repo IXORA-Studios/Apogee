@@ -184,14 +184,42 @@ async function archive(recent, fixture) {
   console.log(`archive: ${Object.values(idx.cos).reduce((n, c) => n + c.n, 0)} launches in ${Object.keys(idx.cos).length} files (${touched.size} updated)`);
 }
 
-function writeLaunches(at, upcoming, recent, src, baseHist) {
+/** Set `incMeasured` on each recent launch whose designator already has catalogued objects in sats.json. */
+export function attachMeasuredOrbits(recent, satsData) {
+  if (!Array.isArray(recent) || !satsData || satsData.src === 'fixture' || !Array.isArray(satsData.sats) || !Array.isArray(satsData.cols)) return recent;
+  const ci = satsData.cols.indexOf('cospar'), ii = satsData.cols.indexOf('inc');
+  if (ci < 0 || ii < 0) return recent;
+  for (const l of recent) {
+    if (!l || typeof l.desig !== 'string') continue;
+    const d = l.desig.trim();
+    if (!d) continue;
+    const incs = [];
+    for (const row of satsData.sats) {
+      if (!Array.isArray(row)) continue;
+      const id = typeof row[ci] === 'string' ? row[ci].trim() : '';
+      if (!id.startsWith(d) || !/^[A-Za-z]+$/.test(id.slice(d.length))) continue;
+      const inc = row[ii];
+      if (typeof inc === 'number' && Number.isFinite(inc)) incs.push(inc);
+    }
+    if (!incs.length) continue;
+    incs.sort((a, b) => a - b);
+    const mid = incs.length >> 1;
+    const med = incs.length % 2 ? incs[mid] : (incs[mid - 1] + incs[mid]) / 2;
+    l.incMeasured = Math.round(med * 10) / 10;
+  }
+  return recent;
+}
+
+export function writeLaunches(at, upcoming, recent, src, baseHist, { outDir = OUT } = {}) {
   const seen = new Set(), list = upcoming.filter(l => !seen.has(l.id) && seen.add(l.id)).sort((a, b) => Date.parse(a.net) - Date.parse(b.net));
-  const curHist = baseHist ?? readJSON('launch-history.json', {});
+  const curHist = baseHist ?? readJSON('launch-history.json', {}, outDir);
   const hist = updateHistory(curHist, [...list, ...recent], at);
   const year = new Date(at).getUTCFullYear(), stats = {};
   for (const l of recent) if (new Date(l.net).getUTCFullYear() === year && l.counts) { stats.orbitalYear = Math.max(stats.orbitalYear || 0, l.counts.orbitalYear || 0); }
-  saveHistory(hist);
-  writeFileSync(new URL('launches.json', OUT), JSON.stringify({ v: 2, at, src, launches: list, recent, stats }));
+  attachMeasuredOrbits(recent, readJSON('sats.json', null, outDir));
+  saveHistory(hist, { outDir });
+  mkdirSync(outDir, { recursive: true });
+  writeFileSync(new URL('launches.json', outDir), JSON.stringify({ v: 2, at, src, launches: list, recent, stats }));
   console.log(`launches.json: ${list.length} coming, ${recent.length} recent`);
 }
 
