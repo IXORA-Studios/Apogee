@@ -1,33 +1,18 @@
-<!--
-  Renders the slice's Starship (public/img/stack-light.webp, stack-dark.webp) from the supplied Starbase model: the booster
-  and ship parts as scripts/build-stack.py cuts them (public/models/starbase.json + .bin), with the model's own
-  4096 px colour, roughness/metal and normal maps (extract them from Rocket.glb). Needs three.js (npm i three) next to
-  this page and a static server; open render-stack.html?w=360&h=1700&rot=35 (add &dark=1 for dark), screenshot with
-  a transparent background, crop to the stack and save at 820 px tall as WebP.
--->
-<!doctype html><html><body style="margin:0">
-<script type="importmap">{"imports":{"three":"./three.module.js"}}</script>
+<!doctype html>
+<!-- Stills of the Starship V3 stack (src/close/vehicle.js) for the Now page. Serve the repo root and open
+     scripts/render-stack.html?w=360&h=1700&rot=35 (dark=1 for dark, part=ship or booster for one of them), then
+     screenshot the canvas with a transparent page. -->
+<style>html,body{margin:0;background:transparent}canvas{display:block}</style><canvas id="c"></canvas>
 <script type="module">
-import * as THREE from 'three';
-import { RoomEnvironment } from './jsm/environments/RoomEnvironment.js';
-const P=new URLSearchParams(location.search), dark=!!P.get('dark');
-const W=+P.get('w')||400,H=+P.get('h')||1600; const r=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true}); r.setSize(W,H); r.setPixelRatio(1); r.outputColorSpace=THREE.SRGBColorSpace; r.toneMapping=THREE.ACESFilmicToneMapping; r.toneMappingExposure=dark?.95:1.05; document.body.appendChild(r.domElement);
-const s=new THREE.Scene(); const pm=new THREE.PMREMGenerator(r); s.environment=pm.fromScene(new RoomEnvironment(),.04).texture; s.environmentIntensity=dark?.55:.9;
-s.add(new THREE.HemisphereLight(dark?0x8a9296:0xffffff, dark?0x141617:0xcfc9be, dark?.6:1.0));
-const k=new THREE.DirectionalLight(dark?0xf2efe8:0xffffff, dark?3.2:2.8); k.position.set(-80,140,110); s.add(k);   // the one light: upper left, in front
-const rim=new THREE.DirectionalLight(dark?0x8ff7bf:0xffffff, dark?.5:.35); rim.position.set(120,40,-120); s.add(rim);
-const meta=await (await fetch('starbase.json')).json(); const bin=await (await fetch('starbase.bin')).arrayBuffer();
-const tl=new THREE.TextureLoader(); const ld=async (f,c)=>{const t=await tl.loadAsync(f); t.flipY=false; if(c) t.colorSpace=THREE.SRGBColorSpace; t.anisotropy=8; return t;};
-const col=await ld('Rocket_Rocket_BaseColor.png',1), orm=await ld('Rocket_Rocket_OcclusionRoughnessMetallic.png'), nor=await ld('Rocket_Rocket_Normal.png');
-const mat=new THREE.MeshStandardMaterial({map:col,roughnessMap:orm,metalnessMap:orm,aoMap:orm,normalMap:nor,metalness:1,roughness:1,side:THREE.DoubleSide});
-const pad4=x=>(x+3)&~3, g0=new THREE.Group(); s.add(g0);
-function part(k,dy){const e=meta[k];let o=e.off;const Pp=new Float32Array(bin,o,e.nv*3);o+=e.nv*12;const N=new Int8Array(bin,o,e.nv*3);o=pad4(o+e.nv*3);const T=new Uint16Array(bin,o,e.nv*2);o=pad4(o+e.nv*4);const I=new Uint32Array(bin,o,e.ni);
- const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(Pp.slice(),3)); g.setAttribute('normal',new THREE.BufferAttribute(Float32Array.from(N,v=>v/127),3)); const uv=Float32Array.from(T,v=>v/65535); g.setAttribute('uv',new THREE.BufferAttribute(uv,2)); g.setAttribute('uv1',new THREE.BufferAttribute(uv,2)); g.setIndex(new THREE.BufferAttribute(I.slice(),1)); const m=new THREE.Mesh(g,mat); m.position.y=dy; g0.add(m);}
-const parts=(P.get('parts')||'booster,ship').split(',');
-let y=0; if(parts.includes('booster')){part('booster',0); y=meta.booster.max[1];} if(parts.includes('ship')) part('ship',y);
-g0.rotation.y=(+P.get('rot')||0)*Math.PI/180;
-const box=new THREE.Box3().setFromObject(g0), c=box.getCenter(new THREE.Vector3()), sz=box.getSize(new THREE.Vector3());
-const fov=+(P.get('fov')||6), cam=new THREE.PerspectiveCamera(fov,W/H,1,20000); const d=sz.y*.5/Math.tan(fov*Math.PI/360)*1.04;
-const el=(+P.get('el')||4)*Math.PI/180; cam.position.set(c.x+d*Math.sin(.0)*Math.cos(el), c.y+d*Math.sin(el), c.z+d*Math.cos(el)); cam.lookAt(c);
-r.render(s,cam); window.done={sz:sz.toArray()};
-</script></body></html>
+import { Vehicles } from '../src/close/vehicle.js';
+import { SHIP, BOOSTER } from '../src/launch/starship.js';
+const q = new URLSearchParams(location.search), W = +(q.get('w') || 360), H = +(q.get('h') || 1700), rot = +(q.get('rot') ?? 35) * Math.PI / 180, dark = q.get('dark') === '1', part = q.get('part');
+const c = document.getElementById('c'); c.width = W; c.height = H; const gl = c.getContext('webgl2', { alpha: true, antialias: true, premultipliedAlpha: true, preserveDrawingBuffer: true });
+gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
+const V = new Vehicles(gl), tall = part === 'ship' ? SHIP.h : part === 'booster' ? BOOSTER.h : SHIP.h + BOOSTER.h, k = 2 / (tall * 1.02), D = 600;   // a long lens, so it stands straight
+const f = D * k, n = D - 80, z = D + 80, VP = new Float32Array([f * H / W, 0, 0, 0, 0, f, 0, 0, 0, 0, -(z + n) / (z - n), -1, 0, 0, -2 * z * n / (z - n), 0]);
+const X = [Math.cos(rot), 0, -Math.sin(rot)], Z = [Math.sin(rot), 0, Math.cos(rot)], l = Math.hypot(-.55, .6, .7), look = { Ls: [-.55 / l, .6 / l, .7 / l], Up: [0, 1, 0], a: 1, mode: dark ? 2 : 0, env: dark ? [[.10, .11, .115], [.22, .27, .26], [.15, .16, .165], [.95, .97, 1]] : [[.95, .94, .91], [.72, .88, .83], [.80, .79, .76], [1.05, 1.03, 1]] };
+const at = y => ({ VP, O: [0, y - tall / 2, -D], X, Y: [0, 1, 0], Z, S: 1 });
+if (part !== 'ship') V.draw('booster', at(0), look); if (part !== 'booster') V.draw('ship', at(part ? 0 : BOOSTER.h), look);
+document.title = 'ready';
+</script>

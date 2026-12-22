@@ -1,6 +1,6 @@
 // The engine plume system: one ray-marched volume per stage, shaped by the engines it is given, so any rocket
 // can use it. A vehicle describes its engines as rings (count, radius, exit radius, angle, kind); each frame it
-// says how hard each ring is pushing and how thick the air is. The shader draws, per engine, a white-hot core and,
+// says how hard each ring is pushing (and, for the first ring, which of its engines are lit) and how thick the air is. The shader draws, per engine, a white-hot core and,
 // in air, the shock diamonds; then the merged plume of the whole cluster: tight and fiery near the ground,
 // ballooning and violet-blue in near-vacuum. Colours follow the propellant.
 //
@@ -56,7 +56,7 @@ void main(){
       if (k >= uNR) break;
       vec4 R = uRing[k]; float thr = uRing2[k].x, ez = z - uRing2[k].y; if (thr <= 0. || ez < 0.) continue;
       vec2 c = vec2(0.);
-      if (R.y > .01) { float st = 6.2831853/R.x, a = round((th - R.w)/st)*st + R.w; c = R.y*vec2(cos(a), sin(a)); }
+      if (R.y > .01) { float st = 6.2831853/R.x, i = round((th - R.w)/st), a = i*st + R.w; if (uRing2[k].w >= 0. && mod(floor(uRing2[k].w/exp2(mod(i, R.x)) + .01), 2.) < .5) continue; c = R.y*vec2(cos(a), sin(a)); }
       float d = length(p.xz - c), rj = R.z*(1. + ez*spread*.35);
       float core = exp(-pow(d/rj, 2.)*2.2)*exp(-ez/Lcore)*thr;
       float lam = 2.4*R.z, dia = air*air*pow(.5 + .5*cos(6.2831853*ez/lam), 10.)*exp(-ez/(7.*lam))*exp(-pow(d/(R.z*.55), 2.))*thr*(1. - uRing2[k].z);
@@ -110,9 +110,9 @@ export class Plumes {
     gl.uniformMatrix4fv(u.uVP, false, fr.VP); gl.uniform3fv(u.uO, fr.O); gl.uniform3fv(u.uX, fr.X); gl.uniform3fv(u.uY, fr.Y); gl.uniform3fv(u.uZ, fr.Z); gl.uniform1f(u.uS, fr.S);
     gl.uniform3fv(u.uBoxMin, bmin); gl.uniform3fv(u.uBoxMax, bmax); gl.uniform3fv(u.uCam, fr.cam);
     const R1 = new Float32Array(16), R2 = new Float32Array(16);
-    cfg.rings.slice(0, 4).forEach((r, k) => { R1.set([r.n, r.r, r.exit, r.a], k * 4); R2.set([st.thr[k] || 0, 0, r.vac ? 1 : 0, 0], k * 4); });
+    cfg.rings.slice(0, 4).forEach((r, k) => { R1.set([r.n, r.r, r.exit, r.a], k * 4); R2.set([st.thr[k] || 0, 0, r.vac ? 1 : 0, k === 0 && st.each ? st.each.reduce((m, x, i) => m + (x > .4 ? 2 ** i : 0), 0) : -1], k * 4); });
     gl.uniform4fv(u['uRing[0]'], R1); gl.uniform4fv(u['uRing2[0]'], R2); gl.uniform1i(u.uNR, Math.min(4, cfg.rings.length));
-    gl.uniform1f(u.uOver, st.over ? 1 : 0); gl.uniform1f(u.uP, air); gl.uniform1f(u.uT, st.t % 1000); gl.uniform1f(u.uGain, st.gain ?? 1); gl.uniform1f(u.uAll, 1); gl.uniform1f(u.uSteps, this.lowPower ? 20 : 34); gl.uniform1i(u.uProp, PROP[cfg.prop] ?? 0);
+    gl.uniform1f(u.uOver, st.over ? 1 : 0); gl.uniform1f(u.uP, air); gl.uniform1f(u.uT, st.t % 1000); gl.uniform1f(u.uGain, st.gain ?? 1); gl.uniform1f(u.uAll, st.each ? st.each.filter(x => x > .4).length / st.each.length : 1); gl.uniform1f(u.uSteps, this.lowPower ? 20 : 34); gl.uniform1i(u.uProp, PROP[cfg.prop] ?? 0);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, st.over ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE); gl.depthMask(false); gl.disable(gl.CULL_FACE);
     gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0);
     gl.depthMask(true); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.bindVertexArray(null);
