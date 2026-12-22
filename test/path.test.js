@@ -32,4 +32,25 @@ describe('which way each launch leaves the pad', () => {
     const l = L('cape', 'LEO', 'X'); expect(orbitGuess({ ...l, missionDesc: 'To an orbit with an inclination of 45 degrees.' }).inc).toBe(45);
     expect(orbitGuess({ ...l, missionDesc: 'A rival to Starlink and the ISS.' })).toEqual(orbitGuess(l));
   });
+  it('uses a measured 30.4 inclination for Flight 16 and still leaves south-east', () => {
+    const f = { ...FLIGHT16, incMeasured: 30.4 };
+    const g = orbitGuess(f);
+    expect(g).toEqual({ inc: 30.4, south: true, why: 'measured orbit', measured: true });
+    const a = az(f);
+    expect(a).toBeGreaterThan(95);
+    expect(a).toBeLessThan(135);
+    const p = launchPath(f);
+    expect(p.inc).toBe(30.4);
+    expect(p.measured).toBe(true);
+    expect(p.why).toBe('measured orbit');
+    expect(p.hI).toBe(275);
+  });
+  it('keeps the estimate when incMeasured is missing or below the pad latitude', () => {
+    const est = orbitGuess(FLIGHT16);
+    expect(est.measured).toBeUndefined();
+    expect(launchPath(FLIGHT16).measured).toBe(false);
+    expect(orbitGuess({ ...FLIGHT16, incMeasured: 20 })).toEqual(est);
+    const sso = orbitGuess({ ...L('van', 'SSO'), incMeasured: 97.4 });
+    expect(sso).toEqual({ inc: 97.4, south: true, why: 'measured orbit', measured: true });
+  });
 });

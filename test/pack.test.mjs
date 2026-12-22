@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { dur, familiesOf, packLaunch, updateHistory, slips, HISTORY_VERSION, isValidHistory } from '../src/launch/pack.mjs';
-import { restoreHistory, saveHistory, buildFeedPool } from '../scripts/fetch-data.mjs';
+import { restoreHistory, saveHistory, buildFeedPool, attachMeasuredOrbits, writeLaunches } from '../scripts/fetch-data.mjs';
 
 describe('dur (ISO 8601 durations)', () => {
   it('reads days, hours, minutes and seconds', () => {
@@ -51,7 +51,82 @@ describe('packLaunch', () => {
   it('keeps the booster and its landing', () => expect(p.boosters[0]).toMatchObject({ serial: 'B1080', landing: { attempt: true, whereAbbr: 'ASOG' } }));
   it('tolerates a list-mode record with most fields missing', () => {
     const q = packLaunch({ id: 'x', name: 'Mystery', net: '2027-01-01T00:00:00Z' });
-    expect(q).toMatchObject({ id: 'x', rocket: null, boosters: [], timeline: [], crew: [], families: ['other'] });
+    expect(q).toMatchObject({ id: 'x', desig: null, rocket: null, boosters: [], timeline: [], crew: [], families: ['other'] });
+  });
+  it('keeps launch_designator as desig, or null', () => {
+    expect(packLaunch({ ...LL2, launch_designator: '2026-256' }).desig).toBe('2026-256');
+    expect(packLaunch({ ...LL2, launch_designator: null }).desig).toBeNull();
+    expect(packLaunch(LL2).desig).toBeNull();
+  });
+});
+
+describe('measured orbits from sats.json', () => {
+  const cols = ['norad', 'name', 'cospar', 'epoch', 'mm', 'ecc', 'inc', 'raan', 'argp', 'ma', 'bstar', 'ndot', 'nddot', 'group'];
+  const row = (cospar, inc) => [60000, 'SAT', cospar, 1766150000, 15.5, 0.0001, inc, 0, 0, 0, 0, 0, 0, 9];
+  const satsFile = (rows, src = 'CelesTrak GP (active)') => ({ v: 1, at: '2026-12-21T12:00:00Z', src, groups: [], cols, sats: rows });
+
+  it('sets incMeasured to the median inclination of matching rows only, rounded to 0.1', () => {
+    const recent = [
+      { id: 'r1', desig: '2026-256' },
+      { id: 'r2', desig: '2026-257' },
+      { id: 'r3', desig: null },
+    ];
+    const sats = satsFile([
+      row('2026-256A', 30.34),
+      row('2026-256B', 30.42),
+      row('2026-256AA', 30.91),
+      row('2026-999A', 97.6),
+      row('2026-257A', 53.14),
+      row('2026-257B', 53.26),
+    ]);
+    attachMeasuredOrbits(recent, sats);
+    expect(recent[0].incMeasured).toBe(30.4);
+    expect(recent[1].incMeasured).toBe(53.2);
+    expect(recent[2].incMeasured).toBeUndefined();
+  });
+
+  it('matches the whole designator so 2026-25 never matches 2026-256A', () => {
+    const recent = [{ id: 'r1', desig: '2026-25' }, { id: 'r2', desig: '2026-256' }];
+    const sats = satsFile([
+      row('2026-256A', 30.41),
+      row('2026-256B', 30.44),
+      row('2026-25', 80.0),
+    ]);
+    attachMeasuredOrbits(recent, sats);
+    expect(recent[0].incMeasured).toBeUndefined();
+    expect(recent[1].incMeasured).toBe(30.4);
+  });
+
+  it('leaves launches untouched when no rows match, or sats.json is missing or sample data', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'apogee-meas-'));
+    const outDir = pathToFileURL(dir + '/');
+    try {
+      const base = { id: 'r1', name: 'Starship | Flight 16', net: '2026-12-21T12:00:00Z', desig: '2026-256' };
+      // Missing sats.json
+      writeLaunches('2026-12-21T15:00:00Z', [], [{ ...base }], 'Launch Library 2', { v: 1, updated: '' }, { outDir });
+      let out = JSON.parse(readFileSync(join(dir, 'launches.json'), 'utf8'));
+      expect(out.recent[0].incMeasured).toBeUndefined();
+
+      // Sample (fixture) sats.json
+      writeFileSync(join(dir, 'sats.json'), JSON.stringify(satsFile([row('2026-256A', 30.4)], 'fixture')));
+      writeLaunches('2026-12-21T15:00:00Z', [], [{ ...base }], 'Launch Library 2', { v: 1, updated: '' }, { outDir });
+      out = JSON.parse(readFileSync(join(dir, 'launches.json'), 'utf8'));
+      expect(out.recent[0].incMeasured).toBeUndefined();
+
+      // Real sats.json with no matching rows
+      writeFileSync(join(dir, 'sats.json'), JSON.stringify(satsFile([row('2026-250A', 51.6)])));
+      writeLaunches('2026-12-21T15:00:00Z', [], [{ ...base }], 'Launch Library 2', { v: 1, updated: '' }, { outDir });
+      out = JSON.parse(readFileSync(join(dir, 'launches.json'), 'utf8'));
+      expect(out.recent[0].incMeasured).toBeUndefined();
+
+      // Real sats.json with matching rows
+      writeFileSync(join(dir, 'sats.json'), JSON.stringify(satsFile([row('2026-256A', 30.38), row('2026-256B', 30.42), row('2026-256C', 30.41)])));
+      writeLaunches('2026-12-21T15:00:00Z', [], [{ ...base }], 'Launch Library 2', { v: 1, updated: '' }, { outDir });
+      out = JSON.parse(readFileSync(join(dir, 'launches.json'), 'utf8'));
+      expect(out.recent[0].incMeasured).toBe(30.4);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

@@ -1,5 +1,7 @@
 import { starlinkGeo, genOf, GENS, SAT_VS, SAT_FS } from './starlink';
 import { Starbase } from './starbase';
+import { Vehicles } from './vehicle.js';
+import { SHIP } from '../launch/starship.js';
 import { Plumes, Trails, Puffs, ENGINES } from './plume';
 import { Imagery, IMAGERY_GLSL, EOX } from './imagery';
 import { makeSwarm } from '../sky/swarm';
@@ -69,62 +71,6 @@ function spStep(s, dt) {
   if (Math.abs(s.x - s.t) < s.eps && Math.abs(s.v) < s.eps * 8) { s.x = s.t; s.v = 0; s.on = false; }
   return true;
 }
-
-// ---------------- the models (metres; nose +Y, belly -Z) ----------------
-function geo() {
-  const P = [], N = [], Mt = [], I = [];
-  const vert = (p, n, m) => { P.push(p[0], p[1], p[2]); N.push(n[0], n[1], n[2]); Mt.push(m); return P.length / 3 - 1; };
-  const lathe = (prof, cx, cz, seg, m, y0 = 0) => {
-    const base = P.length / 3;
-    for (let i = 0; i < prof.length; i++) {
-      const a = prof[Math.max(0, i - 1)], b = prof[Math.min(prof.length - 1, i + 1)], dr = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dr, dy) || 1;
-      for (let s = 0; s <= seg; s++) { const t = s / seg * Math.PI * 2, c = Math.cos(t), z = Math.sin(t); vert([cx + c * prof[i][0], prof[i][1] + y0, cz + z * prof[i][0]], [c * dy / l, -dr / l, z * dy / l], m); }
-    }
-    for (let i = 0; i < prof.length - 1; i++) for (let s = 0; s < seg; s++) { const a = base + i * (seg + 1) + s, b = a + seg + 1; I.push(a, b, a + 1, a + 1, b, b + 1); }
-  };
-  // a closed prism from a polygon in the XY plane, at depth z0..z1 (optionally turned about Y)
-  const prism = (pts, z0, z1, m, mirror, rot = 0, y0 = 0) => {
-    const f = mirror ? -1 : 1, n = pts.length, base = P.length / 3, cr = Math.cos(rot), sr = Math.sin(rot);
-    const R = p => [p[0] * cr + p[2] * sr, p[1] + y0, -p[0] * sr + p[2] * cr];
-    for (const zz of [z1, z0]) for (const p of pts) vert(R([p[0] * f, p[1], zz]), R([0, 0, zz === z1 ? 1 : -1]).map((x, i) => i === 1 ? x - y0 : x), m);
-    for (let i = 1; i < n - 1; i++) { I.push(base, base + i, base + i + 1); I.push(base + n, base + n + i + 1, base + n + i); }
-    for (let i = 0; i < n; i++) {
-      const a = pts[i], b = pts[(i + 1) % n], nx = (b[1] - a[1]) * f, ny = -(b[0] - a[0]), l = Math.hypot(nx, ny) || 1, q = P.length / 3, nn = R([nx / l, ny / l, 0]); nn[1] -= y0;
-      vert(R([a[0] * f, a[1], z1]), nn, m); vert(R([b[0] * f, b[1], z1]), nn, m); vert(R([b[0] * f, b[1], z0]), nn, m); vert(R([a[0] * f, a[1], z0]), nn, m);
-      I.push(q, q + 1, q + 2, q, q + 2, q + 3);
-    }
-  };
-  const box = (x0, x1, y0, y1, z0, z1, m, rot = 0) => prism([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], z0, z1, m, false, rot);
-  return { P, N, Mt, I, lathe, prism, box };
-}
-// The hulls of Starship and Super Heavy come from the Starbase model (starbase.js, parts `ship` and `booster`); the
-// model has no engines, so these are drawn here: the engine bay's floor and the Raptors under it.
-// Starship: 3 sea-level Raptors in the middle and 3 vacuum Raptors outside them, below its base (y 0)
-function shipEnginesGeo() {
-  const g = geo(), { lathe } = g, y0 = -2.6;
-  lathe([[0.01, 2.62], [4.42, 2.62]], 0, 0, 48, 3, y0);
-  for (let k = 0; k < 3; k++) {
-    const a = k * Math.PI * 2 / 3, cx = Math.cos(a) * 1.35, cz = Math.sin(a) * 1.35;
-    lathe([[.55, 2.6], [.42, 2.35], [.34, 2.15], [.5, 1.6], [.68, 0.95], [.76, 0.55], [.8, 0.5]], cx, cz, 24, 2, y0);
-    lathe([[.8, 0.5], [.72, 0.5]], cx, cz, 24, 2, y0);
-  }
-  for (let k = 0; k < 3; k++) {
-    const a = k * Math.PI * 2 / 3 + Math.PI / 3, cx = Math.cos(a) * 3.0, cz = Math.sin(a) * 3.0;
-    lathe([[.6, 2.6], [.42, 2.3], [.55, 1.9], [.9, 1.2], [1.15, 0.4], [1.24, -0.4], [1.27, -0.45]], cx, cz, 32, 2, y0);
-    lathe([[1.27, -0.45], [1.18, -0.45]], cx, cz, 32, 2, y0);
-  }
-  return g;
-}
-// Super Heavy: 33 Raptors (3 centre, 10 middle ring, 20 outer) under the hull, which starts 2.07 m above the mount
-function boosterEnginesGeo() {
-  const g = geo(), { lathe } = g, y0 = .87;
-  lathe([[0.01, 1.25], [4.45, 1.25]], 0, 0, 48, 3, y0);
-  const bell = [[.5, 1.2], [.38, .95], [.3, .75], [.45, .2], [.62, -.45], [.7, -.9], [.73, -.95]];
-  const ring = (n, r, off) => { for (let k = 0; k < n; k++) { const a = k * Math.PI * 2 / n + off, cx = Math.cos(a) * r, cz = Math.sin(a) * r; lathe(bell, cx, cz, 18, 2, y0); lathe([[.73, -.95], [.66, -.95]], cx, cz, 18, 2, y0); } };
-  ring(3, .9, 0); ring(10, 2.45, .2); ring(20, 3.75, .05);
-  return g;
-}
-// plumes: a soft cone of light below the engines (material 8), drawn additively
 
 // ---------------- shaders ----------------
 const HEAD = '#version 300 es\nprecision highp float;\n';
@@ -229,68 +175,6 @@ void main(){
   a = clamp(a,0.,1.)*(1. - thick); o = vec4(col*a, a);
   o = o + sky*(1. - o.a);
 }`;
-const SHIP_VS = HEAD + `
-in vec3 aP; in vec3 aN; in float aM; uniform mat4 uVP; uniform vec3 uO, uX, uY, uZ; uniform float uS;
-out vec3 vN; out vec3 vL; out vec3 vNl; out float vM;
-void main(){ vec3 w = uO + (uX*aP.x + uY*aP.y + uZ*aP.z)*uS; vN = uX*aN.x + uY*aN.y + uZ*aN.z; vNl = aN; vL = aP; vM = aM; gl_Position = uVP*vec4(w,1.); }`;
-const SHIP_FS = HEAD + `
-in vec3 vN; in vec3 vL; in vec3 vNl; in float vM; out vec4 o; uniform vec3 uLs, uV, uUp, uF, uSky, uHor, uGnd, uLc; uniform float uA, uPl, uBoost;
-float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
-const vec2 HS = vec2(1., 1.7320508);
-vec4 hexg(vec2 p){ vec4 c = floor(vec4(p, p - vec2(.5, .8660254))/HS.xyxy) + .5; vec4 h = vec4(p - c.xy*HS, p - (c.zw + .5)*HS); return dot(h.xy,h.xy) < dot(h.zw,h.zw) ? vec4(h.xy, c.xy) : vec4(h.zw, c.zw + .5); }
-float hexd(vec2 q){ q = abs(q); return max(dot(q, HS*.5), q.x); }
-vec3 env(vec3 r){ float h = dot(r, uUp); return h > 0. ? mix(uHor, uSky, smoothstep(0., .45, h)) : mix(uHor, uGnd, smoothstep(0., .18, -h)); }
-// materials: 0 hull (tiles on the windward side), 1 flap, 2 engine, 3 dark metal, 4 steel, 5 tile, 6 grid fin, 7 hot-stage ring, 8 plume
-void main(){
-  if (vM > 7.5) { // the plume: hot white at the bell, cooling to blue, fading with length and at its edge
-    float u = clamp(-vL.y/uPl, 0., 1.), edge = pow(abs(dot(normalize(vN), normalize(uV))), 1.4);
-    vec3 c = mix(vec3(1., .93, .8), uBoost > .5 ? vec3(1., .55, .25) : vec3(.55, .7, 1.), smoothstep(0., .35, u));
-    float a = (1. - u)*(1. - u)*edge*.85*uA; o = vec4(c*a, 0.); return;
-  }
-  vec3 n = normalize(vN); if (!gl_FrontFacing && vM > 1.5 && vM < 2.5) n = -n;
-  vec3 v = normalize(uV), r = reflect(-v, n);
-  float NoV = max(dot(n, v), 0.), dif = max(dot(n, uLs), 0.), fill = max(dot(n, uF), 0.)*.2, fr = pow(1. - NoV, 5.);
-  vec3 h = normalize(uLs + v); float NoH = max(dot(n, h), 0.);
-  float rr = length(vL.xz), ang = atan(vL.x, -vL.z);
-  vec2 tp; bool tile = false;
-  if (vM < .5) { tp = vec2(ang*max(rr, .6), vL.y)/.42; vec4 g = hexg(tp); float ac = g.z*HS.x*.42/max(rr, .6); tile = abs(ac) < 1.48 + .05*sin(vL.y*.7); }
-  else if (vM < 1.5) { tp = vL.xy/.42; tile = vNl.z < -.5; }
-  else if (vM > 4.5 && vM < 5.5) { tp = vec2(vL.y, vL.z)/.42; tile = true; }
-  vec3 col;
-  if (tile) {
-    vec4 g = hexg(tp); float w = fwidth(tp.x)*1.5;
-    float gap = smoothstep(.5 - .035 - w, .5 - .035 + w, hexd(g.xy)) * (1. - smoothstep(.15, .6, w));
-    vec3 tc = vec3(.052, .055, .06)*(1. + (.5*hash(g.zw) - .25)*(1. - smoothstep(.2, .8, w)));
-    tc *= 1. - .55*gap;
-    col = tc*(.3 + dif*1.6*uLc + fill) + env(r)*(.03 + .3*fr) + pow(NoH, 20.)*.1*uLc*(1. - .6*gap);
-  } else if (vM > 1.5 && vM < 2.5) {
-    if (!gl_FrontFacing) { col = vec3(.03, .028, .026)*(.4 + dif*.6); }
-    else { vec3 tint = mix(vec3(.30, .31, .34), vec3(.48, .38, .26), smoothstep(.3, 1.2, vL.y - floor(vL.y/3.)*3.)); vec3 F = tint + (1. - tint)*fr*.5; col = env(r)*F*.75 + tint*dif*.25*uLc + pow(NoH, 40.)*.6*uLc; }
-  } else if (vM > 2.5 && vM < 3.5) {
-    col = vec3(.05, .048, .045)*(.4 + dif*.8*uLc + fill) + env(r)*.03;
-  } else if (vM > 5.5 && vM < 6.5) {
-    // grid fin: a dark steel lattice (cells 0.35 m), light through the holes
-    vec2 q = vL.xz/.35; vec2 f2 = abs(fract(q) - .5); float web = step(.36, max(f2.x, f2.y));
-    vec3 base = vec3(.22, .22, .23); col = mix(vec3(.02), base*(.35 + dif*.9*uLc) + env(r)*.12, web) + pow(NoH, 30.)*.25*uLc*web;
-  } else if (vM > 6.5 && vM < 7.5) {
-    // hot-staging ring: dark steel with vent slots
-    float sl = step(.55, fract((ang + 3.1416)/.1309))*step(68.5, vL.y)*step(vL.y, 70.4);
-    col = mix(vec3(.16, .155, .15)*(.4 + dif*.9*uLc) + env(r)*.1, vec3(.01), sl);
-  } else {
-    // 304L stainless: sheets every 1.8 m and 22.5°, brushed along the hoop, mostly what it reflects
-    float sheetY = floor(vL.y/1.8), sheetA = floor((ang + 3.1416)/.3927), s = hash(vec2(sheetY, sheetA + vM*7.));
-    vec3 base = vec3(.60, .605, .61)*(.965 + .07*s);
-    base = mix(base, vec3(.66, .58, .46), .35*smoothstep(6., 2.6, vL.y)*float(vM < .5 || uBoost > .5));
-    float seam = max(step(.975, fract(vL.y/1.8)), step(.988, fract((ang + 3.1416)/.3927)))*float(vM < .5 || vM > 3.5);
-    float brush = .93 + .07*hash(vec2(floor(vL.y*48.), sheetA));
-    vec3 F = base + (1. - base)*fr;
-    float an = pow(NoH, 9.)*.32 + pow(NoH, 60.)*.7 + pow(NoH, 300.)*1.4;
-    vec3 er = mix(env(r), env(normalize(r + n*1.4)), .45);
-    float dk = .3 + .6*(1. - dot(uSky, vec3(.3, .59, .11)));
-    col = er*F*brush*(1. - .35*seam) + base*dif*dk*uLc + an*uLc*(1. - .5*seam) + base*fill*.15;
-  }
-  o = vec4(col*uA, uA);
-}`;
 
 // ---------------- the view ----------------
 export class CloseView {
@@ -327,7 +211,7 @@ export class CloseView {
   }
   initGL() {
     const gl = this.gl;
-    this.pE = this.prog(PLANET_VS, PLANET_FS); this.pH = this.prog(HALO_VS, HALO_FS); this.pM = this.prog(SHIP_VS, SHIP_FS); this.pS = this.prog(SAT_VS, SAT_FS); this.satMesh = {};
+    this.pE = this.prog(PLANET_VS, PLANET_FS); this.pH = this.prog(HALO_VS, HALO_FS); this.pS = this.prog(SAT_VS, SAT_FS); this.satMesh = {};
     // the planet: one displaced grid
     const NX = 480, NY = 240, ll = new Float32Array((NX + 1) * (NY + 1) * 2); let k = 0;
     for (let j = 0; j <= NY; j++) for (let i = 0; i <= NX; i++) { ll[k++] = (i / NX * 2 - 1) * Math.PI; ll[k++] = (.5 - j / NY) * Math.PI; }
@@ -345,20 +229,12 @@ export class CloseView {
       this.vaoP = gl.createVertexArray(); gl.bindVertexArray(this.vaoP); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, pl, gl.STATIC_DRAW);
       const la2 = gl.getAttribLocation(this.pE.p, 'aLL'); gl.enableVertexAttribArray(la2); gl.vertexAttribPointer(la2, 2, gl.FLOAT, false, 0, 0);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, pi, gl.STATIC_DRAW); this.nP = pi.length; gl.bindVertexArray(null); }
-    this.mSh = this.mesh(shipEnginesGeo()); this.mBo = this.mesh(boosterEnginesGeo());
+    try { this.veh = new Vehicles(gl); } catch (e) { console.warn(e); this.veh = null; }
 
     // textures: elevation (needed), then day and night when the app has them
     this.tex = {}; this.texSet('elev', this.api.elev, false);
     // the 8K relief (about 5 km a pixel, from the IXORA globe board) streams in where the device can hold it
     if (gl.getParameter(gl.MAX_TEXTURE_SIZE) >= 8192) { const im = new Image(); im.decoding = 'async'; im.onload = () => { this.hiImg = im; this.dirty = true; this.kick(); }; im.src = 'tex/elevation-8k.jpg'; }
-  }
-  mesh(g, y0 = 0) {
-    const gl = this.gl, vao = gl.createVertexArray(); gl.bindVertexArray(vao);
-    const P = y0 ? g.P.map((x, i) => (i % 3 === 1 ? x + y0 : x)) : g.P;
-    const put = (name, arr, n) => { const loc = gl.getAttribLocation(this.pM.p, name); if (loc < 0) return; gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, n, gl.FLOAT, false, 0, 0); };
-    put('aP', P, 3); put('aN', g.N, 3); put('aM', g.Mt, 1);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(g.I), gl.STATIC_DRAW);
-    gl.bindVertexArray(null); return { vao, n: g.I.length };
   }
   texSet(k, img, mip) {
     if (!img || this.tex[k] || !img.complete || !img.naturalWidth) return;
@@ -440,7 +316,7 @@ export class CloseView {
     this.alive = false; cancelAnimationFrame(this.raf); clearTimeout(this.to);
     (this.offs || []).forEach(f => f()); try { this.ro && this.ro.disconnect(); } catch (e) {}
     this.host.classList.remove('gc-on', 'gc-split'); this.cv.remove(); this.ov.remove(); this.hud.remove();
-    if (this.crEl) this.crEl.remove(); if (this.promptEl) this.promptEl.remove(); if (this.paneEls) this.paneEls.forEach(e => e.remove()); if (this.img) { try { this.img.dispose(); } catch (e) {} this.img = null; } if (this.sb) { try { this.sb.dispose(); } catch (e) {} this.sb = null; }
+    if (this.crEl) this.crEl.remove(); if (this.promptEl) this.promptEl.remove(); if (this.paneEls) this.paneEls.forEach(e => e.remove()); if (this.img) { try { this.img.dispose(); } catch (e) {} this.img = null; } if (this.sb) { try { this.sb.dispose(); } catch (e) {} this.sb = null; } if (this.veh) { try { this.veh.dispose(); } catch (e) {} this.veh = null; }
     const x = this.gl && this.gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext();
   }
   // ---------------- the flight ----------------
@@ -452,7 +328,7 @@ export class CloseView {
     const p = yup(s.p), q = yup(s1.p), Y = nrm(p); let X = sub(q, p); X = nrm(sub(X, mul(Y, dot(X, Y)))); const Z = cross(X, Y);
     return (this.SF = { p, X, Y, Z, name: s.name, gen: genOf(s.name) });
   }
-  tgtPos() { if (this.target === 'sat') { const S = this.satFr(); return S ? S.p : null; } const f = this.F || this.flight(); if (!f) return null; if (this.target === 'tower') return f.pad ? add(f.pad.p, mul(f.pad.Y, 70 * M)) : null; if (this.target === 'pez') { const S = f.ship; return add(S.p, add(mul(S.Y, 24 * M), mul(S.Z, 6 * M))); } const B = this.target === 'booster' && f.boost, T = B ? f.boost : f.ship; return add(T.p, mul(T.Y, (B ? 36 : f.stacked ? 60 : 25) * M)); }   // the middle of the vehicle, so it sits whole in the frame
+  tgtPos() { if (this.target === 'sat') { const S = this.satFr(); return S ? S.p : null; } const f = this.F || this.flight(); if (!f) return null; if (this.target === 'tower') return f.pad ? add(f.pad.p, mul(f.pad.Y, 70 * M)) : null; if (this.target === 'pez') { const S = f.ship; return add(S.p, add(mul(S.Y, 35 * M), mul(S.Z, 6 * M))); } const B = this.target === 'booster' && f.boost, T = B ? f.boost : f.ship; return add(T.p, mul(T.Y, (B ? 36 : f.stacked ? -10 : 26) * M)); }   // the middle of the vehicle, so it sits whole in the frame
   // ---------------- fly-to (van Wijk & Nuij): zoom out, travel, zoom in ----------------
   flyTo(target) {
     this.target = target || 'ship'; this.far = false;
@@ -819,17 +695,6 @@ export class CloseView {
     // the vehicles, each in its own depth range so they stay sharp up close; they fade in as the pearl fades out
     if (F) {
       const inSp = (this.spaceK || 0) > .5 && md === 0, env = this.env(inSp ? 2 : md, F.ship.p, sun), Lm = md === 1 || inSp ? sun : Ls;   // in dark space the steel is lit by the real Sun, whatever the globe is made of
-      const draw = (mesh, S, a, extra, PSg) => {
-        if (a < .01 || this.occl(v, S.p)) return;
-        const dS = Math.hypot(...sub(S.p, v.eye)), PS = PSg || m4(persp(30 * D2R, this.W / this.H, Math.max(1e-11, dS * .01), dS * 60, this.oy, this.ox), v.V);
-        if (!PSg) gl.clear(gl.DEPTH_BUFFER_BIT); const w = this.pM.u; gl.useProgram(this.pM.p); gl.bindVertexArray(mesh.vao);
-        gl.uniformMatrix4fv(w.uVP, false, PS); gl.uniform3fv(w.uO, sub(S.p, v.eye)); gl.uniform3fv(w.uX, S.X); gl.uniform3fv(w.uY, S.Y); gl.uniform3fv(w.uZ, S.Z); gl.uniform1f(w.uS, M);
-        gl.uniform3fv(w.uLs, Lm); gl.uniform3fv(w.uV, nrm(sub(v.eye, S.p))); gl.uniform3fv(w.uUp, nrm(S.p)); gl.uniform1f(w.uA, a); gl.uniform3fv(w.uF, Ls);
-        gl.uniform3fv(w.uSky, env[0]); gl.uniform3fv(w.uHor, env[1]); gl.uniform3fv(w.uGnd, env[2]); gl.uniform3fv(w.uLc, env[3]); gl.uniform1f(w.uPl, extra ? extra.len : 1); gl.uniform1f(w.uBoost, extra && extra.boost ? 1 : 0);
-        if (extra && extra.plume) { gl.depthMask(false); gl.blendFunc(gl.ONE, gl.ONE); }
-        gl.drawElements(gl.TRIANGLES, mesh.n, gl.UNSIGNED_INT, 0);
-        if (extra && extra.plume) { gl.depthMask(true); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); }
-      };
       this.fadeS = 1 - Math.min(1, Math.max(0, (Math.hypot(...sub(v.eye, F.ship.p)) * RE_KM - .9) / 3.2));
       this.fadeB = F.boost ? (1 - Math.min(1, Math.max(0, (Math.hypot(...sub(v.eye, F.boost.p)) * RE_KM - 1.2) / 4))) * (F.boost.fade ?? 1) : 0;
       this.trail(v, F, md, sun);
@@ -838,13 +703,12 @@ export class CloseView {
         if (!this.plumes && !this.plOff) { try { this.plumes = new Plumes(gl); } catch (e) { console.warn(e); this.plOff = true; } } if (!this.plumes) return;
         const dS = Math.hypot(...sub(S.p, v.eye)), PS = PSg || m4(persp(30 * D2R, this.W / this.H, Math.max(1e-11, dS * .01), dS * 60, this.oy, this.ox), v.V), d = mul(sub(v.eye, S.p), 1 / M);
         const h = Math.max(0, (Math.hypot(...S.p) - 1) * RE_KM);
-        this.plumes.draw(cfg, { thr: S.thr.map(x => x * a), air: Math.exp(-h / 7), t: this.api.now() / 1000, gain: md === 1 ? 1 : .85, over: md === 0 }, { VP: PS, O: sub(S.p, v.eye), X: S.X, Y: S.Y, Z: S.Z, S: M, cam: [dot(d, S.X), dot(d, S.Y), dot(d, S.Z)] });
-        gl.useProgram(this.pM.p);
+        this.plumes.draw(cfg, { thr: S.thr.map(x => x * a), each: S.each, air: Math.exp(-h / 7), t: this.api.now() / 1000, gain: md === 1 ? 1 : .85, over: md === 0 }, { VP: PS, O: sub(S.p, v.eye), X: S.X, Y: S.Y, Z: S.Z, S: M, cam: [dot(d, S.X), dot(d, S.Y), dot(d, S.Z)] });
       };
       // things near each other share one depth range, so a booster sits properly in the tower's arms
       const dist = p => Math.hypot(...sub(p, v.eye)), near = (a, b) => Math.hypot(...sub(a, b)) * RE_KM < 5;
       const padOn = F.pad && dist(F.pad.p) * RE_KM < 40 && !this.occl(v, add(F.pad.p, mul(F.pad.Y, 60 * M)));
-      if ((padOn || this.fadeS > .01 || this.fadeB > .01) && !this.sb && !this.sbOff) { this.sb = new Starbase(gl); this.sb.load().then(() => { this.dirty = true; this.kick(); }, e => { console.warn(e); this.sbOff = true; this.sb = null; }); }
+      if (padOn && !this.sb && !this.sbOff) { this.sb = new Starbase(gl); this.sb.load().then(() => { this.dirty = true; this.kick(); }, e => { console.warn(e); this.sbOff = true; this.sb = null; }); }
       const groupPS = pts => { let dn = 1e9, df = 0; for (const p of pts) { const d = dist(p); dn = Math.min(dn, d); df = Math.max(df, d); } const pad2 = 260 * M; return m4(persp(30 * D2R, this.W / this.H, Math.max(1e-11, Math.max(dn - pad2, dn * .02, .5 * M)), (df + pad2) * 1.6, this.oy, this.ox), v.V); };
       const bNear = F.boost && padOn && near(F.boost.p, F.pad.p), sNear = F.boost && near(F.ship.p, F.boost.p);
       const g = [padOn && F.pad.p, bNear && F.boost.p, bNear && sNear && F.ship.p].filter(Boolean);
@@ -854,17 +718,15 @@ export class CloseView {
         this.sb.draw({ VP: PSg, O: sub(F.pad.p, v.eye), X: F.pad.X, Y: F.pad.Y, Z: F.pad.Z, S: M }, { Ls: md === 1 ? sun : Ls, Up: F.pad.Y, env: env2, a: aP, mode: md }, F.arms);
         gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.enable(gl.DEPTH_TEST);
       }
-      // a hull from the model, then its engines (drawn here), in the same depth range
-      const hull = (k, S, a, PSg) => {
-        if (a < .01 || !this.sb || !this.sb.ready || this.occl(v, S.p)) return;
+      // a vehicle and its engines, in the shared depth range or one of its own
+      const vehicle = (k, S, a, PSg) => {
+        if (a < .01 || !this.veh || this.occl(v, S.p)) return;
         const dS = dist(S.p), PS = PSg || m4(persp(30 * D2R, this.W / this.H, Math.max(1e-11, dS * .01), dS * 60, this.oy, this.ox), v.V);
-        if (!PSg) gl.clear(gl.DEPTH_BUFFER_BIT);
-        this.sb.drawPart(k, { VP: PS, O: sub(S.p, v.eye), X: S.X, Y: S.Y, Z: S.Z, S: M }, { Ls: Lm, Up: nrm(S.p), env, a, mode: inSp ? 2 : md });
-        gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.enable(gl.DEPTH_TEST);
-        return PS;
+        if (!PSg) gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        this.veh.draw(k, { VP: PS, O: sub(S.p, v.eye), X: S.X, Y: S.Y, Z: S.Z, S: M }, { Ls: Lm, Up: nrm(S.p), env, a, mode: inSp ? 2 : md });
       };
-      if (F.boost) { const PS = hull('booster', F.boost, this.fadeB, bNear ? PSg : null); draw(this.mBo, F.boost, this.fadeB, { boost: 1, len: 70 }, PS || (bNear ? PSg : null)); plume(ENGINES.superHeavy, F.boost, this.fadeB, bNear ? PSg : null); }
-      const sIn = bNear && sNear; { const PS = hull('ship', F.ship, this.fadeS, sIn ? PSg : null); draw(this.mSh, F.ship, this.fadeS, { len: 30 }, PS || (sIn ? PSg : null)); }
+      if (F.boost) { vehicle('booster', F.boost, this.fadeB, bNear ? PSg : null); plume(ENGINES.superHeavy, F.boost, this.fadeB, bNear ? PSg : null); }
+      const sIn = bNear && sNear; vehicle('ship', F.ship, this.fadeS, sIn ? PSg : null);
       if (F.pez && this.fadeS > .02 && !this.occl(v, F.ship.p)) { const dS = dist(F.ship.p), PSs = sIn ? PSg : m4(persp(30 * D2R, this.W / this.H, Math.max(1e-11, dS * .01), dS * 60, this.oy, this.ox), v.V); this.drawPez(F, v, PSs, { L: md === 1 ? sun : Ls, env, md }); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); }
       plume(ENGINES.starship, F.ship, this.fadeS, sIn ? PSg : null);
       // the cloud at the pad, after the vehicles so it can veil them (drawn far to near)
@@ -897,14 +759,14 @@ export class CloseView {
     // its own depth range (the planet's near plane sits kilometres out); the limb hides points behind the planet
     let dn = 1e9, df = 0; for (const q of pts) { const d = Math.hypot(...q.p); dn = Math.min(dn, d); df = Math.max(df, d); }
     const PT = m4(persp(30 * D2R, this.W / this.H, Math.max(1e-11, dn * .2), df * 2 + 1e-6, this.oy, this.ox), v.V);
-    this.gl.disable(this.gl.DEPTH_TEST); this.trails.draw(PT, pts, side, lit, shade); this.gl.enable(this.gl.DEPTH_TEST); this.gl.useProgram(this.pM.p);
+    this.gl.disable(this.gl.DEPTH_TEST); this.trails.draw(PT, pts, side, lit, shade); this.gl.enable(this.gl.DEPTH_TEST);
   }
   // ---------------- Starlinks: models, the Pez door, deployment ----------------
   satGeo(key) {
     if (this.satMesh[key]) return this.satMesh[key]; const gl = this.gl, p = this.pS.p;
     let g;
-    if (key === 'door' || key === 'slot') { g = { P: [], N: [], M: [], U: [], I: [] }; const r = key === 'door' ? 4.53 : 4.47, y0 = key === 'door' ? 25.25 : 25.4, y1 = key === 'door' ? 26.75 : 26.6, m = key === 'door' ? 3 : 4, n = 14;
-      for (let i = 0; i < n; i++) { const a0 = (-50 + 100 * i / n) * D2R, a1 = (-50 + 100 * (i + 1) / n) * D2R, k = g.P.length / 3;
+    if (key === 'door' || key === 'slot') { g = { P: [], N: [], M: [], U: [], I: [] }; const dr = key === 'door', r = dr ? 4.53 : 4.51, y0 = SHIP.door[0] - (dr ? .05 : 0), y1 = SHIP.door[1] + (dr ? .05 : 0), h = SHIP.doorHalf, m = dr ? 3 : 4, n = 20;
+      for (let i = 0; i < n; i++) { const a0 = (-h + 2 * h * i / n) * D2R, a1 = (-h + 2 * h * (i + 1) / n) * D2R, k = g.P.length / 3;
         for (const [a, y] of [[a0, y0], [a0, y1], [a1, y1], [a1, y0]]) { g.P.push(Math.sin(a) * r, y, Math.cos(a) * r); g.N.push(Math.sin(a), 0, Math.cos(a)); g.M.push(m); g.U.push(a, y); }
         g.I.push(k, k + 2, k + 1, k, k + 3, k + 2); } }
     else { const [gen, fo] = key.split(':'); g = starlinkGeo(gen, fo === 'f'); }
@@ -925,11 +787,11 @@ export class CloseView {
     const z = F.pez, S = F.ship; if (!z || this.fadeS < .02) return;
     const tr = (o, X, Y, Z) => ({ p: add(S.p, add(add(mul(S.X, o[0] * M), mul(S.Y, o[1] * M)), mul(S.Z, o[2] * M))), X, Y, Z });
     this.drawSat('slot', { p: S.p, X: S.X, Y: S.Y, Z: S.Z }, this.fadeS, PS, v, look);
-    this.drawSat('door', tr([0, 1.45 * z.door, .02 * z.door], S.X, S.Y, S.Z), this.fadeS, PS, v, look);
+    this.drawSat('door', tr([0, 1.02 * z.door, .02 * z.door], S.X, S.Y, S.Z), this.fadeS, PS, v, look);
     if (z.door < .05) return;
     for (let i = 0; i < z.n; i++) {
       const s0 = F.t - (z.t0 + i * z.dT); if (s0 < -1 || s0 > 1500) continue;
-      const out = s0 < 0 ? 0 : s0 < 4 ? ease(s0 / 4) : 1, zz = 2.6 + 2.2 * out + (s0 > 4 ? .35 * (s0 - 4) : 0), sg = i % 2 ? 1 : -1, yy = 26 + (s0 > 4 ? .015 * (s0 - 4) * sg : 0);
+      const out = s0 < 0 ? 0 : s0 < 4 ? ease(s0 / 4) : 1, zz = 2.6 + 2.2 * out + (s0 > 4 ? .35 * (s0 - 4) : 0), sg = i % 2 ? 1 : -1, yy = 35.75 + (s0 > 4 ? .015 * (s0 - 4) * sg : 0);
       const ang = s0 > 4 ? .0035 * (s0 - 4) * ((i % 3) - 1 || .6) : 0, c = Math.cos(ang), sn = Math.sin(ang);
       const X = add(mul(S.X, c), mul(S.Y, sn)), Y = add(mul(S.Y, c), mul(S.X, -sn));
       if (s0 < 0 && z.door < .99) continue;

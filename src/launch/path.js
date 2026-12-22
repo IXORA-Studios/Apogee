@@ -2,6 +2,8 @@
 // flight plan's event times, never live telemetry: so this is an estimate, drawn and labelled as one.
 // Model: the whole flight rides one inertial great circle through the pad at T0 (the orbit plane), climbing
 // along it until cutoff, then circling; the Earth turns underneath. The booster gets its own short arc home.
+import { climbV, climbH, homeV, homeH, CUTOFF, INSERT, DEORBIT, curve, flown } from './profile.js';
+
 const R_E = 6371, W_E = 2 * Math.PI / 86164.1, D = Math.PI / 180;
 const find = (ev, re, after = -1e9) => { const e = ev.find(x => x[0] > after && re.test(x[1])); return e ? e[0] : null; };
 /** staging: the plan's own separation ("Stage Separation", "Stage 2 Separation", hot staging), or main-engine cutoff when it names none */
@@ -27,50 +29,87 @@ export function orbitGuess(l) {
   const g = (inc, south, why) => ({ inc: inc > 90 ? inc : Math.max(inc, lat), south, why });   // no orbit is tilted less than its pad's latitude
   const ship = /starship/i.test(rocket);
 
-  if (at(/palmachim/i)) return g(142, false, 'west over the Mediterranean');
-  const m = /inclin(?:ation|ed)[^.\d]{0,20}(\d{1,3}(?:\.\d+)?)\s*(?:°|deg)|(\d{1,3}(?:\.\d+)?)[\s-]*(?:°|deg\w*)[\s-]*inclination/i.exec(l.missionDesc || ''), said = m ? Number(m[1] || m[2]) : null;
-  if (said != null && said >= lat && said <= 145) return g(said, said > 80 ? !poleN : VAN || ship && BASE, 'as stated for the mission');
+  const est = (() => {
+    if (at(/palmachim/i)) return g(142, false, 'west over the Mediterranean');
+    const m = /inclin(?:ation|ed)[^.\d]{0,20}(\d{1,3}(?:\.\d+)?)\s*(?:°|deg)|(\d{1,3}(?:\.\d+)?)[\s-]*(?:°|deg\w*)[\s-]*inclination/i.exec(l.missionDesc || ''), said = m ? Number(m[1] || m[2]) : null;
+    if (said != null && said >= lat && said <= 145) return g(said, said > 80 ? !poleN : VAN || ship && BASE, 'as stated for the mission');
 
-  if (ship && BASE && /^SUB/.test(o)) return g(26.4, false, 'Starship test corridor, east over the Gulf');
-  if (ship) return g(30.5, true, BASE ? 'as on earlier orbital Starship flights' : 'assumed as from Starbase');
+    if (ship && BASE && /^SUB/.test(o)) return g(26.4, false, 'Starship test corridor, east over the Gulf');
+    const F = flown(l); if (F) return g(F.inc, F.south, 'matched to its webcast');
+    if (ship) return g(30.5, true, BASE ? 'as on earlier orbital Starship flights' : 'assumed as from Starbase');
 
-  if (/SSO|SUN.?SYNC/.test(o)) return g(97.5, !poleN, 'sun-synchronous');
-  if (/^PO|POLAR/.test(o)) return g(90, !poleN, 'polar');
+    if (/SSO|SUN.?SYNC/.test(o)) return g(97.5, !poleN, 'sun-synchronous');
+    if (/^PO|POLAR/.test(o)) return g(90, !poleN, 'polar');
 
-  if (is(/starlink/i)) {
-    const n = Number((/group (\d+)/i.exec(txt) || [])[1] || 0);
-    if ([3, 17].includes(n)) return g(97.6, true, 'Starlink polar shell');
-    if ([2, 15].includes(n)) return g(70, VAN, 'Starlink 70° shell');
-    if ([1, 4, 7, 8, 9, 10, 11].includes(n) || !n && VAN) return g(53, VAN, 'Starlink 53° shell');
-    return g(43, true, 'Starlink 43° shell');
+    if (is(/starlink/i)) {
+      const n = Number((/group (\d+)/i.exec(txt) || [])[1] || 0);
+      if ([3, 17].includes(n)) return g(97.6, true, 'Starlink polar shell');
+      if ([2, 15].includes(n)) return g(70, VAN, 'Starlink 70° shell');
+      if ([1, 4, 7, 8, 9, 10, 11].includes(n) || !n && VAN) return g(53, VAN, 'Starlink 53° shell');
+      return g(43, true, 'Starlink 43° shell');
+    }
+    if (is(/\bISS\b|international space station|crew dragon|crew-\d|crs-\d|cygnus|soyuz ms|progress ms|axiom|\bax-\d|starliner|htv-|dream chaser|polaris dawn|inspiration4/i)) return g(51.64, false, 'as for the ISS');
+    if (is(/shenzhou|tianzhou|tiangong|tianhe|wentian|mengtian/i)) return g(41.5, !at(/jiuquan/i), 'to Tiangong');
+    if (is(/kuiper|amazon leo/i)) return g(51.9, false, 'Amazon Leo shell');
+    if (is(/satnet|guowang/i)) return /8A/.test(rocket) ? g(50, true, 'SatNet 50° shell') : g(86.5, !poleN, 'SatNet polar shell');
+    if (is(/bandwagon/i)) return g(45.4, true, 'mid-inclination rideshare');
+    if (is(/oneweb/i)) return g(87.9, !poleN, 'OneWeb shell');
+    if (is(/iridium/i)) return g(86.4, !poleN, 'Iridium shell');
+    if (is(/galileo/i)) return g(56, false, 'Galileo');
+    if (is(/glonass/i)) return g(64.8, false, 'GLONASS');
+    if (is(/\bgps\b/i)) return g(55, false, 'GPS');
+    if (is(/beidou/i) && /MEO|GSO/.test(o)) return g(55, false, 'BeiDou');
+    if (is(/qzss|michibiki/i) && !/^GEO/.test(o)) return g(43, false, 'QZSS');
+    if (is(/navic|irnss|\bnvs-/i)) return g(29, false, 'NavIC');
+    if (is(/molniya|tundra|arktika|meridian/i) || /^ELLIP/.test(o)) return g(63.4, VAN, 'Molniya-type');
+
+    if (VAN) return g(70, true, 'south, as every Vandenberg flight');
+    if (BAI) return g(51.6, false, 'Baikonur corridor');
+    if (PLE) return g(70, false, 'Plesetsk corridor');
+    if (at(/sriharikota|satish/i) && /GTO|GSTO|GEO|GSO/.test(o)) return g(21, true, 'Sriharikota corridor');
+    return g(lat, false, 'due east');
+  })();
+  const incM = l.incMeasured;
+  if (typeof incM === 'number' && Number.isFinite(incM) && (incM >= lat || incM > 90) && incM <= 180) {
+    return { inc: incM, south: est.south, why: 'measured orbit', measured: true };
   }
-  if (is(/\bISS\b|international space station|crew dragon|crew-\d|crs-\d|cygnus|soyuz ms|progress ms|axiom|\bax-\d|starliner|htv-|dream chaser|polaris dawn|inspiration4/i)) return g(51.64, false, 'as for the ISS');
-  if (is(/shenzhou|tianzhou|tiangong|tianhe|wentian|mengtian/i)) return g(41.5, !at(/jiuquan/i), 'to Tiangong');
-  if (is(/kuiper|amazon leo/i)) return g(51.9, false, 'Amazon Leo shell');
-  if (is(/satnet|guowang/i)) return /8A/.test(rocket) ? g(50, true, 'SatNet 50° shell') : g(86.5, !poleN, 'SatNet polar shell');
-  if (is(/bandwagon/i)) return g(45.4, true, 'mid-inclination rideshare');
-  if (is(/oneweb/i)) return g(87.9, !poleN, 'OneWeb shell');
-  if (is(/iridium/i)) return g(86.4, !poleN, 'Iridium shell');
-  if (is(/galileo/i)) return g(56, false, 'Galileo');
-  if (is(/glonass/i)) return g(64.8, false, 'GLONASS');
-  if (is(/\bgps\b/i)) return g(55, false, 'GPS');
-  if (is(/beidou/i) && /MEO|GSO/.test(o)) return g(55, false, 'BeiDou');
-  if (is(/qzss|michibiki/i) && !/^GEO/.test(o)) return g(43, false, 'QZSS');
-  if (is(/navic|irnss|\bnvs-/i)) return g(29, false, 'NavIC');
-  if (is(/molniya|tundra|arktika|meridian/i) || /^ELLIP/.test(o)) return g(63.4, VAN, 'Molniya-type');
+  return est;
+}
 
-  if (VAN) return g(70, true, 'south, as every Vandenberg flight');
-  if (BAI) return g(51.6, false, 'Baikonur corridor');
-  if (PLE) return g(70, false, 'Plesetsk corridor');
-  if (at(/sriharikota|satish/i) && /GTO|GSTO|GEO|GSO/.test(o)) return g(21, true, 'Sriharikota corridor');
-  return g(lat, false, 'due east');
+// seconds before the catch when a returning ship leaves its orbit's track and steers straight for the tower
+const STEER = 445;
+/** an orbital Starship's angle round its orbit, height and speed over the ground, by the pattern in profile.js.
+ *  tS: cutoff, tIns: orbit insertion (or null), tC: the catch at the tower (or null), h: the orbit's mean height, sink: how far it starts above
+ *  that mean and ends below it (thin air drags a low orbit down, so it goes round slower at first and faster later) */
+function measured({ tS, tIns, tC, inc, h, sink = 0, heights }) {
+  const RQ = 6378.1, MU = 398600.4, ci = Math.cos(inc * D), J = r => 1.5 * 1.08263e-3 * Math.pow(RQ / r, 2) * Math.sqrt(MU / r / r / r);
+  const a = RQ + h, n = Math.sqrt(MU / a / a / a), k = J(a), s2 = 1 - ci * ci, nU = n + k * (1 - 1.5 * s2) + k * (2 - 2.5 * s2), node = -k * ci;   // the Earth's bulge: a little faster round, and the orbit's plane drifts west
+  const kC = tS / CUTOFF, t1 = Math.max(tS + 60, tIns ?? tS + 1068), hC = climbH(CUTOFF), t2 = tC != null ? tC + DEORBIT : Infinity;
+  const hs = heights ? curve(heights) : null, hO = t => { const x = hs ? hs(Math.max(t, t1)) : h; return t >= t1 ? x : hC + (x - hC) * (u => 1 - Math.pow(1 - u, 2.2))((t - tS) / (t1 - tS)); };
+  const vO = r => Math.sqrt(MU / r) - W_E * r * ci;   // over the turning ground, along the track
+  // sums of the angle flown: the climb (over the ground), the coast up to the orbit, and the way home counted back from the catch
+  const sum = (f, x0, x1, step) => { const N = Math.max(1, Math.ceil((x1 - x0) / step)), d = (x1 - x0) / N, S = [0]; let p = f(x0); for (let i = 1; i <= N; i++) { const q = f(x0 + i * d); S.push(S[i - 1] + (p + q) / 2 * d); p = q; } return x => { const u = Math.max(0, Math.min(N, (x - x0) / d)), i = Math.min(N - 1, Math.floor(u)); return S[i] + (S[i + 1] - S[i]) * (u - i); }; };
+  const flat = (v, H, x) => { const c = H(x + .5) - H(x - .5); return Math.sqrt(Math.max(0, v(x) ** 2 - c * c)) / (R_E + H(x)); };
+  const up = sum(x => flat(climbV, climbH, x), 0, CUTOFF, 2), r1 = RQ + hO(t1), L = r1 * (Math.sqrt(MU / r1) - INSERT), co = sum(t => L / Math.pow(RQ + hO(t), 2), tS, t1, 8);
+  const thS = up(CUTOFF) * kC, th1 = thS + co(t1), home = tC != null ? sum(x => flat(homeV, homeH, x), DEORBIT, 0, 2) : null, all = home ? home(0) : 0, th2 = home ? th1 + nU * (t2 - t1) : 0;
+  const h2 = home ? hO(t2) - homeH(DEORBIT) : 0;
+  const M = t => {
+    if (t <= tS) { const x = Math.max(0, t) / kC; return { th: up(x) * kC, h: climbH(x), v: climbV(x), sT: 0 }; }
+    const w = W_E - node, T = (Math.min(t, tC ?? t) - tS) * w / W_E;   // the ground turning away under a plane that drifts west
+    if (t <= t1) return { th: thS + co(t), h: hO(t), v: L / (RQ + hO(t)) - W_E * (RQ + hO(t)) * ci, sT: T };
+    if (t <= t2) return { th: th1 + nU * (t - t1) - (home ? 1.5 * n / a * sink * (t - t1) * (1 - (t - t1) / (t2 - t1)) : 0), h: hO(t), v: vO(RQ + h), sT: T };
+    const x = Math.min(0, t - tC);   // the air carries the ship round with the Earth, so the turning ground is added back along the track
+    return { th: th2 + home(x) + W_E * ci * (x - DEORBIT), h: Math.max(0, homeH(x) + h2 * Math.max(0, 1 - (x - DEORBIT) / 900)), v: homeV(x), sT: T };
+  };
+  M.left = t => home ? all - home(Math.min(0, t - tC)) : 0;   // how far there is still to fly over the ground, as an angle
+  return M;
 }
 
 /** build the path: returns at(t) → { p: [x,y,z] in Earth radii (Earth-fixed, at time net+t), h km, v km/s, dr km }, plus booster and marks */
 export function launchPath(l) {
   if (l == null || l.lat == null || l.lon == null) return null;
   const ev = (l.timeline || []).slice().sort((a, b) => a[0] - b[0]), starship = /starship/i.test(l.rocket || '');
-  const g = orbitGuess(l), lat = l.lat, lon = l.lon;
+  const g = orbitGuess(l), lat = l.lat, lon = l.lon, orbital = starship && !/^SUB/i.test(l.orbit || ''), F = orbital ? flown(l) : null;
   let sa = Math.cos(g.inc * D) / Math.cos(lat * D); sa = Math.max(-1, Math.min(1, sa));
   const az = g.south ? Math.PI - Math.asin(sa) : Math.asin(sa);
   const p0 = ecef(lat, lon), E = [-Math.sin(lon * D), Math.cos(lon * D), 0], N = [-Math.sin(lat * D) * Math.cos(lon * D), -Math.sin(lat * D) * Math.sin(lon * D), Math.cos(lat * D)];
@@ -79,7 +118,7 @@ export function launchPath(l) {
   const tEnt = starship ? find(ev, /^entry|re-?entry|atmospheric entry/i, tS) : null;
   const tEnd = Math.max(ev.length ? ev[ev.length - 1][0] : tS + 600, tS + 60);
   // a ship that comes home to the tower: its entry ends over the pad, caught by the chopsticks
-  const shipC = tEnt != null ? find(ev, /(star)?ship\s*catch|catch.*(star)?ship/i, tEnt) : null, tE = shipC ?? tEnd;
+  const shipP = tEnt != null ? find(ev, /(star)?ship\s*catch|catch.*(star)?ship/i, tEnt) : null, shipC = shipP != null && F && F.caught ? F.caught : shipP, tE = shipC ?? tEnd;
   const tLbS = shipC != null ? (find(ev, /landing burn|flip/i, shipC - 120) ?? shipC - 18) : null, tF = shipC != null ? Math.max(tEnt + 30, shipC - 150) : null;
   const nO = Math.sqrt(398600.4 / Math.pow(R_E + hI, 3)); // rad/s once in orbit
   // a flight that raises its orbit (an insertion burn after cutoff) climbs to the height its mission names over half an
@@ -96,10 +135,13 @@ export function launchPath(l) {
   const hHome = t => { const hF = hEnt(Math.min(1, (tF - tEnt) / Math.max(60, shipC - tEnt))), hL = 1.2;
     if (t < tLbS) return hF + (hL - hF) * (t - tF) / Math.max(1, tLbS - tF);
     const Tb = Math.max(4, shipC - tLbS), x = Math.min(1, (t - tLbS) / Tb), vb = Math.min(.08, 3 * hL / Tb); return Math.max(0, hL * (2 * x * x * x - 3 * x * x + 1) - vb * Tb * (x * x * x - 2 * x * x + x)); };
+  // an orbital Starship follows the pattern measured on Flight 16 (profile.js); other flights keep the simple curves above
+  const M = orbital ? measured({ tS, tIns: find(ev, /insertion burn|circulari[sz]|orbit rais/i, tS), tC: shipC, inc: g.inc, h: F ? F.hMean : saidHeight(l) ?? 266, sink: F ? F.sink : 0, heights: F && F.heights }) : null;
   // the ground under the plotted path (Earth-fixed, unit), its arc angle, height and speed, before any steering home
   const raw = t => {
     let th, h, v, sT = 0;
-    if (t <= tS) { const a = asc(Math.max(0, t)); th = a.s / R_E; h = a.h; v = a.v; }
+    if (M) { ({ th, h, v, sT } = M(t)); }
+    else if (t <= tS) { const a = asc(Math.max(0, t)); th = a.s / R_E; h = a.h; v = a.v; }
     else { th = sI + nO * (t - tS); h = hOrb(t); v = vI; sT = t - tS;
       // entry: the air takes the speed away (it reaches the water slow), so the ground covered grows ever more slowly,
       // and the air carries it round with the turning Earth: once down it stays put, it does not drift at the Earth's spin
@@ -117,10 +159,17 @@ export function launchPath(l) {
     let b = lonP - lonG; b = Math.atan2(Math.sin(b), Math.cos(b)); const R1 = spin(G, -b / W_E), ax = [R1[1] * p0[2] - R1[2] * p0[1], R1[2] * p0[0] - R1[0] * p0[2], R1[0] * p0[1] - R1[1] * p0[0]];
     const sn = Math.hypot(...ax), ang = Math.atan2(sn, R1[0] * p0[0] + R1[1] * p0[1] + R1[2] * p0[2]); return (home = { b, ax: sn > 1e-12 ? ax.map(x => x / sn) : [0, 0, 1], ang }); };
   const rot = (v, k, a) => { const c = Math.cos(a), s = Math.sin(a), d = k[0] * v[0] + k[1] * v[1] + k[2] * v[2], x = [k[1] * v[2] - k[2] * v[1], k[2] * v[0] - k[0] * v[2], k[0] * v[1] - k[1] * v[0]]; return [0, 1, 2].map(i => v[i] * c + x[i] * s + k[i] * d * (1 - c)); };
+  // the last stretch of a measured return: a straight line over the ground to the tower, joined to the orbit's track once
+  // the ship is slow enough to steer
+  const steer = (t, g) => { const H = homeFix(), t0 = shipC + DEORBIT, u = ease((t - t0) / (-STEER - DEORBIT)); return u > 0 ? rot(g, H.ax, H.ang * u) : g; };
+  let last = null;
+  const final = t => { if (!last) { const tb = shipC - STEER, q = nrm(steer(tb, spin(raw(tb).g, -homeFix().b / W_E))); last = { q, th: M.left(tb) }; }
+    return slerp(p0, last.q, last.th ? M.left(t) / last.th : 0); };
   const at = t => {
     const r = raw(t); let g = r.g;
-    if (shipC != null && t > tS) { const H = homeFix(), f = Math.min(1, (t - tS) / Math.max(1, tEnt - tS)); g = spin(g, -H.b * f / W_E);
-      if (t > tEnt) { const u = Math.min(1, (t - tEnt) / Math.max(60, tE - tEnt)); g = rot(g, H.ax, H.ang * (1 - Math.pow(1 - u, 2.6))); } }
+    if (shipC != null && t > tS) { const H = homeFix(), end = M ? shipC + DEORBIT : tEnt, f = Math.min(1, (t - tS) / Math.max(1, end - tS)); g = spin(g, -H.b * f / W_E);
+      if (M) { g = steer(t, g); const w = ease((t - (shipC - STEER)) / 90); if (w > 0) g = slerp(g, final(t), w); }
+      else if (t > tEnt) { const u = Math.min(1, (t - tEnt) / Math.max(60, tE - tEnt)); g = rot(g, H.ax, H.ang * (1 - Math.pow(1 - u, 2.6))); } }
     const k = 1 + r.h / R_E; return { p: g.map(x => x * k), h: r.h, v: r.v, dr: r.th * R_E };
   };
   // the booster: from separation back along a short arc to where it lands (a ship downrange, a pad, the tower)
@@ -162,5 +211,5 @@ export function launchPath(l) {
   }
   // the booster's own events: after staging, until it is down (the ship's "Landing Flip" hours later is not one)
   const marks = ev.filter(e => e[0] > 0 && e[0] <= tEnd).map(e => ({ t: e[0], name: e[1], booster: booster && e[0] > booster.tSep && e[0] <= booster.tLand + 60 && /boostback|entry burn|landing|catch|booster|stage 1/i.test(e[1]) && !/ship|seco|deploy/i.test(e[1]) }));
-  return { at, booster, marks, tS, tEnd, tEnt, pad: p0, inc: g.inc, why: g.why, hI, hO, starship, shipCatch: shipC };
+  return { at, booster, marks, tS, tEnd, tEnt: M && shipC != null ? shipC + DEORBIT : tEnt, pad: p0, inc: g.inc, why: g.why, measured: !!g.measured, hI, hO, starship, shipCatch: shipC };
 }
