@@ -52,6 +52,7 @@ export function packLaunch(l) {
   const crewed = crew.length > 0 || /human exploration|crew/i.test(mtype || '') || /\bcrew\b|soyuz ms|shenzhou|axiom|ax-\d|polaris|gaganyaan/i.test(ms.name || l.name || '');
   const out = {
     id: l.id, slug: l.slug ?? null, name: l.name,
+    desig: typeof l.launch_designator === 'string' ? l.launch_designator.trim() || null : null,
     net: l.net, prec: l.net_precision?.abbrev ?? null, precName: l.net_precision?.name ?? null,
     winStart: l.window_start ?? null, winEnd: l.window_end ?? null,
     status: l.status?.abbrev ?? null, statusName: l.status?.name ?? null,

@@ -27,43 +27,50 @@ export function orbitGuess(l) {
   const g = (inc, south, why) => ({ inc: inc > 90 ? inc : Math.max(inc, lat), south, why });   // no orbit is tilted less than its pad's latitude
   const ship = /starship/i.test(rocket);
 
-  if (at(/palmachim/i)) return g(142, false, 'west over the Mediterranean');
-  const m = /inclin(?:ation|ed)[^.\d]{0,20}(\d{1,3}(?:\.\d+)?)\s*(?:°|deg)|(\d{1,3}(?:\.\d+)?)[\s-]*(?:°|deg\w*)[\s-]*inclination/i.exec(l.missionDesc || ''), said = m ? Number(m[1] || m[2]) : null;
-  if (said != null && said >= lat && said <= 145) return g(said, said > 80 ? !poleN : VAN || ship && BASE, 'as stated for the mission');
+  const est = (() => {
+    if (at(/palmachim/i)) return g(142, false, 'west over the Mediterranean');
+    const m = /inclin(?:ation|ed)[^.\d]{0,20}(\d{1,3}(?:\.\d+)?)\s*(?:°|deg)|(\d{1,3}(?:\.\d+)?)[\s-]*(?:°|deg\w*)[\s-]*inclination/i.exec(l.missionDesc || ''), said = m ? Number(m[1] || m[2]) : null;
+    if (said != null && said >= lat && said <= 145) return g(said, said > 80 ? !poleN : VAN || ship && BASE, 'as stated for the mission');
 
-  if (ship && BASE && /^SUB/.test(o)) return g(26.4, false, 'Starship test corridor, east over the Gulf');
-  if (ship) return g(30.5, true, BASE ? 'as on earlier orbital Starship flights' : 'assumed as from Starbase');
+    if (ship && BASE && /^SUB/.test(o)) return g(26.4, false, 'Starship test corridor, east over the Gulf');
+    if (ship) return g(30.5, true, BASE ? 'as on earlier orbital Starship flights' : 'assumed as from Starbase');
 
-  if (/SSO|SUN.?SYNC/.test(o)) return g(97.5, !poleN, 'sun-synchronous');
-  if (/^PO|POLAR/.test(o)) return g(90, !poleN, 'polar');
+    if (/SSO|SUN.?SYNC/.test(o)) return g(97.5, !poleN, 'sun-synchronous');
+    if (/^PO|POLAR/.test(o)) return g(90, !poleN, 'polar');
 
-  if (is(/starlink/i)) {
-    const n = Number((/group (\d+)/i.exec(txt) || [])[1] || 0);
-    if ([3, 17].includes(n)) return g(97.6, true, 'Starlink polar shell');
-    if ([2, 15].includes(n)) return g(70, VAN, 'Starlink 70° shell');
-    if ([1, 4, 7, 8, 9, 10, 11].includes(n) || !n && VAN) return g(53, VAN, 'Starlink 53° shell');
-    return g(43, true, 'Starlink 43° shell');
+    if (is(/starlink/i)) {
+      const n = Number((/group (\d+)/i.exec(txt) || [])[1] || 0);
+      if ([3, 17].includes(n)) return g(97.6, true, 'Starlink polar shell');
+      if ([2, 15].includes(n)) return g(70, VAN, 'Starlink 70° shell');
+      if ([1, 4, 7, 8, 9, 10, 11].includes(n) || !n && VAN) return g(53, VAN, 'Starlink 53° shell');
+      return g(43, true, 'Starlink 43° shell');
+    }
+    if (is(/\bISS\b|international space station|crew dragon|crew-\d|crs-\d|cygnus|soyuz ms|progress ms|axiom|\bax-\d|starliner|htv-|dream chaser|polaris dawn|inspiration4/i)) return g(51.64, false, 'as for the ISS');
+    if (is(/shenzhou|tianzhou|tiangong|tianhe|wentian|mengtian/i)) return g(41.5, !at(/jiuquan/i), 'to Tiangong');
+    if (is(/kuiper|amazon leo/i)) return g(51.9, false, 'Amazon Leo shell');
+    if (is(/satnet|guowang/i)) return /8A/.test(rocket) ? g(50, true, 'SatNet 50° shell') : g(86.5, !poleN, 'SatNet polar shell');
+    if (is(/bandwagon/i)) return g(45.4, true, 'mid-inclination rideshare');
+    if (is(/oneweb/i)) return g(87.9, !poleN, 'OneWeb shell');
+    if (is(/iridium/i)) return g(86.4, !poleN, 'Iridium shell');
+    if (is(/galileo/i)) return g(56, false, 'Galileo');
+    if (is(/glonass/i)) return g(64.8, false, 'GLONASS');
+    if (is(/\bgps\b/i)) return g(55, false, 'GPS');
+    if (is(/beidou/i) && /MEO|GSO/.test(o)) return g(55, false, 'BeiDou');
+    if (is(/qzss|michibiki/i) && !/^GEO/.test(o)) return g(43, false, 'QZSS');
+    if (is(/navic|irnss|\bnvs-/i)) return g(29, false, 'NavIC');
+    if (is(/molniya|tundra|arktika|meridian/i) || /^ELLIP/.test(o)) return g(63.4, VAN, 'Molniya-type');
+
+    if (VAN) return g(70, true, 'south, as every Vandenberg flight');
+    if (BAI) return g(51.6, false, 'Baikonur corridor');
+    if (PLE) return g(70, false, 'Plesetsk corridor');
+    if (at(/sriharikota|satish/i) && /GTO|GSTO|GEO|GSO/.test(o)) return g(21, true, 'Sriharikota corridor');
+    return g(lat, false, 'due east');
+  })();
+  const incM = l.incMeasured;
+  if (typeof incM === 'number' && Number.isFinite(incM) && (incM >= lat || incM > 90) && incM <= 180) {
+    return { inc: incM, south: est.south, why: 'measured orbit', measured: true };
   }
-  if (is(/\bISS\b|international space station|crew dragon|crew-\d|crs-\d|cygnus|soyuz ms|progress ms|axiom|\bax-\d|starliner|htv-|dream chaser|polaris dawn|inspiration4/i)) return g(51.64, false, 'as for the ISS');
-  if (is(/shenzhou|tianzhou|tiangong|tianhe|wentian|mengtian/i)) return g(41.5, !at(/jiuquan/i), 'to Tiangong');
-  if (is(/kuiper|amazon leo/i)) return g(51.9, false, 'Amazon Leo shell');
-  if (is(/satnet|guowang/i)) return /8A/.test(rocket) ? g(50, true, 'SatNet 50° shell') : g(86.5, !poleN, 'SatNet polar shell');
-  if (is(/bandwagon/i)) return g(45.4, true, 'mid-inclination rideshare');
-  if (is(/oneweb/i)) return g(87.9, !poleN, 'OneWeb shell');
-  if (is(/iridium/i)) return g(86.4, !poleN, 'Iridium shell');
-  if (is(/galileo/i)) return g(56, false, 'Galileo');
-  if (is(/glonass/i)) return g(64.8, false, 'GLONASS');
-  if (is(/\bgps\b/i)) return g(55, false, 'GPS');
-  if (is(/beidou/i) && /MEO|GSO/.test(o)) return g(55, false, 'BeiDou');
-  if (is(/qzss|michibiki/i) && !/^GEO/.test(o)) return g(43, false, 'QZSS');
-  if (is(/navic|irnss|\bnvs-/i)) return g(29, false, 'NavIC');
-  if (is(/molniya|tundra|arktika|meridian/i) || /^ELLIP/.test(o)) return g(63.4, VAN, 'Molniya-type');
-
-  if (VAN) return g(70, true, 'south, as every Vandenberg flight');
-  if (BAI) return g(51.6, false, 'Baikonur corridor');
-  if (PLE) return g(70, false, 'Plesetsk corridor');
-  if (at(/sriharikota|satish/i) && /GTO|GSTO|GEO|GSO/.test(o)) return g(21, true, 'Sriharikota corridor');
-  return g(lat, false, 'due east');
+  return est;
 }
 
 /** build the path: returns at(t) → { p: [x,y,z] in Earth radii (Earth-fixed, at time net+t), h km, v km/s, dr km }, plus booster and marks */
@@ -162,5 +169,5 @@ export function launchPath(l) {
   }
   // the booster's own events: after staging, until it is down (the ship's "Landing Flip" hours later is not one)
   const marks = ev.filter(e => e[0] > 0 && e[0] <= tEnd).map(e => ({ t: e[0], name: e[1], booster: booster && e[0] > booster.tSep && e[0] <= booster.tLand + 60 && /boostback|entry burn|landing|catch|booster|stage 1/i.test(e[1]) && !/ship|seco|deploy/i.test(e[1]) }));
-  return { at, booster, marks, tS, tEnd, tEnt, pad: p0, inc: g.inc, why: g.why, hI, hO, starship, shipCatch: shipC };
+  return { at, booster, marks, tS, tEnd, tEnt, pad: p0, inc: g.inc, why: g.why, measured: !!g.measured, hI, hO, starship, shipCatch: shipC };
 }
