@@ -35,18 +35,49 @@ const rawLL2 = (id: string, netMs: number, status = 'Go', extra: Record<string, 
   ...extra,
 });
 
-async function setup(launches: any[], nowMs: number, ll2Handler: (id: string, url: string) => Promise<any> | any) {
+let cleanups: Array<() => void> = [];
+
+function trackListeners() {
+  const origDocAdd = document.addEventListener.bind(document);
+  const origWinAdd = window.addEventListener.bind(window);
+  const docSpy = vi.spyOn(document, 'addEventListener').mockImplementation((type: any, fn: any, opts?: any) => {
+    cleanups.push(() => document.removeEventListener(type, fn, opts));
+    return origDocAdd(type, fn, opts);
+  });
+  const winSpy = vi.spyOn(window, 'addEventListener').mockImplementation((type: any, fn: any, opts?: any) => {
+    cleanups.push(() => window.removeEventListener(type, fn, opts));
+    return origWinAdd(type, fn, opts);
+  });
+  cleanups.push(() => { docSpy.mockRestore(); winSpy.mockRestore(); });
+}
+
+function cleanupAll() {
+  for (const fn of cleanups.splice(0).reverse()) fn();
+}
+
+async function setup(
+  launches: any[],
+  nowMs: number,
+  ll2Handler: (id: string, url: string, init?: RequestInit) => Promise<any> | any,
+  fileHandler?: (url: string, init?: RequestInit) => Promise<any> | any,
+) {
+  cleanupAll();
   vi.resetModules();
   localStorage.clear();
   vi.useFakeTimers();
   vi.setSystemTime(nowMs);
-  const calls: { at: number; url: string }[] = [];
+  trackListeners();
+  const calls: { at: number; url: string; init?: RequestInit }[] = [];
 
-  (globalThis as any).fetch = vi.fn(async (url: string) => {
+  (globalThis as any).fetch = vi.fn(async (url: string, init?: RequestInit) => {
     if (url.startsWith('https://ll.thespacedevs.com/')) {
-      calls.push({ at: Date.now(), url });
+      calls.push({ at: Date.now(), url, init });
       const id = url.match(/\/launches\/([^/]+)\//)?.[1] || '';
-      return await ll2Handler(id, url);
+      return await ll2Handler(id, url, init);
+    }
+    if (fileHandler) {
+      const custom = await fileHandler(url, init);
+      if (custom !== undefined) return custom;
     }
     if (/history/.test(url)) return { ok: true, status: 200, json: async () => ({}) };
     if (/cal\//.test(url)) return { ok: true, status: 200, json: async () => ({ feeds: [] }) };
@@ -66,7 +97,7 @@ async function setup(launches: any[], nowMs: number, ll2Handler: (id: string, ur
 
 describe('nearT0 candidate selection and bounds', () => {
   beforeEach(() => { localStorage.clear(); });
-  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+  afterEach(() => { cleanupAll(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
   it('prefers an imminent launch in 10 min over a stale Hold (even when the Hold is watched)', async () => {
     const staleHold = makeLaunch('hold-old', T0 - 24 * HR, 'Hold');   // > 6 h old: dropped
@@ -104,7 +135,7 @@ describe('nearT0 candidate selection and bounds', () => {
 
 describe('nearT0 checkpoint cadence, rolling-hour budget, and late wake', () => {
   beforeEach(() => { localStorage.clear(); });
-  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+  afterEach(() => { cleanupAll(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
   it('fires each checkpoint once and never exceeds 8 calls in any rolling hour across T-2h to T+20m', async () => {
     const l = makeLaunch('f9-next', T0, 'Go');
@@ -176,18 +207,18 @@ describe('nearT0 checkpoint cadence, rolling-hour budget, and late wake', () => 
     await mod.nearT0(true);
     expect(calls).toHaveLength(3);
 
-    // Repeated visibility/Hold checks stop once the 8/hour rolling budget is spent
+    // Repeated visibility/Hold checks stop at 5 of the 8/hour budget so 3 slots remain for T-0 checkpoints
     for (let k = 1; k <= 10; k++) {
       vi.setSystemTime(T0 + 14 * MIN + k * 4 * MIN);
       await mod.nearT0(true);
     }
-    expect(calls).toHaveLength(8);
+    expect(calls).toHaveLength(5);
   });
 });
 
 describe('nearT0 backoff, CORS-only disable, and validLaunch guard', () => {
   beforeEach(() => { localStorage.clear(); });
-  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+  afterEach(() => { cleanupAll(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
   it('backs off (5, 10, 20, 30 min) after failures/429s instead of permanently disabling, and only writes apogee.ll2 on success', async () => {
     const l = makeLaunch('f9-retry', T0, 'Hold');
@@ -328,5 +359,276 @@ describe('nearT0 backoff, CORS-only disable, and validLaunch guard', () => {
     await mod.nearT0(false);
     expect(calls).toHaveLength(2);
     expect(JSON.parse(localStorage.getItem('apogee.ll2.cp') || '{}')[cpKey]).toBe(-10);
+  });
+});
+
+describe('review #63 polling fixes (findings 5, 9, 13, 15)', () => {
+  const origOnLine = Object.getOwnPropertyDescriptor(navigator, 'onLine');
+  const setOnline = (val: boolean) => Object.defineProperty(navigator, 'onLine', { configurable: true, value: val });
+
+  beforeEach(() => { localStorage.clear(); setOnline(true); });
+  afterEach(() => {
+    cleanupAll();
+    if (origOnLine) Object.defineProperty(navigator, 'onLine', origOnLine);
+    else setOnline(true);
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('Finding 5: an older file does not undo a fresher poll, while a newer file, newer updated, or recent record replaces it', async () => {
+    const initial = { ...makeLaunch('f9-scrub', T0, 'Go'), updated: '2026-12-21T15:55:00Z' };
+    let filePayload: any = { at: '2026-12-21T16:00:00Z', source: 'll2', launches: [initial], recent: [] };
+
+    const { mod } = await setup(
+      [initial],
+      T0 - 90 * MIN, // 16:30:00Z — triggers T-90m direct poll
+      id => ({
+        ok: true,
+        status: 200,
+        json: async () => rawLL2(id, T0 + 2 * HR, 'TBC', { last_updated: '2026-12-21T16:28:00Z' }),
+      }),
+      url => (url === 'data/launches.json' ? { ok: true, status: 200, json: async () => filePayload } : undefined),
+    );
+
+    // Direct poll at 16:30 learned the launch slipped to 20:00 TBC
+    expect(mod.launchById('f9-scrub')?.net).toBe(new Date(T0 + 2 * HR).toISOString());
+    expect(mod.launchById('f9-scrub')?.status).toBe('TBC');
+
+    // 1. Older deploy file (at 16:20 > 16:00, but < 16:30 poll) still has pre-scrub 18:00 Go -> polled record stays
+    filePayload = {
+      at: '2026-12-21T16:20:00Z',
+      source: 'll2',
+      launches: [{ ...makeLaunch('f9-scrub', T0, 'Go'), updated: '2026-12-21T15:55:00Z' }],
+      recent: [],
+    };
+    await mod.reload();
+    expect(mod.launchById('f9-scrub')?.net).toBe(new Date(T0 + 2 * HR).toISOString());
+    expect(mod.launchById('f9-scrub')?.status).toBe('TBC');
+
+    // 2. File whose `at` is still older (16:25 < 16:30), but whose own `updated` for this launch is newer (16:32 > 16:28) -> replaces it
+    filePayload = {
+      at: '2026-12-21T16:25:00Z',
+      source: 'll2',
+      launches: [{ ...makeLaunch('f9-scrub', T0 + 3 * HR, 'Go'), updated: '2026-12-21T16:32:00Z' }],
+      recent: [],
+    };
+    await mod.reload();
+    expect(mod.launchById('f9-scrub')?.net).toBe(new Date(T0 + 3 * HR).toISOString());
+    expect(mod.launchById('f9-scrub')?.status).toBe('Go');
+
+    // 3. Poll again at 19:30 (T-90m for 21:00), then a newer file (at 19:40 > 19:30) replaces it
+    vi.setSystemTime(T0 + 90 * MIN); // 19:30
+    filePayload = {
+      at: '2026-12-21T19:40:00Z',
+      source: 'll2',
+      launches: [{ ...makeLaunch('f9-scrub', T0 + 4 * HR, 'Hold'), updated: '2026-12-21T19:38:00Z' }],
+      recent: [],
+    };
+    await mod.nearT0(false);
+    expect(mod.launchById('f9-scrub')?.net).toBe(new Date(T0 + 2 * HR).toISOString());
+    await mod.reload();
+    expect(mod.launchById('f9-scrub')?.net).toBe(new Date(T0 + 4 * HR).toISOString());
+    expect(mod.launchById('f9-scrub')?.status).toBe('Hold');
+
+    // 4. Poll again at 20:00, then a file (at 19:50 < 20:00) moves the launch into `recent` -> recent record wins
+    vi.setSystemTime(T0 + 2 * HR); // 20:00
+    await mod.nearT0(true);
+    expect(mod.launchById('f9-scrub')?.status).toBe('TBC');
+    filePayload = {
+      at: '2026-12-21T19:50:00Z',
+      source: 'll2',
+      launches: [],
+      recent: [{ ...makeLaunch('f9-scrub', T0, 'Success'), updated: '2026-12-21T19:45:00Z' }],
+    };
+    await mod.reload();
+    expect(mod.launchById('f9-scrub')?.status).toBe('Success');
+  });
+
+  it('Finding 9: a hung direct request times out after 15 s, backs off (not CORS), and polling continues', async () => {
+    const l = makeLaunch('f9-hang', T0, 'Go');
+    let mode: 'hang' | 'ok' = 'hang';
+    let fileSignalSeen: AbortSignal | undefined;
+
+    const { mod, calls } = await setup(
+      [l],
+      T0 - 120 * MIN, // before T-90m checkpoint: setup makes 0 direct calls
+      (id) => {
+        if (mode === 'hang') return new Promise(() => {}); // never resolves
+        return { ok: true, status: 200, json: async () => rawLL2(id, T0, 'In Flight') };
+      },
+      (url, init) => {
+        if (url === 'data/launches.json') {
+          fileSignalSeen = init?.signal ?? undefined;
+          return { ok: true, status: 200, json: async () => ({ at: '2026-12-21T15:00:00Z', source: 'll2', launches: [l], recent: [] }) };
+        }
+        return undefined;
+      },
+    );
+
+    // File fetch received an AbortSignal timeout
+    expect(fileSignalSeen).toBeInstanceOf(AbortSignal);
+    expect(calls).toHaveLength(0);
+
+    // Start a hung direct poll at T-10m
+    const t1 = T0 - 10 * MIN;
+    vi.setSystemTime(t1);
+    const p1 = mod.nearT0(false);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].init?.signal).toBeInstanceOf(AbortSignal);
+
+    // Advance 15 s -> timeout fires, releases `polling`, applies 5-min backoff (not CORS)
+    await vi.advanceTimersByTimeAsync(15e3);
+    expect(await p1).toBe(false);
+
+    // Second consecutive timeout after 5-min backoff -> STILL backoff (10 min), NOT CORS disable
+    const t2 = t1 + 15e3 + 5 * MIN;
+    vi.setSystemTime(t2);
+    const p2 = mod.nearT0(false);
+    expect(calls).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(15e3);
+    expect(await p2).toBe(false);
+
+    // After 10-min backoff, mock succeeds -> polling goes on cleanly
+    mode = 'ok';
+    vi.setSystemTime(t2 + 15e3 + 10 * MIN);
+    expect(await mod.nearT0(false)).toBe(true);
+    expect(calls).toHaveLength(3);
+    expect(mod.launchById('f9-hang')?.status).toBe('In Flight');
+  });
+
+  it('Finding 13: an hour on Hold with tab switches uses at most 5 of 8, leaving room for T-10m, T-3m and T+1m', async () => {
+    let status = 'Hold';
+    const makeFile = (atIso: string) => ({
+      at: atIso,
+      source: 'll2',
+      launches: [makeLaunch('f9-hold', T0, status)],
+      recent: [],
+    });
+    let filePayload = makeFile('2026-12-21T16:50:00Z');
+
+    const { mod, calls } = await setup(
+      [makeLaunch('f9-hold', T0, 'Hold')],
+      T0 - 55 * MIN, // 17:05
+      id => ({ ok: true, status: 200, json: async () => rawLL2(id, T0, status) }),
+      url => (url === 'data/launches.json' ? { ok: true, status: 200, json: async () => filePayload } : undefined),
+    );
+    expect(calls).toHaveLength(1);
+
+    // Simulate Hold timer ticks and repeated tab switches from T-50m to T-15m
+    for (let m = -50; m <= -15; m += 5) {
+      vi.setSystemTime(T0 + m * MIN);
+      await mod.nearT0(m % 10 !== 0);
+    }
+    // Hold + visibility calls capped at 5 of the 8-call hourly budget
+    expect(calls).toHaveLength(5);
+
+    // At T-11m the launch resumes (status -> Go) via launches.json
+    status = 'Go';
+    filePayload = makeFile('2026-12-21T17:49:00Z');
+    vi.setSystemTime(T0 - 11 * MIN);
+    await mod.reload();
+
+    // T-10m, T-3m, and T+1m checkpoints all still have room in the remaining 3 slots
+    for (const cp of [-10, -3, 1]) {
+      vi.setSystemTime(T0 + cp * MIN);
+      expect(await mod.nearT0(false), `checkpoint T${cp}m should fire`).toBe(true);
+    }
+    expect(calls).toHaveLength(8);
+    expect(calls.slice(5).map(c => Math.round((c.at - T0) / MIN))).toEqual([-10, -3, 1]);
+  });
+
+  it('Finding 15: coming online reloads the file before the direct call and clears offline-caused backoff', async () => {
+    const l = makeLaunch('f9-online', T0, 'Go');
+    const order: string[] = [];
+    let deferReload = false;
+    let releaseReload!: () => void;
+    let fileAt = '2026-12-21T16:00:00Z';
+    let ll2FailOffline = true;
+
+    const { mod, calls } = await setup(
+      [l],
+      T0 - 120 * MIN,
+      id => {
+        order.push('direct');
+        if (ll2FailOffline) throw new TypeError('Failed to fetch');
+        return { ok: true, status: 200, json: async () => rawLL2(id, T0, 'Go') };
+      },
+      async url => {
+        if (url === 'data/launches.json') {
+          order.push('file-start');
+          if (deferReload) {
+            await new Promise<void>(res => { releaseReload = res; });
+          }
+          order.push('file-end');
+          return { ok: true, status: 200, json: async () => ({ at: fileAt, source: 'll2', launches: [l], recent: [] }) };
+        }
+        return undefined;
+      },
+    );
+    expect(calls).toHaveLength(0);
+
+    // Trigger an offline failure at T-10m -> sets 5-min offline backoff
+    setOnline(false);
+    vi.setSystemTime(T0 - 10 * MIN);
+    expect(await mod.nearT0(false)).toBe(false);
+    expect(calls).toHaveLength(1);
+
+    // 1 minute later (still inside 5-min backoff), come back online with a deferred file reload
+    order.length = 0;
+    ll2FailOffline = false;
+    deferReload = true;
+    fileAt = '2026-12-21T17:50:00Z';
+    setOnline(true);
+    vi.setSystemTime(T0 - 9 * MIN);
+    window.dispatchEvent(new Event('online'));
+    for (let i = 0; i < 4; i++) await Promise.resolve();
+
+    // File reload started, but direct call MUST wait until file reload finishes
+    expect(order).toEqual(['file-start']);
+    expect(calls).toHaveLength(1);
+
+    // Release file reload -> file finishes FIRST, then offline backoff is cleared and direct call runs
+    releaseReload();
+    for (let i = 0; i < 30; i++) await Promise.resolve();
+    expect(order).toEqual(['file-start', 'file-end', 'direct']);
+    expect(calls).toHaveLength(2);
+
+    // Return to tab (visibilitychange) also waits for file reload before considering a direct call
+    order.length = 0;
+    deferReload = true;
+    fileAt = '2026-12-21T17:55:00Z';
+    vi.setSystemTime(T0 - 5 * MIN);
+    document.dispatchEvent(new Event('visibilitychange'));
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+    expect(order).toEqual(['file-start']);
+    expect(calls).toHaveLength(2);
+
+    releaseReload();
+    for (let i = 0; i < 30; i++) await Promise.resolve();
+    expect(order).toEqual(['file-start', 'file-end', 'direct']);
+    expect(calls).toHaveLength(3);
+  });
+
+  it('Finding 15: coming online does not clear a backoff caused by an online 429', async () => {
+    const l = makeLaunch('f9-429', T0, 'Go');
+    let status = 429;
+    const { mod, calls } = await setup(
+      [l],
+      T0 - 120 * MIN,
+      id => (status === 429
+        ? { ok: false, status: 429, json: async () => ({}) }
+        : { ok: true, status: 200, json: async () => rawLL2(id, T0, 'Go') }),
+    );
+    // Online 429 at T-10m -> 5-min backoff (not offline-caused)
+    vi.setSystemTime(T0 - 10 * MIN);
+    expect(await mod.nearT0(false)).toBe(false);
+    expect(calls).toHaveLength(1);
+
+    // Online event 1 min later does NOT clear the 429 backoff
+    status = 200;
+    vi.setSystemTime(T0 - 9 * MIN);
+    window.dispatchEvent(new Event('online'));
+    for (let i = 0; i < 30; i++) await Promise.resolve();
+    expect(calls).toHaveLength(1);
   });
 });

@@ -17,7 +17,41 @@ export type History = Record<string, any>;
 
 let list: Launch[] | null = null, recent: Launch[] = [], hist: History = {}, feeds: { id: string; name: string; n: number }[] = [];
 let at = '', src = '', live: Record<string, number> = {};
+const liveOverlay = new Map<string, { launch: Launch; fetchedAt: number }>();
 let histOk = false, histAt = '';
+let wired = false;
+const FETCH_TIMEOUT_MS = 15e3;
+
+function raceSignal<T>(p: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return p;
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(signal.reason ?? new DOMException('The operation timed out.', 'TimeoutError'));
+    if (signal.aborted) { onAbort(); return; }
+    signal.addEventListener('abort', onAbort, { once: true });
+    p.then(
+      val => { signal.removeEventListener('abort', onAbort); resolve(val); },
+      err => { signal.removeEventListener('abort', onAbort); reject(err); },
+    );
+  });
+}
+
+async function withTimeout<T>(fn: (signal?: AbortSignal) => Promise<T>, ms = FETCH_TIMEOUT_MS): Promise<T> {
+  let id: ReturnType<typeof setTimeout> | undefined;
+  let signal: AbortSignal | undefined;
+  const native = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(ms) : undefined;
+  if (typeof AbortController !== 'undefined') {
+    const ctrl = new AbortController();
+    id = setTimeout(() => ctrl.abort(new DOMException('The operation timed out.', 'TimeoutError')), ms);
+    signal = native && typeof AbortSignal.any === 'function' ? AbortSignal.any([native, ctrl.signal]) : ctrl.signal;
+  } else {
+    signal = native;
+  }
+  try {
+    return await raceSignal(fn(signal), signal);
+  } finally {
+    if (id !== undefined) clearTimeout(id);
+  }
+}
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach(f => f());
 export const launchesAt = () => at;
@@ -47,7 +81,28 @@ function take(d: any) {
   const ok = checkLaunchFile(d);
   if (!ok) { console.warn('Apogee: launches.json is not in the shape the app expects; kept what it had'); return false; }
   if (ok.dropped) console.warn(`Apogee: ${ok.dropped} launches dropped (missing id, name or time)`);
-  list = ok.launches; recent = ok.recent; at = d.at || ''; src = String(d.src || '');
+  // Keep a fresher direct poll over an older file unless the file's own `updated` for that launch is newer;
+  // if the launch is in the file's recent list, the recent record always wins.
+  const fileAtMs = Date.parse(d.at || '');
+  const recentById = new Map(ok.recent.map(r => [r.id, r]));
+  for (const id of recentById.keys()) liveOverlay.delete(id);
+  const seenIds = new Set<string>();
+  const merged = ok.launches.map(fileLaunch => {
+    seenIds.add(fileLaunch.id);
+    const rec = recentById.get(fileLaunch.id);
+    if (rec) return rec;
+    const ov = liveOverlay.get(fileLaunch.id);
+    if (!ov) return fileLaunch;
+    const polledAfterFile = isFinite(fileAtMs) && ov.fetchedAt > fileAtMs;
+    const fileUpd = typeof fileLaunch.updated === 'string' ? Date.parse(fileLaunch.updated) : NaN;
+    const ovUpd = typeof ov.launch.updated === 'string' ? Date.parse(ov.launch.updated) : NaN;
+    const fileUpdatedNewer = isFinite(fileUpd) && (isFinite(ovUpd) ? fileUpd > ovUpd : fileUpd > ov.fetchedAt);
+    if (polledAfterFile && !fileUpdatedNewer) return ov.launch;
+    liveOverlay.delete(fileLaunch.id);
+    return fileLaunch;
+  }).sort((a, b) => Date.parse(a.net) - Date.parse(b.net));
+  for (const id of liveOverlay.keys()) if (!seenIds.has(id)) liveOverlay.delete(id);
+  list = merged; recent = ok.recent; at = d.at || ''; src = String(d.src || '');
   return true;
 }
 function historyNeedsRefresh(): boolean {
@@ -57,9 +112,10 @@ function historyNeedsRefresh(): boolean {
 }
 async function fetchHistory(): Promise<boolean> {
   try {
-    const r = await fetch('data/launch-history.json', { cache: 'no-cache' });
-    if (!r.ok) return false;
-    const h = await r.json();
+    const h = await withTimeout(async signal => {
+      const r = await fetch('data/launch-history.json', signal ? { cache: 'no-cache', signal } : { cache: 'no-cache' });
+      return r.ok ? r.json() : null;
+    });
     if (!isValidHistory(h)) return false;
     const hAt = historyUpdated(h);
     if (hAt && hAt > histAt) histAt = hAt;
@@ -74,9 +130,18 @@ async function fetchHistory(): Promise<boolean> {
 export async function loadLaunches(url = 'data/launches.json') {
   try {
     const [d, h, c] = await Promise.all([
-      fetch(url, { cache: 'no-cache' }).then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status))))),
-      fetch('data/launch-history.json', { cache: 'no-cache' }).then(r => (r.ok ? r.json() : null)).catch(() => null),
-      fetch('cal/index.json', { cache: 'no-cache' }).then(r => (r.ok ? r.json() : { feeds: [] })).catch(() => ({ feeds: [] })),
+      withTimeout(async signal => {
+        const r = await fetch(url, signal ? { cache: 'no-cache', signal } : { cache: 'no-cache' });
+        return r.ok ? r.json() : Promise.reject(new Error(String(r.status)));
+      }),
+      withTimeout(async signal => {
+        const r = await fetch('data/launch-history.json', signal ? { cache: 'no-cache', signal } : { cache: 'no-cache' });
+        return r.ok ? r.json() : null;
+      }).catch(() => null),
+      withTimeout(async signal => {
+        const r = await fetch('cal/index.json', signal ? { cache: 'no-cache', signal } : { cache: 'no-cache' });
+        return r.ok ? r.json() : { feeds: [] };
+      }).catch(() => ({ feeds: [] })),
     ]);
     take(d);
     if (isValidHistory(h)) { hist = mergeHistory(h, hist); histAt = historyUpdated(h); histOk = true; }
@@ -84,18 +149,32 @@ export async function loadLaunches(url = 'data/launches.json') {
     feeds = c.feeds || [];
     emit();
   } catch (e) { console.warn('Apogee: no launch data', e); }
-  setInterval(() => reload(url), 10 * 60e3);
-  setInterval(() => nearT0(false), 30e3); nearT0(false);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { reload(url); nearT0(true); } });
+  if (!wired) {
+    wired = true;
+    const wakeAndPoll = async (fromOnline: boolean) => {
+      if (fromOnline && offlineBackoff) {
+        backoffUntil = 0;
+        failStreak = 0;
+        offlineBackoff = false;
+      }
+      await reload(url);
+      if (!document.hidden) await nearT0(true);
+    };
+    setInterval(() => reload(url), 10 * 60e3);
+    setInterval(() => nearT0(false), 30e3);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) void wakeAndPoll(false); });
+    window.addEventListener('online', () => { void wakeAndPoll(true); });
+  }
+  nearT0(false);
 }
 export async function reload(url = 'data/launches.json') {
   let changed = false;
   try {
-    const r = await fetch(url, { cache: 'no-cache' });
-    if (r.ok) {
-      const d = await r.json();
-      if (take(d)) changed = true;
-    }
+    const d = await withTimeout(async signal => {
+      const r = await fetch(url, signal ? { cache: 'no-cache', signal } : { cache: 'no-cache' });
+      return r.ok ? r.json() : null;
+    });
+    if (d && take(d)) changed = true;
   } catch { /* offline: keep what we have */ }
   if (changed || historyNeedsRefresh()) {
     if (await fetchHistory()) changed = true;
@@ -113,6 +192,7 @@ const LL2_BUDGET_KEY = 'apogee.ll2.calls';
 const LL2_CP_KEY = 'apogee.ll2.cp';
 const HOUR_MS = 3600e3;
 const MAX_CALLS_PER_HOUR = 8;
+const HOLD_VIS_BUDGET = 5;   // Hold and return-to-tab calls may use at most 5 of the 8, leaving 3 for T-0 checkpoints
 const HOLD_GAP_MS = 10 * 60e3;
 const VIS_GAP_MS = 2 * 60e3;
 const BACKOFF_MIN = [5, 10, 20, 30] as const;
@@ -123,6 +203,7 @@ let polling = false;
 let failStreak = 0;
 let corsStreak = 0;
 let backoffUntil = 0;
+let offlineBackoff = false;
 
 function readLastSuccess(): number {
   try { return Number(localStorage.getItem(LL2_KEY) || 0) || 0; } catch { return 0; }
@@ -190,7 +271,7 @@ function latestPassedCheckpoint(t: number, now: number): number | null {
   return due;
 }
 
-function applyBackoff(now: number, corsLike: boolean) {
+function applyBackoff(now: number, corsLike: boolean, offline = false) {
   if (corsLike) {
     corsStreak++;
     if (corsStreak >= 2) { direct = false; return; }
@@ -198,6 +279,7 @@ function applyBackoff(now: number, corsLike: boolean) {
     corsStreak = 0;
   }
   failStreak++;
+  offlineBackoff = offline;
   const mins = BACKOFF_MIN[Math.min(failStreak - 1, BACKOFF_MIN.length - 1)];
   backoffUntil = now + mins * 60e3;
 }
@@ -210,6 +292,10 @@ export async function nearT0(fromVisible = false): Promise<boolean> {
   const cands = eligibleCandidates(list, now);
   if (!cands.length) return false;
 
+  const used = readBudget(now).length;
+  if (used >= MAX_CALLS_PER_HOUR) return false;
+  const allowHoldOrVis = used < HOLD_VIS_BUDGET;
+
   const lastOk = readLastSuccess();
   const doneMap = readCheckpoints();
   let chosen: { l: Launch; cpKey: string; dueCp: number | null; hadPrev: boolean; prevVal: number } | null = null;
@@ -220,14 +306,14 @@ export async function nearT0(fromVisible = false): Promise<boolean> {
     const dueCp = latestPassedCheckpoint(t, now);
     const hadPrev = typeof doneMap[cpKey] === 'number';
     const prevVal = hadPrev ? doneMap[cpKey] : -Infinity;
-    const holdDue = c.status === 'Hold' && (now - lastOk >= HOLD_GAP_MS || (fromVisible && now - lastOk > VIS_GAP_MS));
+    const holdDue = allowHoldOrVis && c.status === 'Hold' && (now - lastOk >= HOLD_GAP_MS || (fromVisible && now - lastOk > VIS_GAP_MS));
     const cpDue = c.status !== 'Hold' && dueCp != null && dueCp > prevVal;
     if (holdDue || cpDue) {
       chosen = { l: c, cpKey, dueCp, hadPrev, prevVal };
       break;
     }
   }
-  if (!chosen && fromVisible && now - lastOk > VIS_GAP_MS) {
+  if (!chosen && allowHoldOrVis && fromVisible && now - lastOk > VIS_GAP_MS) {
     const c = cands[0];
     const cpKey = `${c.id}@${c.net}`;
     const dueCp = latestPassedCheckpoint(Date.parse(c.net), now);
@@ -237,13 +323,11 @@ export async function nearT0(fromVisible = false): Promise<boolean> {
   }
   if (!chosen) return false;
 
-  if (readBudget(now).length >= MAX_CALLS_PER_HOUR) return false;
-
   const { l, cpKey, dueCp, hadPrev, prevVal } = chosen;
   const claimed = dueCp != null && dueCp > prevVal;
-  const fail = (corsLike: boolean) => {
+  const fail = (corsLike: boolean, offline = false) => {
     if (claimed && dueCp != null) rollbackCheckpoint(cpKey, dueCp, hadPrev, prevVal);
-    applyBackoff(now, corsLike);
+    applyBackoff(Date.now(), corsLike, offline);
     return false;
   };
 
@@ -251,23 +335,33 @@ export async function nearT0(fromVisible = false): Promise<boolean> {
   if (claimed && dueCp != null) writeCheckpoint(cpKey, dueCp);
   recordBudgetCall(now);
   try {
-    const r = await fetch(`https://ll.thespacedevs.com/2.3.0/launches/${l.id}/?mode=detailed`);
-    if (r.status === 429 || !r.ok) return fail(false);
-    const raw = await r.json();
-    if (!raw || typeof raw !== 'object') return fail(false);
+    const raw = await withTimeout(async signal => {
+      const r = await fetch(`https://ll.thespacedevs.com/2.3.0/launches/${l.id}/?mode=detailed`, signal ? { signal } : undefined);
+      if (r.status === 429 || !r.ok) return null;
+      return r.json();
+    });
+    if (!raw || typeof raw !== 'object') return fail(false, false);
     const fresh = packLaunch(raw) as Launch;
-    if (!validLaunch(fresh)) return fail(false);
+    if (!validLaunch(fresh)) return fail(false, false);
 
     failStreak = 0;
     corsStreak = 0;
     backoffUntil = 0;
+    offlineBackoff = false;
     const doneAt = Date.now();
     writeLastSuccess(doneAt);
     if (dueCp != null) writeCheckpoint(cpKey, dueCp);
     const freshDue = latestPassedCheckpoint(Date.parse(fresh.net), doneAt);
     if (fresh.net === l.net && freshDue != null) writeCheckpoint(`${fresh.id}@${fresh.net}`, freshDue);
 
+    // If a file reload moved this launch into `recent` while the direct poll was in flight, let `recent` win.
+    if (recent.some(x => x.id === l.id)) {
+      liveOverlay.delete(l.id);
+      return true;
+    }
+
     live[l.id] = doneAt;
+    liveOverlay.set(l.id, { launch: fresh, fetchedAt: doneAt });
     const old = list.find(x => x.id === l.id);
     if (old && (old.net !== fresh.net || old.status !== fresh.status)) {
       const e = launchHistory(l.id) || { first: old.net, seen: [[at || new Date(doneAt).toISOString(), old.net, old.prec, old.status]], seq: 0 };
@@ -280,9 +374,11 @@ export async function nearT0(fromVisible = false): Promise<boolean> {
     emit();
     return true;
   } catch (err) {
+    const isTimeout = (err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError'))
+      || (typeof DOMException !== 'undefined' && err instanceof DOMException && (err.name === 'TimeoutError' || err.name === 'AbortError'));
     const online = typeof navigator === 'undefined' || navigator.onLine !== false;
-    const corsLike = err instanceof TypeError && online;
-    return fail(corsLike);
+    const corsLike = !isTimeout && err instanceof TypeError && online;
+    return fail(corsLike, !online);
   } finally {
     polling = false;
   }
