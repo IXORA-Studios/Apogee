@@ -4,19 +4,20 @@
 // Positions are in this view's y-up world (Earth radius 1); M is one metre in those units.
 
 import { sepTime } from '../launch/path.js';
+import { SHIP, BOOSTER } from '../launch/starship.js';
 
 export const RE_KM = 6371, M = 1 / 6371000, D2R = Math.PI / 180;
-// where the ship's base sits on the booster (on top of its hot-staging ring), and how high a caught booster's base hangs
-// so its grid fins rest on the arms (101–116 m): baked from public/models/starbase.bin so replay and 3D agree before load,
-// and setters accept finite updates within a sanity range (booster top 30–150 m, catch heights 30–200 m) so newer models (V3, V4) work
-export const STACK_DEF = 51.83, CATCH_DEF = 64.38, SCATCH_DEF = 77.63;
+// where the ship's base sits on the booster (on top of its hot stage), and how high a caught vehicle's base hangs with its
+// pins on the tower's arms: the arms' top rail (116.18 m, from public/models/starbase.json) less the pins' own height
+// (vehicle.js), so the replay and the 3D view agree before the tower has loaded
+export const ARM_TOP = 116.18, STACK_DEF = BOOSTER.h, CATCH_DEF = ARM_TOP - BOOSTER.pin, SCATCH_DEF = ARM_TOP - SHIP.pin;
 export let STACK = STACK_DEF, CATCH = CATCH_DEF, SCATCH = SCATCH_DEF;
 export function setStack(boosterTop) {
   if (!Number.isFinite(boosterTop) || boosterTop < 30 || boosterTop > 150) return;
   STACK = boosterTop;
 }
-/** from the model, when it loads: the arms' top rail, the height on the booster where its grid fins start and the height
- *  on the ship of the pins under its forward flaps. A caught vehicle hangs with those resting on the rails. */
+/** from the tower's model, when it loads: the arms' top rail; and the height of the pins on the booster (under its two side
+ *  grid fins) and on the ship (on its nose). A caught vehicle hangs with those resting on the rails. */
 export function setCatch(armTop, finY, pinY) {
   if (!Number.isFinite(armTop)) return;
   if (Number.isFinite(finY)) { const c = armTop - finY; if (c >= 30 && c <= 200) CATCH = c; }
@@ -31,6 +32,12 @@ export const toLL = p => { const r = Math.hypot(p[0], p[1], p[2]); return [Math.
 export const yup = p => [p[0], p[2], -p[1]]; // Apogee's Earth-fixed z-up → this view's y-up
 export const frame = (lon, lat) => { const l = lon * D2R, f = lat * D2R; return { U: v3(lon, lat), E: [-Math.sin(l), 0, -Math.cos(l)], N: [-Math.sin(f) * Math.cos(l), Math.cos(f), Math.sin(f) * Math.sin(l)] }; };
 export const ease = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+
+/** `Z` turned about the axis `Y` toward `want`, by the share `k` of the way (the short way round) */
+export function roll(Y, Z, want, k) {
+  if (k <= 0) return Z; const W = sub(want, mul(Y, dot(want, Y))); if (Math.hypot(...W) < 1e-6) return Z; const w = nrm(W), a = Math.atan2(dot(cross(Z, w), Y), dot(Z, w)) * Math.min(1, k);
+  return nrm(add(mul(Z, Math.cos(a)), mul(cross(Y, Z), Math.sin(a))));
+}
 
 /** the ship's planned burns after cutoff, as [start, end] in seconds: "… Burn Start" to its "… Burn End" (or 6 s) */
 export function shipBurns(ev, after) {
@@ -57,7 +64,9 @@ export function flightAt(L, tt) {
       if (s <= .3) Y = up; else { const q = pos(at, s + 1), d = sub(q, p); Y = Math.hypot(...d) < 1e-12 ? up : nrm(retro ? mul(d, -1) : d); }
       // a launch rises straight for its first seconds, then pitches over gently
       if (!retro && s < 40) { const k = ease((s - 8) / 32); Y = nrm(add(mul(up, 1 - k), mul(Y, k))); }
-      let Z = sub(up, mul(Y, dot(up, Y))); if (Math.hypot(...Z) < 1e-6) { const F = frame(...toLL(p)); Z = F.N; } Z = nrm(Z);
+      let Z = sub(up, mul(Y, dot(up, Y))); if (Math.hypot(...Z) < 1e-6) Z = mul(frame(...toLL(p)).E, -1); Z = nrm(Z);
+      // on the pad the lee side faces the tower (to the west); it rolls to its heading as it pitches over
+      if (!retro && s < 40) Z = roll(Y, Z, mul(frame(...toLL(p)).E, -1), 1 - ease((s - 8) / 32));
       return { p, X: cross(Y, Z), Y, Z };
     };
     // the ship after cutoff: its in-space burns on the sea-level engines (a relight, an orbit insertion, the deorbit burn),
@@ -84,8 +93,7 @@ export function flightAt(L, tt) {
         let Y = nrm(add(mul(S0.Y, 1 - belly), mul(H, belly))); Y = nrm(add(mul(Y, 1 - flip), mul(up, flip)));
         let Z = sub(up, mul(Y, dot(up, Y))); if (Math.hypot(...Z) < 1e-6) Z = pad.Z; Z = nrm(Z);
         let p = S0.p; if (t > shipCatchAt - 30) { const k = ease((t - (shipCatchAt - 30)) / 30), tgt = add(padW, mul(padU, (SCATCH + hs) * M)); p = add(mul(p, 1 - k), mul(tgt, k));
-          // rolled so the pins under its forward flaps (the model's ±Z) sit across the arms
-          const Zc = nrm(sub(pad.X, mul(Y, dot(pad.X, Y)))); if (dot(Zc, Z) < 0) Zc.forEach((x, i) => { Zc[i] = -x; }); Z = nrm(add(mul(Z, 1 - k), mul(Zc, k))); }
+          Z = roll(Y, Z, mul(pad.Z, -1), k); }   // rolled so the pins on its sides sit across the arms, the lee side to the tower
         ship = { p, X: cross(Y, Z), Y, Z, thr: S0.thr };
       }
       // hot staging: the ship lights while still on the booster, then pulls away (about 0.6 g more than the booster);
@@ -102,8 +110,7 @@ export function flightAt(L, tt) {
         { const tau = bt - tSep, tc = tSep + Math.max(0, tau - tau * tau / 460), fol = yup(P.at(tc).p), k = ease((tau - 8) / 40); if (k < 1) B0.p = add(mul(fol, 1 - k), mul(B0.p, k)); }
         // a tower catch: the last 30 s steer onto the mount's axis, down to the chopsticks
         if (catchAt != null && bt > catchAt - 30) { const k = ease((bt - (catchAt - 30)) / 30), hb = P.booster.at(bt).h * 1000, tgt = add(padW, mul(padU, (CATCH + hb) * M)); B0.p = add(mul(B0.p, 1 - k), mul(tgt, k));
-          // and rolls so its grid fins (the model's ±Z) point across the arms, where the rails take them
-          const Zc = nrm(sub(pad.X, mul(Y, dot(pad.X, Y)))); if (dot(Zc, Z) < 0) Zc.forEach((x, i) => { Zc[i] = -x; }); Z = nrm(add(mul(Z, 1 - k), mul(Zc, k))); }
+          Z = roll(Y, Z, mul(pad.Z, -1), k); }   // and rolls so its two side fins reach across the arms, the rudder fin away from the tower
         // hot staging on the 3 centre engines; boostback on 13; the landing burn starts on 13 and finishes on 3
         let thr = [0, 0, 0];
         if (bt < tSep + 4) thr = [1, 0, 0];
