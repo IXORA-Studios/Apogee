@@ -723,7 +723,7 @@ export class CloseView {
         if (a < .01 || !this.veh || this.occl(v, S.p)) return;
         const dS = dist(S.p), PS = PSg || m4(persp(30 * D2R, this.W / this.H, Math.max(1e-11, dS * .01), dS * 60, this.oy, this.ox), v.V);
         if (!PSg) gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-        this.veh.draw(k, { VP: PS, O: sub(S.p, v.eye), X: S.X, Y: S.Y, Z: S.Z, S: M }, { Ls: Lm, Up: nrm(S.p), env, a, mode: inSp ? 2 : md, fin: this.api.finish ? this.api.finish() : 0 });
+        this.veh.draw(k, { VP: PS, O: sub(S.p, v.eye), X: S.X, Y: S.Y, Z: S.Z, S: M }, { Ls: Lm, Up: nrm(S.p), env, a, mode: inSp ? 2 : md });
       };
       if (F.boost) { vehicle('booster', F.boost, this.fadeB, bNear ? PSg : null); plume(ENGINES.superHeavy, F.boost, this.fadeB, bNear ? PSg : null); }
       const sIn = bNear && sNear; vehicle('ship', F.ship, this.fadeS, sIn ? PSg : null);

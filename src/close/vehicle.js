@@ -51,7 +51,7 @@ function maker() {
     quad(o(p, -1, -1), o(p, 1, -1), o(p, 1, 1), o(p, -1, 1), mul(d, -1), m); quad(o(q, -1, -1), o(q, -1, 1), o(q, 1, 1), o(q, 1, -1), d, m);
   };
   /** a box on the hull at `deg`: from y0 to y1, `w` wide, standing `out` off a hull of radius r (which may differ at the top) */
-  const onHull = (deg, y0, y1, w, out, m, r0 = 4.5, r1 = r0) => { const d = around(deg), s = [d[2], 0, -d[0]]; for (const e of [0]) bar(add(mul(d, r0 + out / 2 - .05 + e), [0, y0, 0]), add(mul(d, r1 + out / 2 - .05 + e), [0, y1, 0]), w, out + .1, d, m); return s; };
+  const onHull = (deg, y0, y1, w, out, m, r0 = 4.5, r1 = r0) => { const d = around(deg); bar(add(mul(d, r0 + out / 2 - .05), [0, y0, 0]), add(mul(d, r1 + out / 2 - .05), [0, y1, 0]), w, out + .1, d, m); };
   /** a sea-level or vacuum Raptor hanging from `top`, its nozzle ending at `exit` */
   const raptor = (cx, cz, top, exit, re, vac) => {
     const L = top - exit, thr = re * (vac ? .16 : .24), bell = [[re, 0], [re * .94, L * .07], [re * .8, L * .18], [re * .56, L * .33], [thr * 1.15, L * .46], [thr, L * .5], [thr * 1.6, L * .56]];
@@ -136,7 +136,7 @@ out vec3 vN, vW, vL; flat out int vM;
 void main(){ vec3 w = uO + (uX*aP.x + uY*aP.y + uZ*aP.z)*uS; vW = w; vL = aP; vN = uX*aN.x + uY*aN.y + uZ*aN.z; vM = int(aM + .5); gl_Position = uVP*vec4(w, 1.); }`;
 const FS = HEAD + `
 in vec3 vN, vW, vL; flat in int vM; out vec4 o;
-uniform vec3 uX, uY, uZ, uLs, uUp, uSky, uHor, uGnd, uLc; uniform float uA; uniform int uMode, uFin;
+uniform vec3 uX, uY, uZ, uLs, uUp, uSky, uHor, uGnd, uLc; uniform float uA; uniform int uMode;
 float hash(float n){ return fract(sin(n*91.7)*43758.55); }
 // a hexagonal tile's distance to its own edge, 0 at the gap (cells 1 across)
 float hexEdge(vec2 p){ const vec2 s = vec2(1., 1.7320508); vec4 c = floor(vec4(p, p - vec2(.5, 1.))/s.xyxy) + .5; vec4 h = vec4(p - c.xy*s, p - (c.zw + .5)*s); vec2 q = abs(dot(h.xy, h.xy) < dot(h.zw, h.zw) ? h.xy : h.zw); return .5 - max(dot(q, s*.5), q.x); }
@@ -161,17 +161,13 @@ void main(){
     float e = hexEdge(q), near = 1. - smoothstep(.12, .5, px); vec2 id = floor(q); lt = (1. - smoothstep(.03, .05 + px, e))*near;
     bt = vec3(.085, .09, .093)*(1. + .28*(hash(dot(id, vec2(1., 57.))) - .5)*near)*(1. - .55*lt);
   }
-  if (uFin > 0) {   // the IXORA finishes: pearl shell over a graphite core
-    if (m == 1 || m == 6) { b = vec3(.93, .925, .905)*(1. - .16*line); metal = uFin == 2 ? .35 : 0.; ro = uFin == 2 ? .32 : .78; }
-    bt = vec3(.15, .16, .165)*(1. - .4*lt);
-  }
-  b = mix(b, bt, tw); metal *= 1. - tw; ro = mix(ro, .58, tw);
+  if (uMode == 2) bt *= 1.7; b = mix(b, bt, tw); metal *= 1. - tw; ro = mix(ro, .58, tw);
   float dif = max(dot(n, uLs), 0.), h = dot(n, uUp);
   vec3 amb = h > 0. ? mix(uHor, uSky, h) : mix(uHor, uGnd, -h);
   vec3 Rv = reflect(-V, n); float hr = dot(Rv, uUp), toL = dot(Rv, uLs);
   // what the steel sees: sky over ground, and in the IXORA looks a studio with its one light, dark on the far side
   vec3 env = hr > 0. ? mix(uHor, uSky, sqrt(hr)) : mix(uHor, uGnd, sqrt(-hr));
-  if (uMode != 1) env = mix(env, vec3(dot(env, vec3(.33))), .55)*mix(.40, 1.12, smoothstep(-.9, .7, toL)); else env += uLc*pow(max(toL, 0.), 24.)*.35;
+  if (uMode != 1) env = mix(env, vec3(dot(env, vec3(.33))), .55)*mix(.40, 1.12, smoothstep(-.9, .7, toL))*(uMode == 2 ? 2.3 : 1.); else env += uLc*pow(max(toL, 0.), 24.)*.35;
   float fr = pow(1. - max(dot(n, V), 0.), 5.);
   vec3 f0 = mix(vec3(.04), b, metal), H = normalize(uLs + V); float sp = pow(max(dot(n, H), 0.), mix(180., 10., ro))*(1. - ro)*step(0., dot(n, uLs));
   float ambK = uMode == 0 ? .36 : .5, difK = uMode == 0 ? .62 : .95;
@@ -194,11 +190,11 @@ export class Vehicles {
     const ib = gl.createBuffer(); bufs.push(ib); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, g.I, gl.STATIC_DRAW); gl.bindVertexArray(null);
     return { vao, bufs, n: g.I.length };
   }
-  /** `k`: 'ship' or 'booster'. fr: { VP, O, X, Y, Z, S }, look: { Ls, Up, env[4], a, mode, fin } */
+  /** `k`: 'ship' or 'booster'. fr: { VP, O, X, Y, Z, S }, look: { Ls, Up, env[4], a, mode } */
   draw(k, fr, look) {
     const gl = this.gl, u = this.u, m = this.mesh[k]; if (!m) return; gl.useProgram(this.p); gl.disable(gl.CULL_FACE);
     gl.uniformMatrix4fv(u.uVP, false, fr.VP); for (const [n, x] of [['uO', fr.O], ['uX', fr.X], ['uY', fr.Y], ['uZ', fr.Z], ['uLs', look.Ls], ['uUp', look.Up], ['uSky', look.env[0]], ['uHor', look.env[1]], ['uGnd', look.env[2]], ['uLc', look.env[3]]]) if (u[n]) gl.uniform3fv(u[n], x);
-    gl.uniform1f(u.uS, fr.S); gl.uniform1f(u.uA, look.a); gl.uniform1i(u.uMode, look.mode); gl.uniform1i(u.uFin, look.fin || 0);
+    gl.uniform1f(u.uS, fr.S); gl.uniform1f(u.uA, look.a); gl.uniform1i(u.uMode, look.mode);
     gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.n, gl.UNSIGNED_INT, 0); gl.bindVertexArray(null);
   }
   dispose() { const gl = this.gl; for (const k in this.mesh) { const m = this.mesh[k]; m.bufs.forEach(b => gl.deleteBuffer(b)); gl.deleteVertexArray(m.vao); } this.mesh = {}; if (this.p) { gl.deleteProgram(this.p); this.p = null; } }

@@ -18,7 +18,8 @@ import renderMixin from '../src/proto/render.js';
 import motion from '../src/proto/motion.js';
 import { go, openSearch } from '../src/nav.js';
 import { watch as watchLaunch, unwatch as unwatchLaunch } from '../src/sky/launches';
-import { STACK, CATCH, SCATCH, STACK_DEF, CATCH_DEF, SCATCH_DEF, setStack, setCatch } from '../src/close/flight.js';
+import { STACK, CATCH, SCATCH, ARM_TOP, STACK_DEF, CATCH_DEF, SCATCH_DEF, setStack, setCatch } from '../src/close/flight.js';
+import { SHIP, BOOSTER } from '../src/launch/starship.js';
 import { Starbase, validPart } from '../src/close/starbase.js';
 
 const ROOT = resolve(__dirname, '..');
@@ -298,27 +299,12 @@ describe('Finding 28: catch height defaults/range-checks and Starbase part valid
     vi.restoreAllMocks();
   });
 
-  it('bakes measured Starbase heights as defaults and range-checks setters (booster 30–150 m, catch 30–200 m)', () => {
-    // Verify baked defaults match the shipped public/models/starbase.json + starbase.bin
+  it('sets catch heights from the tower and the V3 pins, and range-checks setters (booster 30–150 m, catch 30–200 m)', () => {
     const meta = JSON.parse(readFileSync(resolve(ROOT, 'public/models/starbase.json'), 'utf8'));
-    const binBuf = readFileSync(resolve(ROOT, 'public/models/starbase.bin'));
-    const bin = binBuf.buffer.slice(binBuf.byteOffset, binBuf.byteOffset + binBuf.byteLength);
-    const armTop = Math.min(meta.armL.max[1], meta.armR.max[1]);
-    const band = (e: any, from: number, to: number, r: number) => {
-      const Q = new Float32Array(bin, e.off, e.nv * 3);
-      let lo = 1e9;
-      for (let i = 0; i < Q.length; i += 3) {
-        const y = Q[i + 1];
-        if (y > from && y < to && Math.hypot(Q[i], Q[i + 2]) > r) lo = Math.min(lo, y);
-      }
-      return lo;
-    };
-    const fin = band(meta.booster, meta.booster.max[1] - 4, meta.booster.max[1] + 1, 5.4);
-    const flap = band(meta.ship, meta.ship.max[1] * 0.6, meta.ship.max[1] * 0.9, 5.4);
-
-    expect(Math.abs(STACK_DEF - meta.booster.max[1])).toBeLessThan(0.01);
-    expect(Math.abs(CATCH_DEF - (armTop - fin))).toBeLessThan(0.01);
-    expect(Math.abs(SCATCH_DEF - (armTop - (flap - 0.3)))).toBeLessThan(0.01);
+    expect(Math.abs(ARM_TOP - Math.min(meta.armL.max[1], meta.armR.max[1]))).toBeLessThan(0.01);
+    expect(STACK_DEF).toBe(72.3);
+    expect(CATCH_DEF).toBeCloseTo(ARM_TOP - BOOSTER.pin, 6);
+    expect(SCATCH_DEF).toBeCloseTo(ARM_TOP - SHIP.pin, 6);
     expect(STACK).toBe(STACK_DEF);
     expect(CATCH).toBe(CATCH_DEF);
     expect(SCATCH).toBe(SCATCH_DEF);
