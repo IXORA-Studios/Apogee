@@ -703,7 +703,7 @@ export class CloseView {
         if (!this.plumes && !this.plOff) { try { this.plumes = new Plumes(gl); } catch (e) { console.warn(e); this.plOff = true; } } if (!this.plumes) return;
         const dS = Math.hypot(...sub(S.p, v.eye)), PS = PSg || m4(persp(30 * D2R, this.W / this.H, Math.max(1e-11, dS * .01), dS * 60, this.oy, this.ox), v.V), d = mul(sub(v.eye, S.p), 1 / M);
         const h = Math.max(0, (Math.hypot(...S.p) - 1) * RE_KM);
-        this.plumes.draw(cfg, { thr: S.thr.map(x => x * a), air: Math.exp(-h / 7), t: this.api.now() / 1000, gain: md === 1 ? 1 : .85, over: md === 0 }, { VP: PS, O: sub(S.p, v.eye), X: S.X, Y: S.Y, Z: S.Z, S: M, cam: [dot(d, S.X), dot(d, S.Y), dot(d, S.Z)] });
+        this.plumes.draw(cfg, { thr: S.thr.map(x => x * a), each: S.each, air: Math.exp(-h / 7), t: this.api.now() / 1000, gain: md === 1 ? 1 : .85, over: md === 0 }, { VP: PS, O: sub(S.p, v.eye), X: S.X, Y: S.Y, Z: S.Z, S: M, cam: [dot(d, S.X), dot(d, S.Y), dot(d, S.Z)] });
       };
       // things near each other share one depth range, so a booster sits properly in the tower's arms
       const dist = p => Math.hypot(...sub(p, v.eye)), near = (a, b) => Math.hypot(...sub(a, b)) * RE_KM < 5;

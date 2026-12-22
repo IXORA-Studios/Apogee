@@ -89,8 +89,8 @@ describe('launch panel tilt and status copy', () => {
   };
   it('labels an estimated orbit with ° est. and the flight plan reason', () => {
     const od = globe.lpOd.call(ctx, { l: baseLaunch, P: launchPath(baseLaunch) });
-    expect(od.facts.find(f => f.k === 'Tilt')).toEqual({ k: 'Tilt', v: '30.5', u: '° est.' });
-    expect(od.over).toBe('Path estimated from the flight plan · as on earlier orbital Starship flights');
+    expect(od.facts.find(f => f.k === 'Tilt')).toEqual({ k: 'Tilt', v: '30.4', u: '° est.' });
+    expect(od.over).toBe('Path estimated from the flight plan · matched to its webcast');
   });
   it('labels a measured orbit with ° and measured status line', () => {
     const measured = { ...baseLaunch, incMeasured: 30.4 };
@@ -117,8 +117,8 @@ describe('launch panel tilt and status copy', () => {
               expect(text).not.toContain('° est.');
               expect(text).toContain('Path from the measured orbit');
             } else {
-              expect(text).toContain('30.5° est.');
-              expect(text).toContain('Path estimated from the flight plan · as on earlier orbital Starship flights');
+              expect(text).toContain('30.4° est.');
+              expect(text).toContain('Path estimated from the flight plan · matched to its webcast');
             }
           }
         }

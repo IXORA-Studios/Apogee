@@ -32,7 +32,7 @@ describe('how the vehicles are turned', () => {
     const F = at(0), d = F.ship.p.map((x, i) => (x - F.boost.p[i]) / M); expect(Math.hypot(...d)).toBeCloseTo(72.3, 1); expect(dot(F.ship.Z, F.pad.Z)).toBeLessThan(-.99);
   });
   it('comes home belly first, flaps level', () => {
-    const F = at(81129 - 60), up = nrm(F.ship.p); expect(dot(F.ship.Z, up)).toBeGreaterThan(.95); expect(Math.abs(dot(F.ship.X, up))).toBeLessThan(.1);
+    const F = at(81083 - 60), up = nrm(F.ship.p); expect(dot(F.ship.Z, up)).toBeGreaterThan(.95); expect(Math.abs(dot(F.ship.X, up))).toBeLessThan(.1);
   });
   it('is caught with its pins on the rails and across the arms', () => {
     const F = at(81129), h = (Math.hypot(...F.ship.p) - 1) / M; expect(h + SHIP.pin).toBeCloseTo(ARM_TOP, 0); expect(Math.abs(dot(F.ship.X, F.pad.X))).toBeGreaterThan(.99); expect(F.arms.open).toBeCloseTo(0, 2);
