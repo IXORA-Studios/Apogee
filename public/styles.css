@@ -276,6 +276,7 @@ body{margin:0}
 .gck.on i{background:#3fe08a;box-shadow:0 0 8px rgba(63,224,138,.75)}
 .gcsep{display:block;width:22px;height:1px;margin:3px 0;background:rgba(29,32,33,.14)}.dk .gcsep{background:rgba(236,232,223,.14)}
 .gchud .gcread{position:absolute;left:66px;top:0;white-space:nowrap}
+.gc-space .gchud .gcread{color:#ece8df;opacity:.78}
 @container (max-width:899px){.gcdial{top:40px;padding:4px;gap:2px}.gck{width:44px;height:44px;border-radius:22px}.gchud .gcread{left:60px}}
 /* split screen: each pane's label and readings, its own "only this view" key, and a divider to drag */
 .gcpane{position:absolute;pointer-events:none;z-index:2;box-sizing:border-box}

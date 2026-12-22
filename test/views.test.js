@@ -22,3 +22,9 @@ describe('the way back from the ship to the globe', () => {
   it('folds a split screen first', () => { const c = cv({ active: 1 }); globe.leaveClose.call({ closeOn: true, closeV: c }); expect(c.endSplit).toHaveBeenCalledWith(1); expect(c.leave).toHaveBeenCalledOnce(); });
   it('does nothing on the globe itself', () => { expect(() => globe.leaveClose.call({ closeOn: false, closeV: null })).not.toThrow(); });
 });
+
+describe('zooming the globe with the keys', () => {
+  const at = zt => ({ gv: { zt, zoom: zt, touch: 0 }, closeOn: false, closeV: null, gC: [100, 100], gUnproj: () => null, gKick: vi.fn(), openClose: vi.fn(), state: {} });
+  it('steps in and out between its ends', () => { const g = at(2); globe.gZoomTo.call(g, 3.2); expect(g.gv.zt).toBe(3.2); globe.gZoomTo.call(g, 1.5); expect(g.gv.zt).toBe(1.5); globe.gZoomTo.call(g, .9); expect(g.gv.zt).toBe(1); expect(g.openClose).not.toHaveBeenCalled(); });
+  it('carries on at both ends: down to the ground, and out to the Moon', () => { const a = at(6), b = at(1); globe.gZoomTo.call(a, 9.6); expect(a.openClose).toHaveBeenCalledWith({}); globe.gZoomTo.call(b, .6); expect(b.openClose).toHaveBeenCalledWith({ space: 'moon' }); });
+});

@@ -333,6 +333,7 @@ ${v.aboutOpen ? html`
 <div><span class="mono">Orbits</span><span>CelesTrak · ${v.aboutData.orbits} · positions by SGP4 (satellite.js)</span></div>
 <div><span class="mono">Crews</span><span>Launch Library 2 · who is aboard and what is docked, hourly</span></div>
 <div><span class="mono">Earth</span><span>NASA Blue Marble and Black Marble</span></div>
+<div><span class="mono">Sky</span><span>Stars from Hipparcos (XHIP) · Sun, Moon and planets worked out on your device</span></div>
 <div><span class="mono">History</span><span>Starship record and station histories from the original Apogee</span></div>
 <div><span class="mono">Type</span><span>Red Hat Display, Text and Mono · SIL Open Font License</span></div>
 <div><span class="mono">Sound</span><span>All IXORA’s own</span></div>
