@@ -12,7 +12,7 @@
 // `node scripts/fetch-data.mjs --fixture` writes made-up but realistic data for working offline.
 import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { packLaunch, updateHistory, FAMILIES, dur, HISTORY_VERSION, isValidHistory, historyCount, historyUpdated, historyUpdatedMs, isHistoryNewer, mergeHistory, historyEntry } from '../src/launch/pack.mjs';
+import { packLaunch, updateHistory, FAMILIES, dur, HISTORY_VERSION, isValidHistory, isFutureHistoryVersion, sanitizeHistory, historyCount, historyUpdated, historyUpdatedMs, isHistoryNewer, mergeHistory, historyEntry } from '../src/launch/pack.mjs';
 import { feedFor, eventTimes, dedupeLaunches } from '../src/launch/ics.mjs';
 import { mergeArchive, summarise, fileJSON } from '../src/launch/archive-pack.mjs';
 import { companyIdOf } from '../src/explore/links.js';
@@ -93,13 +93,45 @@ function packFleet([ln, cf]) {
 }
 const readJSON = (file, dflt, dir = OUT) => { try { return JSON.parse(readFileSync(new URL(file, dir))); } catch { return dflt; } };
 
+function isNotFoundError(e) {
+  if (!e) return false;
+  if (e.status === 404 || e.statusCode === 404) return true;
+  return typeof e.message === 'string' && /^404\b/.test(e.message.trim());
+}
+
+/**
+ * Fetch a file from the live site when restoring a missing cache.
+ * Distinguishes 404 ("the site has none") from any other error (retry twice, then throw so the run fails).
+ */
+async function fetchSiteJSON(url, { fetchJSON = getJSON, retries = 2, retryDelayMs = 1000 } = {}) {
+  let lastErr;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const data = await fetchJSON(url);
+      return { found: true, data };
+    } catch (e) {
+      if (isNotFoundError(e)) return { found: false, data: null };
+      lastErr = e;
+      if (attempt < retries && retryDelayMs > 0) await new Promise(r => setTimeout(r, retryDelayMs));
+    }
+  }
+  throw lastErr;
+}
+
 /** Save launch-history.json safely: versioned ({ v, updated, ... }) and never overwriting newer history with older or empty history. */
 export function saveHistory(nextHist, { outDir = OUT } = {}) {
   const existing = readJSON('launch-history.json', null, outDir);
+  if (isFutureHistoryVersion(existing)) {
+    throw new Error(`launch-history.json: refusing to overwrite future version v=${existing.v} (known: ${HISTORY_VERSION})`);
+  }
+  if (isFutureHistoryVersion(nextHist)) {
+    throw new Error(`launch-history.json: refusing to write unsupported future version v=${nextHist.v} (known: ${HISTORY_VERSION})`);
+  }
   if (isValidHistory(existing) && historyCount(existing) > 0 && !isHistoryNewer(nextHist, existing)) {
     return existing;
   }
-  const out = isValidHistory(nextHist) ? { ...nextHist, v: HISTORY_VERSION, updated: historyUpdated(nextHist) || nextHist.updated || '' } : { v: HISTORY_VERSION, updated: '' };
+  const clean = isValidHistory(nextHist) ? sanitizeHistory(nextHist) : { v: HISTORY_VERSION, updated: '' };
+  const out = { ...clean, v: HISTORY_VERSION, updated: historyUpdated(clean) || clean.updated || '' };
   mkdirSync(outDir, { recursive: true });
   writeFileSync(new URL('launch-history.json', outDir), JSON.stringify(out));
   return out;
@@ -108,30 +140,50 @@ export function saveHistory(nextHist, { outDir = OUT } = {}) {
 /**
  * Restore launch-history.json from the deployed site whenever the cached copy is missing, corrupt, empty or older,
  * following the archive's restore pattern. Never replaces newer local history with an older or empty remote copy.
+ * When missing locally: a 404 starts fresh; any other error retries twice and fails the run so the last good deploy stays up.
  */
-export async function restoreHistory({ outDir = OUT, fetchJSON = getJSON, siteUrl = DATA_SITE, fixture = false } = {}) {
+export async function restoreHistory({ outDir = OUT, fetchJSON = getJSON, siteUrl = DATA_SITE, fixture = false, retryDelayMs = 1000 } = {}) {
   const local = readJSON('launch-history.json', null, outDir);
-  const localValid = isValidHistory(local) && historyCount(local) > 0;
-  let remote = null;
-  if (!fixture) {
-    try { remote = await fetchJSON(siteUrl + 'launch-history.json'); }
-    catch (e) { if (!localValid) console.warn(`launch-history.json: no copy to restore (${e.message})`); }
+  if (isFutureHistoryVersion(local)) {
+    throw new Error(`launch-history.json: unsupported future version v=${local.v} (known: ${HISTORY_VERSION})`);
   }
-  const remoteValid = isValidHistory(remote) && historyCount(remote) > 0;
-  if (!localValid && remoteValid) {
+  const localValid = isValidHistory(local) && historyCount(local) > 0;
+  if (fixture) return localValid ? sanitizeHistory(local) : { v: HISTORY_VERSION, updated: '' };
+
+  if (!localValid) {
+    const res = await fetchSiteJSON(siteUrl + 'launch-history.json', { fetchJSON, retries: 2, retryDelayMs });
+    if (!res.found) {
+      console.log('launch-history.json: none on site (404), starting fresh');
+      return { v: HISTORY_VERSION, updated: '' };
+    }
+    const remote = res.data;
+    if (isFutureHistoryVersion(remote)) {
+      throw new Error(`launch-history.json: site copy has unsupported future version v=${remote.v} (known: ${HISTORY_VERSION})`);
+    }
+    if (!isValidHistory(remote)) {
+      throw new Error('launch-history.json: site copy is malformed');
+    }
+    if (historyCount(remote) === 0) return { v: HISTORY_VERSION, updated: '' };
     const restored = mergeHistory({}, remote);
     saveHistory(restored, { outDir });
     console.log(`launch-history.json: restored ${historyCount(restored)} launches from the site (from ${restored.updated || 'unknown time'})`);
     return restored;
   }
-  if (localValid && remoteValid && historyUpdatedMs(remote) > historyUpdatedMs(local)) {
+
+  let remote = null;
+  try { remote = await fetchJSON(siteUrl + 'launch-history.json'); }
+  catch { /* already have a valid local copy */ }
+  if (isFutureHistoryVersion(remote)) {
+    throw new Error(`launch-history.json: site copy has unsupported future version v=${remote.v} (known: ${HISTORY_VERSION})`);
+  }
+  const remoteValid = isValidHistory(remote) && historyCount(remote) > 0;
+  if (remoteValid && historyUpdatedMs(remote) > historyUpdatedMs(local)) {
     const merged = mergeHistory(local, remote);
     saveHistory(merged, { outDir });
     console.log(`launch-history.json: restored newer history from the site (${merged.updated})`);
     return merged;
   }
-  if (localValid) return local;
-  return { v: HISTORY_VERSION, updated: '' };
+  return sanitizeHistory(local);
 }
 
 // Four calls an hour (soonest 40 in full, the next 100 in brief, the last 30 in full), well inside the 15 Launch Library allows.
@@ -155,21 +207,47 @@ async function launches() {
 // because every run's recent results (already fetched above) are merged in. If the Actions cache ever loses it, the
 // copy on the live site is taken back first, so the backfill never starts over.
 const ARCHIVE_FROM = '2000-01-01T00:00:00Z', SITE = 'https://ixora-studios.github.io/Apogee/data/archive/';
-async function archive(recent, fixture) {
-  const dir = new URL('archive/', OUT); mkdirSync(dir, { recursive: true });
-  let idx = readJSON('archive/index.json', null);
+const isValidArchiveIdx = d => !!(d && typeof d === 'object' && !Array.isArray(d) && d.cos && typeof d.cos === 'object' && !Array.isArray(d.cos));
+const isValidArchiveFile = d => !!(d && typeof d === 'object' && !Array.isArray(d) && Array.isArray(d.L));
+
+export async function archive(recent, fixture = false, { outDir = OUT, fetchJSON = getJSON, siteUrl = SITE, llUrl = LL, retryDelayMs = 1000 } = {}) {
+  let idx = readJSON('archive/index.json', null, outDir);
+  if (!isValidArchiveIdx(idx)) idx = null;
   const files = {};
-  if (!idx && !fixture) { // lost: take the deployed copy back
-    try { idx = await getJSON(SITE + 'index.json'); for (const co of Object.keys(idx.cos || {})) files[co] = await getJSON(SITE + co + '.json'); console.log(`archive: restored ${Object.keys(files).length} files from the site`); }
-    catch (e) { idx = null; console.warn(`archive: no copy to restore (${e.message})`); }
+  const restoredCos = new Set();
+
+  if (!idx && !fixture) { // lost: take the deployed copy back (404 -> start fresh; anything else -> retry twice then fail)
+    const res = await fetchSiteJSON(siteUrl + 'index.json', { fetchJSON, retries: 2, retryDelayMs });
+    if (!res.found) {
+      console.log('archive: none on site (404), starting fresh');
+    } else {
+      if (!isValidArchiveIdx(res.data)) throw new Error('archive: malformed index.json from site');
+      idx = res.data;
+    }
   }
   idx = idx || { v: 1, cursor: null, done: false, pageAt: null, cos: {} };
-  for (const co of Object.keys(idx.cos)) if (!files[co]) files[co] = readJSON(`archive/${co}.json`, null) || { v: 1, co, tl: [], L: [] };
+
+  for (const co of Object.keys(idx.cos)) {
+    const localCo = readJSON(`archive/${co}.json`, null, outDir);
+    if (isValidArchiveFile(localCo)) {
+      files[co] = localCo;
+    } else if (fixture) {
+      files[co] = { v: 1, co, tl: [], L: [] };
+    } else {
+      const res = await fetchSiteJSON(siteUrl + co + '.json', { fetchJSON, retries: 2, retryDelayMs });
+      if (!res.found) throw new Error(`archive: company file ${co}.json listed in index returned 404`);
+      if (!isValidArchiveFile(res.data)) throw new Error(`archive: malformed company file ${co}.json from site`);
+      files[co] = res.data;
+      restoredCos.add(co);
+    }
+  }
+  if (restoredCos.size) console.log(`archive: restored ${restoredCos.size} files from the site`);
+
   const touched = mergeArchive(files, recent || [], companyIdOf);
   if (!fixture && !idx.done && !(idx.pageAt && Date.now() - Date.parse(idx.pageAt) < 55 * 60e3)) {
     const before = idx.cursor || new Date().toISOString();
     try {
-      const pg = await getJSON(`${LL}/launches/previous/?mode=detailed&limit=100&ordering=-net&net__lt=${encodeURIComponent(before)}&net__gte=${ARCHIVE_FROM}`);
+      const pg = await fetchJSON(`${llUrl}/launches/previous/?mode=detailed&limit=100&ordering=-net&net__lt=${encodeURIComponent(before)}&net__gte=${ARCHIVE_FROM}`);
       const packed = (pg.results || []).map(packLaunch);
       mergeArchive(files, packed, companyIdOf).forEach(c => touched.add(c));
       idx.pageAt = new Date().toISOString();
@@ -178,7 +256,13 @@ async function archive(recent, fixture) {
       console.log(`archive: page of ${packed.length} back to ${idx.cursor}${idx.done ? ' (complete)' : ''}`);
     } catch (e) { console.warn(`archive: ${e.message} (kept what was there)`); }
   }
-  for (const co of touched) { writeFileSync(new URL(`${co}.json`, dir), fileJSON(files[co])); idx.cos[co] = summarise(files[co]); }
+
+  const dir = new URL('archive/', outDir);
+  mkdirSync(dir, { recursive: true });
+  for (const co of new Set([...restoredCos, ...touched])) {
+    writeFileSync(new URL(`${co}.json`, dir), fileJSON(files[co]));
+    if (touched.has(co)) idx.cos[co] = summarise(files[co]);
+  }
   idx.at = new Date().toISOString();
   writeFileSync(new URL('index.json', dir), JSON.stringify(idx));
   console.log(`archive: ${Object.values(idx.cos).reduce((n, c) => n + c.n, 0)} launches in ${Object.keys(idx.cos).length} files (${touched.size} updated)`);
@@ -213,7 +297,7 @@ export function attachMeasuredOrbits(recent, satsData) {
 export function writeLaunches(at, upcoming, recent, src, baseHist, { outDir = OUT } = {}) {
   const seen = new Set(), list = upcoming.filter(l => !seen.has(l.id) && seen.add(l.id)).sort((a, b) => Date.parse(a.net) - Date.parse(b.net));
   const curHist = baseHist ?? readJSON('launch-history.json', {}, outDir);
-  const hist = updateHistory(curHist, [...list, ...recent], at);
+  const hist = updateHistory(curHist, dedupeLaunches([...list, ...recent]), at);
   const year = new Date(at).getUTCFullYear(), stats = {};
   for (const l of recent) if (new Date(l.net).getUTCFullYear() === year && l.counts) { stats.orbitalYear = Math.max(stats.orbitalYear || 0, l.counts.orbitalYear || 0); }
   attachMeasuredOrbits(recent, readJSON('sats.json', null, outDir));
@@ -255,7 +339,11 @@ const fresh = (file, minutes) => {
 
 async function getJSON(url) {
   const res = await fetch(url, { headers: url.includes('thespacedevs.com') ? LLH : UA });
-  if (!res.ok) throw new Error(`${res.status} ${res.statusText} for ${url}`);
+  if (!res.ok) {
+    const err = new Error(`${res.status} ${res.statusText} for ${url}`);
+    err.status = res.status;
+    throw err;
+  }
   return res.json();
 }
 
