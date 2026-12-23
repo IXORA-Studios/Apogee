@@ -631,4 +631,40 @@ describe('review #63 polling fixes (findings 5, 9, 13, 15)', () => {
     for (let i = 0; i < 30; i++) await Promise.resolve();
     expect(calls).toHaveLength(1);
   });
+
+  it('Finding 19 leftover: HR to MIN at the same time in a direct poll adds a history row and raises sequence by one', async () => {
+    const { seqOf } = await import('../src/launch/pack.mjs');
+    const netIso = new Date(T0).toISOString();
+    const initial = { ...makeLaunch('f9-prec', T0, 'Go'), prec: 'HR' };
+    const initialHist = {
+      v: 1,
+      updated: '2026-12-21T15:00:00Z',
+      'f9-prec': {
+        first: netIso,
+        seen: [['2026-12-21T15:00:00Z', netIso, 'HR', 'Go']],
+        seq: 0,
+      },
+    };
+
+    const { mod, calls } = await setup(
+      [initial],
+      T0 - 10 * MIN,
+      id => ({
+        ok: true,
+        status: 200,
+        json: async () => rawLL2(id, T0, 'Go', { net_precision: { abbrev: 'MIN', name: 'Minute' } }),
+      }),
+      url => (/history/.test(url) ? { ok: true, status: 200, json: async () => initialHist } : undefined),
+    );
+
+    expect(calls).toHaveLength(1);
+    expect(mod.launchById('f9-prec')?.prec).toBe('MIN');
+    const h = mod.launchHistory('f9-prec');
+    expect(h).not.toBeNull();
+    expect(h!.seen).toHaveLength(2);
+    expect(h!.seen[1][1]).toBe(netIso);
+    expect(h!.seen[1][2]).toBe('MIN');
+    expect(h!.seen[1][3]).toBe('Go');
+    expect(seqOf(h)).toBe(1);
+  });
 });

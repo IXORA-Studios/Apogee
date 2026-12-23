@@ -61,8 +61,22 @@ export function checkWatchAlerts(now = Date.now()) {
       return true;
     };
 
-    // Hold: keyed by episode (each entry into Hold increments holdEp; staying in Hold does not re-notify)
-    if (l.status === 'Hold') {
+    // Scrub / recycle outranks Hold everywhere: if scrubOf() sees a scrub or recycle, fire only the scrub alert.
+    const sc = scrubOf(l, now);
+    let scrubFired = false;
+    if (sc) {
+      const holdPatch = l.status === 'Hold' ? { holdEp: x.holdEp ?? holdEp } : {};
+      if (holdOn) {
+        const head = sc.why ? sc.why.replace(/\.$/, '') : (sc.kind === 'recycle' ? 'Recycled' : 'Stood down');
+        const when = VAGUE.has(l.prec) || DAYP.has(l.prec) ? fmtD(t) : `${fmtD(t)} ${fmtT(t)}`;
+        scrubFired = fire(`sc:${sc.was}:${sc.at}`, `${head} · next attempt NET ${when}`, { net: l.net, lastStatus: l.status, status: l.status, ...holdPatch });
+      }
+      if (!scrubFired && (curStatus !== l.status || (l.status === 'Hold' && x.holdEp == null))) {
+        curStatus = l.status;
+        setWatch(id, { lastStatus: l.status, status: l.status, ...holdPatch });
+      }
+    } else if (l.status === 'Hold') {
+      // Plain Hold: keyed by episode (each entry into Hold increments holdEp; staying in Hold does not re-notify)
       if (curStatus !== 'Hold' || x.holdEp == null) {
         const nextEp = holdEp + 1;
         if (holdOn) {
@@ -78,15 +92,6 @@ export function checkWatchAlerts(now = Date.now()) {
       setWatch(id, { lastStatus: l.status, status: l.status });
     }
 
-    // Scrub / recycle: keyed by scrub episode (was:at), using existing Stood down / Recycled + next attempt NET wording
-    const sc = scrubOf(l, now);
-    let scrubFired = false;
-    if (sc && holdOn) {
-      const head = sc.why ? sc.why.replace(/\.$/, '') : (sc.kind === 'recycle' ? 'Recycled' : 'Stood down');
-      const when = VAGUE.has(l.prec) || DAYP.has(l.prec) ? fmtD(t) : `${fmtD(t)} ${fmtT(t)}`;
-      scrubFired = fire(`sc:${sc.was}:${sc.at}`, `${head} · next attempt NET ${when}`, { net: l.net });
-    }
-
     // Moved: only when the moved switch is on, the move is >= 10 min from the watched baseline, and not already covered by a scrub alert
     const curBaseMs = Date.parse(curNet || '');
     if (movedOn && !scrubFired && curNet && curNet !== l.net && isFinite(curBaseMs) && isFinite(t) && Math.abs(t - curBaseMs) >= MOVE_THRESHOLD_MS) {
@@ -99,7 +104,7 @@ export function checkWatchAlerts(now = Date.now()) {
     // Countdown, liftoff, and outcome reminders (existing wording)
     if (firm && l.status === 'Go' && rem < 3600e3 && rem > 3000e3) fire('1h' + l.net, `Liftoff in an hour, ${fmtT(t)}`, { net: l.net });
     if (firm && l.status === 'Go' && rem < 600e3 && rem > 0) fire('10m' + l.net, `Liftoff in 10 minutes${(l.vids || [])[0] ? ' · webcast is live' : ''}`, { net: l.net });
-    if (l.status === 'In Flight') fire('lo' + l.net, 'Liftoff', { net: l.net });
+    if (l.status === 'In Flight' && isFinite(t) && now - t <= 2 * 3600e3) fire('lo' + l.net, 'Liftoff', { net: l.net });
     if (DONE.has(l.status)) fire('done', l.status === 'Success' ? 'Launch successful' : l.status === 'Failure' ? 'Launch failure' : 'Partial failure', { net: l.net });
   }
   return sent;

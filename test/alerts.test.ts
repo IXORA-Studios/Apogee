@@ -200,4 +200,93 @@ describe('watch alerts (#48 finding 10)', () => {
     expect(notifs).toHaveLength(2);
     expect(notifs[1].body).toMatch(/^Liftoff in an hour,/);
   });
+
+  it('Finding 16: Hold + 24 h move fires one scrub alert (not Hold + Scrub); Hold + 3 h fires one recycle alert', async () => {
+    const now = Date.parse('2026-12-20T21:10:00Z');
+    vi.setSystemTime(now);
+    const l0 = makeLaunch('2026-12-20T21:00:00Z', 'Go');
+    const env = await setup(l0, {
+      v: 1,
+      updated: '2026-12-20T20:47:00Z',
+      f16: { first: '2026-12-20T21:00:00Z', seen: [['2026-12-20T20:47:00Z', '2026-12-20T21:00:00Z', 'MIN', 'Go']] },
+    });
+    env.launches.watch(l0 as any);
+
+    // Hold + 24 h scrub -> exactly ONE alert (the scrub's, no Hold alert)
+    const scrubHold = makeLaunch('2026-12-21T21:00:00Z', 'Hold');
+    await env.update(scrubHold, '2026-12-20T21:07:00Z', {
+      v: 1,
+      updated: '2026-12-20T21:07:00Z',
+      f16: {
+        first: '2026-12-20T21:00:00Z',
+        seen: [
+          ['2026-12-20T20:47:00Z', '2026-12-20T21:00:00Z', 'MIN', 'Hold'],
+          ['2026-12-20T21:07:00Z', '2026-12-21T21:00:00Z', 'MIN', 'Hold'],
+        ],
+      },
+    });
+    env.alerts.checkWatchAlerts(now);
+    env.alerts.checkWatchAlerts(now + 15000);
+    expect(notifs).toHaveLength(1);
+    expect(notifs[0].body).toMatch(/^Stood down · next attempt NET /);
+
+    // Hold + 3 h recycle on a second watched launch -> exactly ONE alert (Recycled, no Hold alert)
+    notifs = [];
+    vi.resetModules();
+    localStorage.clear();
+    localStorage.setItem('apogee.notify', '1');
+    const l1 = makeLaunch('2026-12-20T21:00:00Z', 'Go', { id: 'f17', mission: 'Flight 17' });
+    const env2 = await setup(l1, {
+      v: 1,
+      updated: '2026-12-20T20:47:00Z',
+      f17: { first: '2026-12-20T21:00:00Z', seen: [['2026-12-20T20:47:00Z', '2026-12-20T21:00:00Z', 'MIN', 'Go']] },
+    });
+    env2.launches.watch(l1 as any);
+    const recycleHold = makeLaunch('2026-12-21T00:00:00Z', 'Hold', { id: 'f17', mission: 'Flight 17' });
+    await env2.update(recycleHold, '2026-12-20T21:07:00Z', {
+      v: 1,
+      updated: '2026-12-20T21:07:00Z',
+      f17: {
+        first: '2026-12-20T21:00:00Z',
+        seen: [
+          ['2026-12-20T20:47:00Z', '2026-12-20T21:00:00Z', 'MIN', 'Hold'],
+          ['2026-12-20T21:07:00Z', '2026-12-21T00:00:00Z', 'MIN', 'Hold'],
+        ],
+      },
+    });
+    env2.alerts.checkWatchAlerts(now);
+    expect(notifs).toHaveLength(1);
+    expect(notifs[0].body).toMatch(/^Recycled · next attempt NET /);
+  });
+
+  it('Deployed (In Flight) 10 hours after T-0 gives no Liftoff alert, while In Flight within 2 h still does', async () => {
+    const t0 = Date.parse('2026-12-20T10:00:00Z');
+    const now10h = t0 + 10 * 3600e3;
+    vi.setSystemTime(now10h);
+
+    const { packLaunch } = await import('../src/launch/pack.mjs');
+    const deployed = packLaunch({
+      id: 'dep-10h',
+      name: 'Falcon 9 | CargoSat',
+      net: new Date(t0).toISOString(),
+      net_precision: { abbrev: 'MIN', name: 'Minute' },
+      status: { abbrev: 'Deployed', name: 'Payload Deployed' },
+      rocket: { configuration: { name: 'Falcon 9' } },
+      mission: { name: 'CargoSat' },
+      pad: { name: 'SLC-40', location: { name: 'Cape Canaveral', timezone_name: 'America/New_York' } },
+    });
+    expect(deployed.status).toBe('In Flight');
+
+    const env = await setup(deployed);
+    env.launches.watch(deployed as any);
+    env.alerts.checkWatchAlerts(now10h);
+    expect(notifs).toHaveLength(0);
+
+    // Within 2 h after T-0 -> Liftoff alert DOES fire
+    const now1h = t0 + 3600e3;
+    vi.setSystemTime(now1h);
+    env.alerts.checkWatchAlerts(now1h);
+    expect(notifs).toHaveLength(1);
+    expect(notifs[0].body).toBe('Liftoff');
+  });
 });

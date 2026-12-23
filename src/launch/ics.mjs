@@ -78,9 +78,9 @@ export function eventTimes(l, opts) {
 export function eventSummary(l, opts) {
   const base = eventTitle(l), tm = eventTimes(l, opts);
   if (OUTCOME[l.status]) return `${OUTCOME[l.status]} · ${base}`;
-  if (l.status === 'Hold') return `Hold · ${base}`;
   const sc = resolveScrub(l, opts);
   if (sc) return `${sc.kind === 'recycle' ? 'Recycled' : 'Scrubbed'} · ${base}`;
+  if (l.status === 'Hold') return `Hold · ${base}`;
   if (tm && tm.allDay) return `NET · ${base}`;
   return base;
 }
