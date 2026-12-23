@@ -1,10 +1,13 @@
 // @vitest-environment happy-dom
 // Cadence motion: Pearl drop for the "…" menu and slide + swipe-to-close for the About and Feedback sheets.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { h, render as preactRender } from 'preact';
 import motion, { buildPearlFrames, MORE_SQUASH_FRAMES, canStartSheetDrag, shouldCloseOnRelease, attachSheetDrag } from '../src/proto/motion.js';
 import { Logic } from '../src/proto/logic.js';
 import template from '../src/proto/template.js';
+import { Palette } from '../src/search/Palette.js';
 import routes from '../src/proto/routes.js';
 import globe from '../src/proto/globe.js';
 import settings from '../src/proto/settings.js';
@@ -450,7 +453,9 @@ describe('Findings 20 & 34: sheet/menu focus, keyboard navigation, and lifecycle
     expect(aboutPanel.style.transform).toBe('');
     expect(aboutPanel.style.transition).toBe('');
     expect(aboutScrim.style.opacity).toBe('');
-    expect(aboutPanel.style.pointerEvents).toBe('none');
+    expect(aboutPanel.hasAttribute('data-busy')).toBe(true);
+    expect(aboutPanel.style.pointerEvents).toBe('');
+    expect(aboutScrim.style.pointerEvents).toBe('');
 
     // Further pointermove and pointerup during close are ignored
     aboutPanel.dispatchEvent(pe('pointermove', 260));
@@ -525,7 +530,11 @@ describe('Findings 20 & 34: sheet/menu focus, keyboard navigation, and lifecycle
       const finished = new Promise(r => { resolve = r; });
       return { finished, playbackRate: 1, currentTime: 0, cancel: vi.fn(() => resolve()), _done: resolve };
     };
-    HTMLElement.prototype.animate = vi.fn(() => fakeAnim());
+    const rowCalls = [];
+    HTMLElement.prototype.animate = vi.fn(function (frames, opts) {
+      if (this.classList && this.classList.contains('xrow')) rowCalls.push({ el: this, frames, opts });
+      return fakeAnim();
+    });
 
     const host = Object.assign({
       state: { more: false, moreIn: false, moreClosing: false, about: false, fb: false },
@@ -538,8 +547,15 @@ describe('Findings 20 & 34: sheet/menu focus, keyboard navigation, and lifecycle
     // Keyboard open focuses the first visible item AT ONCE (no 380 ms delay)
     host.openMore(true);
     expect(document.activeElement).toBe(visible[0]);
-    // Controls cannot be pressed while the Pearl drop is still opening
-    expect(menuEl.style.pointerEvents).toBe('none');
+    // Menu itself keeps catching taps (no pointer-events: none, no data-busy while opening);
+    // each visible row animates pointerEvents from 'none' to 'auto' in its existing fade-in keyframes
+    expect(menuEl.style.pointerEvents).toBe('');
+    expect(menuEl.hasAttribute('data-busy')).toBe(false);
+    expect(rowCalls.length).toBe(visible.length);
+    for (const c of rowCalls) {
+      expect(c.frames[0].pointerEvents).toBe('none');
+      expect(c.frames[c.frames.length - 1].pointerEvents).toBe('auto');
+    }
 
     // ArrowDown steps through visible items, skipping display:none
     menuEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
@@ -559,15 +575,17 @@ describe('Findings 20 & 34: sheet/menu focus, keyboard navigation, and lifecycle
     menuEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true }));
     expect(document.activeElement).toBe(visible[0]);
 
-    // Once opening animation completes, pointer-events is unlocked
+    // Once opening animation completes, menu stays interactive with no data-busy
     vi.advanceTimersByTime(1300);
     expect(menuEl.style.pointerEvents).toBe('');
+    expect(menuEl.hasAttribute('data-busy')).toBe(false);
 
-    // Tab closes the menu and disables pointer-events from the start of closing
+    // Tab closes the menu and marks it data-busy (never pointer-events: none on the menu itself)
     menuEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
     expect(host.state.more).toBe(false);
     expect(host.state.moreClosing).toBe(true);
-    expect(menuEl.style.pointerEvents).toBe('none');
+    expect(menuEl.hasAttribute('data-busy')).toBe(true);
+    expect(menuEl.style.pointerEvents).toBe('');
 
     vi.advanceTimersByTime(1000);
     expect(host.state.moreClosing).toBe(false);
@@ -635,26 +653,116 @@ describe('Findings 20 & 34: sheet/menu focus, keyboard navigation, and lifecycle
     mHost.cleanupMotion();
   });
 
-  it('blocks sheet controls with pointer-events: none while opening and closing, unlocking when visible', () => {
+  it('uses data-busy on sheets for 200 ms on open and during close without setting pointer-events: none on panel or scrim', () => {
+    const css = readFileSync(resolve(__dirname, '../public/styles.css'), 'utf8');
+    expect(css).toContain('.sh-panel[data-busy]>*,.xmenu[data-busy]>*{pointer-events:none}');
+
     const { host, aboutPanel, aboutScrim } = makeSheetHost();
 
     host.openAbout();
-    expect(aboutPanel.style.pointerEvents).toBe('none');
-
-    // Simulate opening transitionend on transform
-    vi.advanceTimersByTime(20); // run rAF
-    expect(aboutPanel.style.pointerEvents).toBe('none');
-    const te = new Event('transitionend');
-    Object.defineProperty(te, 'propertyName', { value: 'transform' });
-    aboutPanel.dispatchEvent(te);
+    expect(aboutPanel.hasAttribute('data-busy')).toBe(true);
     expect(aboutPanel.style.pointerEvents).toBe('');
+    expect(aboutScrim.style.pointerEvents).toBe('');
 
-    // Start closing -> pointer-events immediately none on panel and scrim
+    // Still busy at 150 ms, usable at 200 ms
+    vi.advanceTimersByTime(150);
+    expect(aboutPanel.hasAttribute('data-busy')).toBe(true);
+    vi.advanceTimersByTime(50);
+    expect(aboutPanel.hasAttribute('data-busy')).toBe(false);
+
+    // Start closing -> data-busy set immediately on panel; panel and scrim keep catching taps
     host.closeAbout();
-    expect(aboutPanel.style.pointerEvents).toBe('none');
-    expect(aboutScrim.style.pointerEvents).toBe('none');
+    expect(aboutPanel.hasAttribute('data-busy')).toBe(true);
+    expect(aboutPanel.style.pointerEvents).toBe('');
+    expect(aboutScrim.style.pointerEvents).toBe('');
 
     vi.advanceTimersByTime(500);
+    expect(host.state.aboutClosing).toBe(false);
+    host.cleanupMotion();
+  });
+
+  it('a click on the panel 100 ms after opening leaves the sheet open', () => {
+    const { host, aboutPanel, aboutScrim } = makeSheetHost();
+    aboutScrim.addEventListener('click', () => host.closeAbout());
+
+    host.openAbout();
+    vi.advanceTimersByTime(100);
+    expect(aboutPanel.hasAttribute('data-busy')).toBe(true);
+    expect(aboutPanel.style.pointerEvents).toBe('');
+
+    // Panel itself catches the tap instead of letting it fall through to the scrim
+    aboutPanel.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(host.state.about).toBe(true);
+    expect(host.state.aboutClosing).toBe(false);
+
+    vi.advanceTimersByTime(100);
+    expect(aboutPanel.hasAttribute('data-busy')).toBe(false);
+    host.cleanupMotion();
+  });
+
+  it('a click on the panel or scrim during the close changes nothing', () => {
+    const { host, aboutPanel, aboutScrim } = makeSheetHost();
+    const scrimClick = vi.fn(() => host.closeAbout());
+    const bgClick = vi.fn();
+    aboutScrim.addEventListener('click', scrimClick);
+    document.querySelector('.ap').addEventListener('click', e => {
+      if (e.target === e.currentTarget) bgClick();
+    });
+
+    host.openAbout();
+    vi.advanceTimersByTime(250);
+    expect(host.state.about).toBe(true);
+
+    host.closeAbout();
+    expect(host.state.about).toBe(false);
+    expect(host.state.aboutClosing).toBe(true);
+    expect(aboutPanel.hasAttribute('data-busy')).toBe(true);
+    expect(aboutPanel.style.pointerEvents).toBe('');
+    expect(aboutScrim.style.pointerEvents).toBe('');
+
+    // Clicking panel and scrim during close leaves the close in progress and changes nothing
+    aboutPanel.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    aboutScrim.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(host.state.about).toBe(false);
+    expect(host.state.aboutClosing).toBe(true);
+    expect(aboutPanel.hasAttribute('data-busy')).toBe(true);
+    expect(bgClick).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(500);
+    expect(host.state.about).toBe(false);
+    expect(host.state.aboutClosing).toBe(false);
+    host.cleanupMotion();
+  });
+
+  it('Tab in the search dialog over an open sheet stays in the search and changes scope', async () => {
+    const { host, aboutPanel } = makeSheetHost();
+    host.openAbout();
+    vi.advanceTimersByTime(250);
+    expect(document.activeElement).toBe(aboutPanel);
+
+    // Mount the real Search Palette dialog over the open sheet
+    const palWrap = document.createElement('div');
+    document.body.appendChild(palWrap);
+    preactRender(h(Palette, { scope: 'all', onClose: () => {}, motion: false }), palWrap);
+    await Promise.resolve();
+    const searchInput = palWrap.querySelector('input[type="search"]');
+    const activeScope = () => palWrap.querySelector('[role="tab"][aria-selected="true"]')?.textContent;
+    expect(searchInput).toBeTruthy();
+    expect(activeScope()).toBe('All');
+    searchInput.focus();
+    expect(document.activeElement).toBe(searchInput);
+
+    // Pressing Tab while focus is in the search dialog must NOT jump into the sheet behind it,
+    // and must let Palette's own Tab handler advance the search scope
+    searchInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(document.activeElement).toBe(searchInput);
+    expect(aboutPanel.contains(document.activeElement)).toBe(false);
+    expect(activeScope()).not.toBe('All');
+
+    preactRender(null, palWrap);
+    palWrap.remove();
     host.cleanupMotion();
   });
 

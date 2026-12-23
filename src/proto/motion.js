@@ -193,6 +193,11 @@ function attachSheetTrap(panel) {
   const onKey = e => {
     if (e.key !== 'Tab' || e.ctrlKey || e.metaKey || e.altKey) return;
     if (!panel.isConnected) return;
+    const cur = document.activeElement;
+    const curDialog = cur && cur.closest ? cur.closest('[role="dialog"], [role="alertdialog"], dialog') : null;
+    if (curDialog && curDialog !== panel) return;
+    const targetDialog = e.target && e.target.closest ? e.target.closest('[role="dialog"], [role="alertdialog"], dialog') : null;
+    if (targetDialog && targetDialog !== panel) return;
     const items = focusableIn(panel);
     if (!items.length) {
       e.preventDefault();
@@ -200,7 +205,6 @@ function attachSheetTrap(panel) {
       return;
     }
     const first = items[0], last = items[items.length - 1];
-    const cur = document.activeElement;
     if (!panel.contains(cur) || cur === panel) {
       e.preventDefault();
       (e.shiftKey ? last : first).focus({ preventScroll: true });
@@ -296,26 +300,22 @@ export default {
       if (tok !== this._mTok) return;
       const menu = this.menuEl, btn = this.moreBtnEl;
       if (!menu) return;
+      menu.removeAttribute('data-busy');
       if (byKey) {
         const first = firstMenuItem(menu);
         first && first.focus({ preventScroll: true });
       }
       if (!moves || !menu.animate) {
-        menu.style.pointerEvents = '';
         this._mPhase = 'open';
         return;
       }
       const F = menu.getBoundingClientRect();
       const T = btn ? btn.getBoundingClientRect() : F;
       if (!F.width || !F.height) {
-        menu.style.pointerEvents = '';
         this.setState({ moreIn: true });
         this._mPhase = 'open';
         return;
       }
-
-      // Block pointer activation while the Pearl drop is running and the menu is still invisible
-      menu.style.pointerEvents = 'none';
 
       // scrim transitions 0 -> 1 over .4s ease
       void menu.offsetWidth;
@@ -331,11 +331,15 @@ export default {
       const aMenu = menu.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, delay: 600, easing: EASE_FAST, fill: 'both' });
       const rows = visibleMenuChildren(menu);
       const aRows = rows.map((el, i) => el.animate(
-        [{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }],
+        [
+          { opacity: 0, transform: 'translateY(6px)', pointerEvents: 'none' },
+          { opacity: 1, transform: 'none', pointerEvents: 'auto' },
+        ],
         { duration: 260, delay: 620 + Math.min(i, 8) * 35, easing: EASE_FAST, fill: 'both' }
       ));
       const all = [aDrop, aFade, ...(aBtn ? [aBtn] : []), aMenu, ...aRows];
       this._mAnims = all;
+      this._mRowAnims = aRows;
       const lastEnd = Math.max(980, rows.length ? 620 + Math.min(rows.length - 1, 8) * 35 + 260 : 980);
 
       // Remove pearl body once its fade-out finishes (980 ms), so nothing runs while open
@@ -346,7 +350,7 @@ export default {
       const finishOpen = () => {
         if (tok !== this._mTok || this._mPhase !== 'opening') return;
         this._mPhase = 'open';
-        menu.style.pointerEvents = '';
+        this._mRowAnims = null;
         this._mRemovePearl();
         this._mCancelAnims();
       };
@@ -360,13 +364,14 @@ export default {
     if (!this.state.more) return;
     this._mDetachOff();
     const menu = this.menuEl, btn = this.moreBtnEl;
-    if (menu) menu.style.pointerEvents = 'none';
+    if (menu) menu.setAttribute('data-busy', '');
     const hadFocus = !!(returnFocus && menu && menu.contains(document.activeElement));
 
     if (!this.motionOn() || !menu || !menu.animate) {
       this._mTok = (this._mTok || 0) + 1;
       this._mClearTimers();
       this._mCancelAnims();
+      this._mRowAnims = null;
       this._mRemovePearl();
       this._mPhase = 'idle';
       const shouldRestore = hadFocus && canRestoreFocus(menu);
@@ -390,6 +395,7 @@ export default {
       finished = true;
       this._mClearTimers();
       this._mCancelAnims();
+      this._mRowAnims = null;
       this._mRemovePearl();
       this._mPhase = 'idle';
       const curMenu = this.menuEl;
@@ -402,6 +408,17 @@ export default {
     };
 
     if (wasOpening) {
+      // Strip animated pointerEvents so .xmenu[data-busy]>* keeps rows inert while reversing
+      if (this._mRowAnims) {
+        this._mRowAnims.forEach(a => {
+          try {
+            if (a.effect && a.effect.setKeyframes) {
+              a.effect.setKeyframes([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }]);
+            }
+          } catch (e) {}
+        });
+        this._mRowAnims = null;
+      }
       let maxCur = 0;
       this._mAnims.forEach(a => {
         try {
@@ -532,7 +549,7 @@ export default {
 
     const el = this._shEl[kind], sc = this._shScrim[kind];
     if (el) { el.style.transition = ''; el.style.transform = ''; }
-    if (sc) { sc.style.transition = ''; sc.style.opacity = ''; sc.style.pointerEvents = ''; }
+    if (sc) { sc.style.transition = ''; sc.style.opacity = ''; }
 
     const mountFocusAndTrap = panel => {
       if (!panel) return;
@@ -544,47 +561,34 @@ export default {
 
     const moves = this.motionOn();
     if (!moves) {
-      if (el) el.style.pointerEvents = '';
+      if (el) el.removeAttribute('data-busy');
       this.setState({ [kind]: true, [kind + 'In']: true, [kind + 'Closing']: false, ...extra }, () => {
         if (tok !== this._shTok[kind]) return;
-        const panel = this._shEl[kind], scrim = this._shScrim[kind];
-        if (panel) panel.style.pointerEvents = '';
-        if (scrim) scrim.style.pointerEvents = '';
+        const panel = this._shEl[kind];
+        if (panel) panel.removeAttribute('data-busy');
         mountFocusAndTrap(panel);
       });
       return;
     }
 
-    const armOpen = panel => {
+    // Panel stays clickable so taps never fall through to the scrim; only its children are inert for 200 ms.
+    const armBusy = panel => {
       if (!panel) return;
-      panel.style.pointerEvents = 'none';
-      const scrim = this._shScrim[kind];
-      if (scrim) scrim.style.pointerEvents = '';
-      let openDone = false;
-      const removeOpen = () => panel.removeEventListener('transitionend', onOpenEnd);
-      const unlock = () => {
-        if (openDone) return;
-        openDone = true;
-        clearTimeout(this._shTimers[kind]);
-        removeOpen();
-        if (this._shTransOff[kind] === removeOpen) this._shTransOff[kind] = null;
+      panel.setAttribute('data-busy', '');
+      clearTimeout(this._shTimers[kind]);
+      this._shTimers[kind] = setTimeout(() => {
         if (tok !== this._shTok[kind] || !this.state[kind]) return;
-        panel.style.pointerEvents = '';
-      };
-      const onOpenEnd = e => {
-        if (e.target === panel && e.propertyName === 'transform') unlock();
-      };
-      panel.addEventListener('transitionend', onOpenEnd);
-      this._shTransOff[kind] = removeOpen;
-      this._shTimers[kind] = setTimeout(unlock, 460);
+        const p = this._shEl[kind];
+        if (p) p.removeAttribute('data-busy');
+      }, 200);
     };
 
     if (wasClosing) {
-      if (el) el.style.pointerEvents = 'none';
+      if (el) el.setAttribute('data-busy', '');
       this.setState({ [kind]: true, [kind + 'In']: true, [kind + 'Closing']: false, ...extra }, () => {
         if (tok !== this._shTok[kind]) return;
         const panel = this._shEl[kind];
-        armOpen(panel);
+        armBusy(panel);
         mountFocusAndTrap(panel);
       });
       return;
@@ -594,14 +598,12 @@ export default {
       if (tok !== this._shTok[kind]) return;
       const panel = this._shEl[kind];
       if (panel) {
-        panel.style.pointerEvents = 'none';
+        armBusy(panel);
         void panel.offsetHeight;
         mountFocusAndTrap(panel);
       }
       requestAnimationFrame(() => {
         if (tok !== this._shTok[kind] || !this.state[kind]) return;
-        const p = this._shEl[kind];
-        armOpen(p);
         this.setState({ [kind + 'In']: true });
       });
     });
@@ -626,16 +628,15 @@ export default {
 
     if (!this.motionOn()) {
       const shouldRestore = canRestoreFocus(el);
-      if (el) { el.style.transition = ''; el.style.transform = ''; el.style.pointerEvents = ''; }
-      if (sc) { sc.style.transition = ''; sc.style.opacity = ''; sc.style.pointerEvents = ''; }
+      if (el) { el.style.transition = ''; el.style.transform = ''; el.removeAttribute('data-busy'); }
+      if (sc) { sc.style.transition = ''; sc.style.opacity = ''; }
       this.setState({ [kind]: false, [kind + 'In']: false, [kind + 'Closing']: false }, () => {
         if (shouldRestore) restoreFocus();
       });
       return;
     }
 
-    if (el) el.style.pointerEvents = 'none';
-    if (sc) sc.style.pointerEvents = 'none';
+    if (el) el.setAttribute('data-busy', '');
 
     this.setState({ [kind]: false, [kind + 'In']: false, [kind + 'Closing']: true }, () => {
       if (tok !== this._shTok[kind]) return;
@@ -687,6 +688,7 @@ export default {
     this._mTok = (this._mTok || 0) + 1;
     this._mClearTimers();
     this._mCancelAnims();
+    this._mRowAnims = null;
     this._mRemovePearl();
     this._mDetachOff();
     if (this._shTok) {
