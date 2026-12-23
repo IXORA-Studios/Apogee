@@ -18,15 +18,18 @@ import { detectScrub, historyEntry, seqOf } from './pack.mjs';
 
 export const SITE = 'https://ixora-studios.github.io/Apogee/';
 const OUTCOME = { Success: 'Launched', Failure: 'Failure', 'Partial Failure': 'Partial failure', 'In Flight': 'In flight' };
-const FIRM = new Set(['SEC', 'MIN']), TIMED = new Set(['SEC', 'MIN', 'HR']), DAYISH = new Set(['DAY']);
-const VAGUE = new Set(['M', 'MON', 'MONTH', 'Q', 'QTR', 'Q1', 'Q2', 'Q3', 'Q4', 'QUARTER']);
-const isVaguePrec = p => !!p && VAGUE.has(String(p).toUpperCase());
+const FIRM = new Set(['SEC', 'MIN']), TIMED = new Set(['SEC', 'MIN', 'HR']), DAYISH = new Set(['DAY', 'AM', 'PM']);
+const VAGUE = new Set(['WK', 'WEEK', 'M', 'MON', 'MONTH', 'Q', 'QTR', 'Q1', 'Q2', 'Q3', 'Q4', 'QUARTER', 'H1', 'H2', 'HALF', 'Y', 'YR', 'YEAR', 'FY', 'DEC', 'DECADE', 'TBD', 'NET']);
+const normPrec = p => (typeof p === 'string' ? p.trim().toUpperCase() : '');
+// Any non-empty precision outside TIMED and DAYISH (including Launch Library's vague codes and unknown codes) counts as vague.
+const isVaguePrec = p => { const P = normPrec(p); return !!P && (VAGUE.has(P) || (!TIMED.has(P) && !DAYISH.has(P))); };
 
 function hadCalendarTime(entry) {
   if (!entry || !Array.isArray(entry.seen)) return false;
   return entry.seen.some(r => {
-    const p = r && r[2];
-    return !p || TIMED.has(p) || DAYISH.has(p);
+    if (!Array.isArray(r)) return false;
+    const P = normPrec(r[2]);
+    return !P || TIMED.has(P) || DAYISH.has(P);
   });
 }
 
@@ -49,17 +52,20 @@ export function eventTitle(l) {
   return t;
 }
 
-/** null when the date is too vague for a calendar (unless it previously had a calendar time or scrubbed to a month/quarter) */
+/** null when the date is too vague for a calendar (unless it previously had a calendar time or scrubbed to a vague date) */
 export function eventTimes(l, opts) {
   const t = Date.parse(l.net); if (!isFinite(t)) return null;
-  if (TIMED.has(l.prec) || !l.prec) {
+  const P = normPrec(l.prec);
+  if (!P || TIMED.has(P)) {
     const ws = Date.parse(l.winStart), we = Date.parse(l.winEnd);
-    const start = isFinite(ws) && Math.abs(ws - t) < 6 * 3600e3 ? Math.min(ws, t) : t;
+    const isFirmPrec = FIRM.has(P);
+    // Firm precisions (SEC/MIN) start at T-0 so the -10 min alarm is right; HR keeps starting at the window.
+    const start = !isFirmPrec && isFinite(ws) && Math.abs(ws - t) < 6 * 3600e3 ? Math.min(ws, t) : t;
     const end = Math.max(start + 30 * 60e3, isFinite(we) && we > start && we - start < 12 * 3600e3 ? we : 0);
-    return { allDay: false, start, end, firm: FIRM.has(l.prec) && l.status === 'Go', tentative: !(OUTCOME[l.status] || FIRM.has(l.prec) && (l.status === 'Go' || l.status === 'Hold')) };
+    return { allDay: false, start, end, firm: isFirmPrec && l.status === 'Go', tentative: !(OUTCOME[l.status] || isFirmPrec && (l.status === 'Go' || l.status === 'Hold')) };
   }
-  if (DAYISH.has(l.prec)) return { allDay: true, start: t, end: t + 86400e3, firm: false, tentative: !OUTCOME[l.status] };
-  if (isVaguePrec(l.prec) && opts) {
+  if (DAYISH.has(P)) return { allDay: true, start: t, end: t + 86400e3, firm: false, tentative: !OUTCOME[l.status] };
+  if (isVaguePrec(P) && opts) {
     const entry = opts.entry || (opts.history ? historyEntry(opts.history, l.id) : null);
     const sc = resolveScrub(l, opts);
     if (opts.keepVague || sc || hadCalendarTime(entry)) {
@@ -100,7 +106,7 @@ export function eventDescription(l, opts) {
   const tm = eventTimes(l, opts), t = Date.parse(l.net), lines = [];
   if (tm && !tm.allDay) {
     const w = isFinite(Date.parse(l.winStart)) && isFinite(Date.parse(l.winEnd)) && l.winStart !== l.winEnd ? ` · window ${hm(Date.parse(l.winStart))}–${hm(Date.parse(l.winEnd))} UTC` : '';
-    lines.push(`Liftoff (T-0): ${day(t)} ${hm(t)} UTC${l.prec === 'HR' ? ', to the hour' : ''}${w}`);
+    lines.push(`Liftoff (T-0): ${day(t)} ${hm(t)} UTC${normPrec(l.prec) === 'HR' ? ', to the hour' : ''}${w}`);
   } else if (tm) lines.push(`Liftoff: no earlier than ${day(t)} (time not set yet)`);
   if (l.statusName) lines.push(`Status: ${l.statusName}${l.probability != null ? ` · ${l.probability}% weather go` : ''}`);
   const v = (l.vids || [])[0]; if (v) lines.push(`Webcast: ${v.url}${v.start ? ` (starts ${hm(Date.parse(v.start))} UTC)` : ''}`);
