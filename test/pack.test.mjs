@@ -1,11 +1,11 @@
 // The data job's packer: what every launch record in the app is made from.
-import { describe, it, expect } from 'vitest';
-import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { describe, it, expect, vi } from 'vitest';
+import { mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { dur, familiesOf, packLaunch, updateHistory, slips, HISTORY_VERSION, isValidHistory } from '../src/launch/pack.mjs';
-import { restoreHistory, saveHistory, buildFeedPool, attachMeasuredOrbits, writeLaunches } from '../scripts/fetch-data.mjs';
+import { dur, familiesOf, packLaunch, updateHistory, mergeHistory, sanitizeHistory, slips, seqOf, HISTORY_VERSION, isValidHistory, isValidHistoryRow } from '../src/launch/pack.mjs';
+import { restoreHistory, saveHistory, archive, buildFeedPool, attachMeasuredOrbits, writeLaunches } from '../scripts/fetch-data.mjs';
 
 describe('dur (ISO 8601 durations)', () => {
   it('reads days, hours, minutes and seconds', () => {
@@ -222,5 +222,229 @@ describe('launch history', () => {
     expect(pool.filter(x => x.id === 'dup')).toHaveLength(1);
     expect(pool.find(x => x.id === 'dup').status).toBe('Success');
     expect(pool.find(x => x.id === 'sc1')).toBeDefined();
+  });
+});
+
+describe('Findings 2, 38 & 39: restore semantics, overlap dedupe, and history validation', () => {
+  const httpErr = (status, msg = '') => Object.assign(new Error(`${status} ${msg}`.trim()), { status });
+
+  it('Finding 2: a 404 starts fresh for both launch-history and archive', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'apogee-404-'));
+    const outDir = pathToFileURL(dir + '/');
+    try {
+      let histCalls = 0;
+      const freshHist = await restoreHistory({
+        outDir,
+        retryDelayMs: 0,
+        fetchJSON: async () => { histCalls++; throw httpErr(404, 'Not Found'); },
+      });
+      expect(histCalls).toBe(1);
+      expect(freshHist).toEqual({ v: HISTORY_VERSION, updated: '' });
+
+      let idxCalls = 0;
+      await archive([], false, {
+        outDir,
+        retryDelayMs: 0,
+        fetchJSON: async url => {
+          if (url.endsWith('index.json')) { idxCalls++; throw httpErr(404, 'Not Found'); }
+          return { results: [] };
+        },
+      });
+      expect(idxCalls).toBe(1);
+      const idx = JSON.parse(readFileSync(join(dir, 'archive/index.json'), 'utf8'));
+      expect(idx.cos).toEqual({});
+      expect(idx.done).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('Finding 2: a 503 retries twice, fails the run, and writes nothing (history, archive index, and company files)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'apogee-503-'));
+    const outDir = pathToFileURL(dir + '/');
+    try {
+      // 1. launch-history.json 503 -> 3 attempts (1 + 2 retries), throws, writes nothing
+      let histCalls = 0;
+      await expect(restoreHistory({
+        outDir,
+        retryDelayMs: 0,
+        fetchJSON: async () => { histCalls++; throw httpErr(503, 'Service Unavailable'); },
+      })).rejects.toThrow(/503/);
+      expect(histCalls).toBe(3);
+      expect(existsSync(join(dir, 'launch-history.json'))).toBe(false);
+
+      // 2. archive/index.json 503 -> 3 attempts, throws, writes nothing
+      let idxCalls = 0;
+      await expect(archive([], false, {
+        outDir,
+        retryDelayMs: 0,
+        fetchJSON: async () => { idxCalls++; throw httpErr(503, 'Service Unavailable'); },
+      })).rejects.toThrow(/503/);
+      expect(idxCalls).toBe(3);
+      expect(existsSync(join(dir, 'archive'))).toBe(false);
+
+      // 3. archive company file listed in index returns 503 -> retries twice, throws, writes nothing
+      let spxCalls = 0, rlCalls = 0;
+      await expect(archive([], false, {
+        outDir,
+        retryDelayMs: 0,
+        fetchJSON: async url => {
+          if (url.endsWith('index.json')) return { v: 1, cursor: '2020-01-01T00:00:00Z', done: true, pageAt: null, cos: { spacex: { n: 1 }, rocketlab: { n: 1 } } };
+          if (url.endsWith('spacex.json')) { spxCalls++; return { v: 1, co: 'spacex', tl: [], L: [] }; }
+          if (url.endsWith('rocketlab.json')) { rlCalls++; throw httpErr(503, 'Service Unavailable'); }
+          throw new Error('unexpected url ' + url);
+        },
+      })).rejects.toThrow(/503/);
+      expect(spxCalls).toBe(1);
+      expect(rlCalls).toBe(3);
+      expect(existsSync(join(dir, 'archive'))).toBe(false);
+
+      // 4. archive company file listed in index returns 404 -> fails the run and writes nothing
+      await expect(archive([], false, {
+        outDir,
+        retryDelayMs: 0,
+        fetchJSON: async url => {
+          if (url.endsWith('index.json')) return { v: 1, cursor: '2020-01-01T00:00:00Z', done: true, pageAt: null, cos: { spacex: { n: 1 } } };
+          if (url.endsWith('spacex.json')) throw httpErr(404, 'Not Found');
+          throw new Error('unexpected url ' + url);
+        },
+      })).rejects.toThrow(/404/);
+      expect(existsSync(join(dir, 'archive'))).toBe(false);
+
+      // 5. transient 503 that succeeds on retry restores and writes all indexed company files to disk
+      let rlTry = 0;
+      await archive([], false, {
+        outDir,
+        retryDelayMs: 0,
+        fetchJSON: async url => {
+          if (url.endsWith('index.json')) return { v: 1, cursor: '2020-01-01T00:00:00Z', done: true, pageAt: null, cos: { spacex: { n: 1 }, rocketlab: { n: 1 } } };
+          if (url.endsWith('spacex.json')) return { v: 1, co: 'spacex', tl: [], L: [] };
+          if (url.endsWith('rocketlab.json')) {
+            rlTry++;
+            if (rlTry < 3) throw httpErr(503, 'Transient');
+            return { v: 1, co: 'rocketlab', tl: [], L: [] };
+          }
+          throw new Error('unexpected url ' + url);
+        },
+      });
+      expect(rlTry).toBe(3);
+      expect(existsSync(join(dir, 'archive/index.json'))).toBe(true);
+      expect(existsSync(join(dir, 'archive/spacex.json'))).toBe(true);
+      expect(existsSync(join(dir, 'archive/rocketlab.json'))).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('Finding 38: deduplicates overlapping upcoming/recent launches before updateHistory so SEQUENCE stops growing', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'apogee-dedupe-'));
+    const outDir = pathToFileURL(dir + '/');
+    try {
+      const net = '2026-12-20T20:00:00Z';
+      const asGo = { id: 'overlap-1', name: 'Falcon 9 | Test', net, prec: 'MIN', status: 'Go', updated: '2026-12-20T19:00:00Z' };
+      const asSuccess = { id: 'overlap-1', name: 'Falcon 9 | Test', net, prec: 'MIN', status: 'Success', updated: '2026-12-20T20:15:00Z' };
+
+      // Run 0: before liftoff (only in upcoming as Go)
+      writeLaunches('2026-12-20T19:00:00Z', [asGo], [], 'Launch Library 2', null, { outDir });
+      let hist = JSON.parse(readFileSync(join(dir, 'launch-history.json'), 'utf8'));
+      expect(hist['overlap-1'].seen).toHaveLength(1);
+      expect(hist['overlap-1'].seq).toBe(0);
+
+      // Run 1: in both upcoming (still Go) and recent (Success) -> single Go -> Success transition, seq = 1
+      writeLaunches('2026-12-20T20:20:00Z', [asGo], [asSuccess], 'Launch Library 2', null, { outDir });
+      hist = JSON.parse(readFileSync(join(dir, 'launch-history.json'), 'utf8'));
+      expect(hist['overlap-1'].seen.map(r => r[3])).toEqual(['Go', 'Success']);
+      expect(hist['overlap-1'].seq).toBe(1);
+
+      // Run 2 & 3: still overlapping in both lists -> no extra Go/Success rows, SEQUENCE stays 1
+      writeLaunches('2026-12-20T20:40:00Z', [asGo], [asSuccess], 'Launch Library 2', null, { outDir });
+      writeLaunches('2026-12-20T21:00:00Z', [asGo], [asSuccess], 'Launch Library 2', null, { outDir });
+      hist = JSON.parse(readFileSync(join(dir, 'launch-history.json'), 'utf8'));
+      expect(hist['overlap-1'].seen.map(r => r[3])).toEqual(['Go', 'Success']);
+      expect(hist['overlap-1'].seq).toBe(1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('Finding 39: drops null/malformed history rows and bad entries with a warning and normalizes invalid seq', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      expect(isValidHistoryRow(null)).toBe(false);
+      expect(isValidHistoryRow(['2026-12-20T10:00:00Z', '2026-12-20T20:00:00Z', 'MIN'])).toBe(false);
+      expect(isValidHistoryRow(['2026-02-30T10:00:00Z', '2026-12-20T20:00:00Z', 'MIN', 'Go'])).toBe(false);
+      expect(isValidHistoryRow(['2026-12-20', '2026-12-20T20:00:00Z', 'MIN', 'Go'])).toBe(false);
+      expect(isValidHistoryRow(['2026-12-20T10:00:00Z', '2026-12-20T20:00:00Z', 'MIN', 'Go'])).toBe(true);
+
+      const corrupt = {
+        v: 1,
+        updated: '2026-12-20T12:00:00Z',
+        good: {
+          first: '2026-12-20T20:00:00Z',
+          seen: [
+            null,
+            ['2026-12-19T10:00:00Z', '2026-12-20T20:00:00Z', 'MIN', 'Go'],
+            ['2026-02-30T10:00:00Z', '2026-12-20T20:00:00Z', 'MIN', 'Go'],
+            ['only-two', '2026-12-20T20:00:00Z'],
+            ['2026-12-20T12:00:00Z', '2026-12-21T20:00:00Z', 'MIN', 'TBC'],
+          ],
+          lastSeen: '2026-12-20T12:00:00Z',
+          seq: 2.5,
+        },
+        broken: 'not-an-entry',
+      };
+
+      const cleaned = sanitizeHistory(corrupt);
+      expect(cleaned.broken).toBeUndefined();
+      expect(cleaned.good.seen).toHaveLength(2);
+      expect(cleaned.good.seen.map(r => r[3])).toEqual(['Go', 'TBC']);
+      expect(cleaned.good.seq).toBe(1);
+      expect(seqOf({ seen: corrupt.good.seen, seq: -3 })).toBe(1);
+      expect(warn).toHaveBeenCalled();
+
+      // updateHistory and mergeHistory do not throw on null rows and preserve valid rows
+      const updated = updateHistory(corrupt, [{ id: 'good', net: '2026-12-21T20:00:00Z', prec: 'MIN', status: 'TBC' }], '2026-12-20T13:00:00Z');
+      expect(updated.good.seen).toHaveLength(2);
+      expect(updated.good.seq).toBe(1);
+      expect(updated.broken).toBeUndefined();
+
+      const merged = mergeHistory(corrupt, { v: 1, updated: '2026-12-20T12:00:00Z' });
+      expect(merged.good.seen).toHaveLength(2);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('Finding 39: refuses to rewrite or downgrade a future history version (v 999)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'apogee-v999-'));
+    const outDir = pathToFileURL(dir + '/');
+    try {
+      const future = {
+        v: 999,
+        updated: '2026-12-20T12:00:00Z',
+        L: { first: '2026-12-20T20:00:00Z', seen: [['2026-12-20T12:00:00Z', '2026-12-20T20:00:00Z', 'MIN', 'Go']], lastSeen: '2026-12-20T12:00:00Z', seq: 0 },
+      };
+
+      expect(isValidHistory(future)).toBe(false);
+      expect(() => sanitizeHistory(future)).toThrow(/999/);
+      expect(() => updateHistory(future, [], '2026-12-20T13:00:00Z')).toThrow(/999/);
+      expect(() => mergeHistory(future, {})).toThrow(/999/);
+      expect(() => mergeHistory({}, future)).toThrow(/999/);
+
+      // Remote v 999 during restoreHistory -> throws and writes nothing
+      await expect(restoreHistory({ outDir, retryDelayMs: 0, fetchJSON: async () => future })).rejects.toThrow(/999/);
+      expect(existsSync(join(dir, 'launch-history.json'))).toBe(false);
+
+      // Local v 999 on disk -> restoreHistory, saveHistory, and writeLaunches refuse and keep disk untouched
+      const raw = JSON.stringify(future);
+      writeFileSync(join(dir, 'launch-history.json'), raw);
+      await expect(restoreHistory({ outDir, retryDelayMs: 0, fetchJSON: async () => { throw httpErr(404); } })).rejects.toThrow(/999/);
+      expect(() => saveHistory({ v: 1, updated: '2026-12-20T14:00:00Z' }, { outDir })).toThrow(/999/);
+      expect(() => writeLaunches('2026-12-20T14:00:00Z', [], [], 'Launch Library 2', null, { outDir })).toThrow(/999/);
+      expect(readFileSync(join(dir, 'launch-history.json'), 'utf8')).toBe(raw);
+      expect(existsSync(join(dir, 'launches.json'))).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

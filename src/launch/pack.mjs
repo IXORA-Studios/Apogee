@@ -93,7 +93,18 @@ export function packLaunch(l) {
  */
 export const HISTORY_VERSION = 1;
 const META_KEYS = new Set(['v', 'updated']);
-const isValidISO = s => typeof s === 'string' && !!s && isFinite(Date.parse(s));
+const ISO_DT_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/;
+function isRealDateTime(s) {
+  if (typeof s !== 'string') return false;
+  const m = s.match(ISO_DT_RE);
+  if (!m) return false;
+  const y = +m[1], mo = +m[2], d = +m[3], H = +m[4], M = +m[5], S = +(m[6] || 0);
+  if (mo < 1 || mo > 12 || d < 1 || d > 31 || H > 23 || M > 59 || S > 59) return false;
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return false;
+  return Number.isFinite(Date.parse(s));
+}
+const isValidISO = s => isRealDateTime(s);
 const maxISO = (a, b) => {
   const am = isValidISO(a) ? Date.parse(a) : -Infinity;
   const bm = isValidISO(b) ? Date.parse(b) : -Infinity;
@@ -107,27 +118,55 @@ const minISO = (a, b) => {
   return bm < am ? b : a;
 };
 
+/** True when a history object declares a version newer than this code understands. */
+export function isFutureHistoryVersion(h) {
+  return !!(h && typeof h === 'object' && !Array.isArray(h) && typeof h.v === 'number' && Number.isFinite(h.v) && h.v > HISTORY_VERSION);
+}
+
+function assertKnownHistoryVersion(h) {
+  if (isFutureHistoryVersion(h)) {
+    throw new Error(`Refusing to rewrite launch-history: unsupported future version v=${h.v} (known: ${HISTORY_VERSION})`);
+  }
+}
+
+/** True when one `seen` row has 4 entries, a real observation date/time, a real NET date/time, and string/null prec & status. */
+export function isValidHistoryRow(r) {
+  return Array.isArray(r) && r.length === 4
+    && isRealDateTime(r[0])
+    && isRealDateTime(r[1])
+    && (r[2] === null || typeof r[2] === 'string')
+    && (r[3] === null || typeof r[3] === 'string');
+}
+
+const isValidSeq = n => typeof n === 'number' && Number.isInteger(n) && n >= 0;
+
 export function isValidHistory(h) {
   if (!h || typeof h !== 'object' || Array.isArray(h)) return false;
-  if ('v' in h && (typeof h.v !== 'number' || !isFinite(h.v) || h.v < 1)) return false;
+  if ('v' in h && (typeof h.v !== 'number' || !Number.isInteger(h.v) || h.v < 1 || h.v > HISTORY_VERSION)) return false;
   if ('updated' in h && h.updated !== '' && !isValidISO(h.updated)) return false;
+  let entries = 0, validEntries = 0;
   for (const [k, e] of Object.entries(h)) {
     if (META_KEYS.has(k)) continue;
-    if (!e || typeof e !== 'object' || Array.isArray(e) || !Array.isArray(e.seen)) return false;
+    entries++;
+    if (e && typeof e === 'object' && !Array.isArray(e) && Array.isArray(e.seen)) validEntries++;
   }
+  if (entries > 0 && validEntries === 0 && !('v' in h)) return false;
   return true;
 }
 
 export function historyEntry(h, id) {
   if (!h || typeof h !== 'object' || !id || META_KEYS.has(id)) return null;
   const e = h[id];
-  return e && typeof e === 'object' && Array.isArray(e.seen) ? e : null;
+  return e && typeof e === 'object' && !Array.isArray(e) && Array.isArray(e.seen) ? e : null;
 }
 
 export function historyCount(h) {
   if (!isValidHistory(h)) return 0;
   let n = 0;
-  for (const k of Object.keys(h)) if (!META_KEYS.has(k)) n++;
+  for (const [k, e] of Object.entries(h)) {
+    if (META_KEYS.has(k)) continue;
+    if (e && typeof e === 'object' && !Array.isArray(e) && Array.isArray(e.seen)) n++;
+  }
   return n;
 }
 
@@ -136,9 +175,11 @@ export function historyUpdated(h) {
   let max = isValidISO(h.updated) ? h.updated : '';
   for (const [k, e] of Object.entries(h)) {
     if (META_KEYS.has(k)) continue;
+    if (!e || typeof e !== 'object' || Array.isArray(e) || !Array.isArray(e.seen)) continue;
     if (isValidISO(e.lastSeen)) max = maxISO(max, e.lastSeen);
-    const last = e.seen.length ? e.seen[e.seen.length - 1] : null;
-    if (last && isValidISO(last[0])) max = maxISO(max, last[0]);
+    for (let i = e.seen.length - 1; i >= 0; i--) {
+      if (isValidHistoryRow(e.seen[i])) { max = maxISO(max, e.seen[i][0]); break; }
+    }
   }
   return max;
 }
@@ -162,35 +203,72 @@ export function isHistoryNewer(candidate, current) {
 /** Count calendar-significant moves (time or status changes) in a `seen` list. */
 export function countSeqChanges(seen) {
   if (!Array.isArray(seen)) return 0;
-  let n = 0;
-  for (let i = 1; i < seen.length; i++) if (seen[i][1] !== seen[i - 1][1] || seen[i][3] !== seen[i - 1][3]) n++;
+  let n = 0, prev = null;
+  for (const r of seen) {
+    if (!Array.isArray(r) || r.length < 4) continue;
+    if (prev && (r[1] !== prev[1] || r[3] !== prev[3])) n++;
+    prev = r;
+  }
   return n;
 }
 
 /** Monotonic calendar SEQUENCE for one launch history entry. */
 export function seqOf(e) {
   if (!e || typeof e !== 'object') return 0;
-  const stored = typeof e.seq === 'number' && isFinite(e.seq) ? e.seq : 0;
+  const stored = isValidSeq(e.seq) ? e.seq : 0;
   return Math.max(stored, countSeqChanges(e.seen));
 }
 
-function cloneEntry(e) {
-  const seen = Array.isArray(e.seen) ? e.seen.map(r => (Array.isArray(r) ? [...r] : r)) : [];
-  const out = { first: e.first, seen, seq: seqOf(e) };
-  if (e.lastSeen) out.lastSeen = e.lastSeen;
+function cleanEntry(id, e, warn = true) {
+  if (!e || typeof e !== 'object' || Array.isArray(e) || !Array.isArray(e.seen)) {
+    if (warn) console.warn(`launch-history: dropped malformed entry ${id}`);
+    return null;
+  }
+  const seen = [];
+  let badRows = 0;
+  for (const r of e.seen) {
+    if (isValidHistoryRow(r)) seen.push([...r]);
+    else badRows++;
+  }
+  if (badRows && warn) console.warn(`launch-history: dropped ${badRows} malformed row(s) in ${id}`);
+  let storedSeq = 0;
+  if ('seq' in e && e.seq !== undefined) {
+    if (isValidSeq(e.seq)) storedSeq = e.seq;
+    else if (warn) console.warn(`launch-history: ignored invalid seq (${String(e.seq)}) in ${id}`);
+  }
+  const seq = Math.max(storedSeq, countSeqChanges(seen));
+  const first = isRealDateTime(e.first) ? e.first : (seen[0] ? seen[0][1] : undefined);
+  const out = { first, seen, seq };
+  if (isRealDateTime(e.lastSeen)) out.lastSeen = e.lastSeen;
+  return out;
+}
+
+/** Clean a history object by dropping malformed entries/rows with a warning and normalizing seq. Refuses future versions. */
+export function sanitizeHistory(h, { warn = true } = {}) {
+  assertKnownHistoryVersion(h);
+  if (!isValidHistory(h)) return { v: HISTORY_VERSION, updated: '' };
+  const out = { v: HISTORY_VERSION, updated: isValidISO(h.updated) ? h.updated : '' };
+  for (const [k, e] of Object.entries(h)) {
+    if (META_KEYS.has(k)) continue;
+    const cleaned = cleanEntry(k, e, warn);
+    if (cleaned) out[k] = cleaned;
+  }
+  out.updated = maxISO(out.updated, historyUpdated(out));
   return out;
 }
 
 /** Merge two history objects without losing entries, transitions or SEQUENCE progress. */
 export function mergeHistory(base, incoming) {
-  const a = isValidHistory(base) ? base : {};
-  const b = isValidHistory(incoming) ? incoming : {};
+  assertKnownHistoryVersion(base);
+  assertKnownHistoryVersion(incoming);
+  const a = sanitizeHistory(base);
+  const b = sanitizeHistory(incoming);
   const out = { v: HISTORY_VERSION, updated: maxISO(historyUpdated(a), historyUpdated(b)) };
   const ids = new Set([...Object.keys(a), ...Object.keys(b)].filter(k => !META_KEYS.has(k)));
   for (const id of ids) {
     const ea = historyEntry(a, id), eb = historyEntry(b, id);
-    if (!ea) { out[id] = cloneEntry(eb); continue; }
-    if (!eb) { out[id] = cloneEntry(ea); continue; }
+    if (!ea) { out[id] = cleanEntry(id, eb, false); continue; }
+    if (!eb) { out[id] = cleanEntry(id, ea, false); continue; }
     const seen = [...ea.seen.map(r => [...r])];
     for (const r of eb.seen) {
       if (!seen.some(x => x[0] === r[0] && x[1] === r[1] && x[2] === r[2] && x[3] === r[3])) seen.push([...r]);
@@ -217,19 +295,22 @@ export function mergeHistory(base, incoming) {
  * A new entry is added only when the T-0, its precision or the status changes. Launches unseen for 60 days are dropped.
  */
 export function updateHistory(hist, launches, nowISO) {
-  const src = isValidHistory(hist) ? hist : {};
+  assertKnownHistoryVersion(hist);
+  const src = sanitizeHistory(hist);
   const now = Date.parse(nowISO);
   const h = { v: HISTORY_VERSION, updated: maxISO(historyUpdated(src), nowISO) };
   for (const [k, e] of Object.entries(src)) {
-    if (!META_KEYS.has(k)) h[k] = cloneEntry(e);
+    if (!META_KEYS.has(k)) h[k] = cleanEntry(k, e, false);
   }
   for (const l of launches) {
+    if (!l || !l.id || !isRealDateTime(l.net)) continue;
     const e = h[l.id] || { first: l.net, seen: [], seq: 0 };
     const last = e.seen[e.seen.length - 1];
     let seq = seqOf(e);
-    if (!last || last[1] !== l.net || last[2] !== l.prec || last[3] !== l.status) {
-      if (last && (last[1] !== l.net || last[3] !== l.status)) seq += 1;
-      e.seen.push([nowISO, l.net, l.prec, l.status]);
+    const prec = l.prec ?? null, status = l.status ?? null;
+    if (!last || last[1] !== l.net || last[2] !== prec || last[3] !== status) {
+      if (last && (last[1] !== l.net || last[3] !== status)) seq += 1;
+      e.seen.push([nowISO, l.net, prec, status]);
     }
     if (e.seen.length > 40) e.seen = [e.seen[0], ...e.seen.slice(-39)];
     e.seq = Math.max(seq, countSeqChanges(e.seen));
@@ -245,8 +326,13 @@ export function updateHistory(hist, launches, nowISO) {
 
 /** How many times a launch's T-0 has moved (precision tightening on the same time is not a move). */
 export function slips(e) {
-  if (!e || !e.seen) return 0;
-  let n = 0; for (let i = 1; i < e.seen.length; i++) if (e.seen[i][1] !== e.seen[i - 1][1]) n++;
+  if (!e || !Array.isArray(e.seen)) return 0;
+  let n = 0, prev = null;
+  for (const r of e.seen) {
+    if (!Array.isArray(r) || r.length < 4) continue;
+    if (prev && r[1] !== prev[1]) n++;
+    prev = r;
+  }
   return n;
 }
 
