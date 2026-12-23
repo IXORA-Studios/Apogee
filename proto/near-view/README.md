@@ -25,7 +25,7 @@ Share of the visible master surface more than 1 cm away from the light mesh: 0.0
 - Turned parts (bells, rings, nozzle extension) are rebuilt from their outline with even slices, for every level of detail.
 - The vacuum nozzle's ribs come from one baked 5 degree strip, used 72 times.
 - Castings and pipes are simplified to 3 mm. Parts under 3 cm, bolts and screws are baked. Faces that can never be seen are removed.
-- No engine numbers or lettering.
+- No engine numbers or lettering. The IXORA mark (Locked, one ink, faint) sits near the edge of the bell instead: 13 cm wide on the sea-level engine, 15 cm on the vacuum engine, above its ring. `MARK` in `engines3d.js` places it; `assets/mark.webp` is the picture.
 
 ## Rebuild the meshes
 

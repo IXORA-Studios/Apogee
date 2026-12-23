@@ -66,7 +66,7 @@ async function speedTest() {
 }
 (async () => {
   try {
-    nv = new NearView($('#view')); window.__near = { nv, S, view, choose, fire, landing, setLook, setH, step, frame, fit, setQ, gov, eng: () => eng, LEVEL }; ui(); const t0 = performance.now(); await Promise.all([nv.eng.load('sea_level', 'assets/', small), nv.eng.load('vacuum', 'assets/', small), nv.hull.load('ship', 'assets/', { verts: 7132, idx: 20340 }), nv.hull.load('booster', 'assets/', { verts: 7440, idx: 15972 })]);
+    nv = new NearView($('#view')); window.__near = { nv, S, view, choose, fire, landing, setLook, setH, step, frame, fit, setQ, gov, eng: () => eng, LEVEL }; ui(); const t0 = performance.now(); await Promise.all([nv.eng.mark('assets/'), nv.eng.load('sea_level', 'assets/', small), nv.eng.load('vacuum', 'assets/', small), nv.hull.load('ship', 'assets/', { verts: 7132, idx: 20340 }), nv.hull.load('booster', 'assets/', { verts: 7440, idx: 15972 })]);
     $('#load').textContent = (nv.eng.bytes / 1048576).toFixed(1) + ' MB'; setLook('studio'); choose('one'); Object.assign(view, { yaw: view.tyaw + .5, pitch: view.tp + .06, dist: view.td * 1.15, y: view.ty }); setQ(); $('#wait').remove(); frame(); __near.ready = performance.now() - t0; if (!/still/.test(location.hash)) requestAnimationFrame(loop); $('#run').onclick = speedTest; if (/bench/.test(location.hash)) setTimeout(speedTest, 1200);
   } catch (e) { const w = $('#wait'); if (w) w.textContent = 'This view could not start: ' + e.message; console.error(e); }
 })();

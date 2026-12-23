@@ -31,11 +31,14 @@ vec3 lit(vec3 w, vec3 n, vec3 gn, vec3 base, float metal, float ro, float ao, fl
   return c;
 }`;
 const FS = LIGHT + `
-in vec3 vW, vN, vL; in vec4 vT; in vec2 vU; in float vI; flat in vec2 vS; out vec4 o; uniform sampler2D uNor, uMat, uOrm; uniform sampler3D uNoise; uniform vec2 uBell; uniform float uBay, uVac;
+in vec3 vW, vN, vL; in vec4 vT; in vec2 vU; in float vI; flat in vec2 vS; out vec4 o; uniform sampler2D uNor, uMat, uOrm; uniform sampler3D uNoise; uniform sampler2D uMark; uniform vec4 uWm; uniform vec2 uBell; uniform float uBay, uVac;
 void main(){
   vec3 gn = normalize(vN), t = normalize(vT.xyz - gn*dot(vT.xyz, gn)), b = cross(gn, t)*vT.w; vec2 q = texture(uNor, vU).xy*2. - 1.; vec3 n = normalize(t*q.x + b*q.y + gn*sqrt(max(1. - dot(q, q), .02)));
   vec3 base = texture(uMat, vU).rgb, orm = texture(uOrm, vU).rgb; base *= base*(base*.305 + .682) + .0125;
   float n1 = texture(uNoise, vL*1.9).r, n2 = texture(uNoise, vL*7.3 + .3).r; base *= .90 + .20*n1; float ro = clamp(orm.g + (n1 - .5)*.09 - smoothstep(.40, .85, n2)*.025, .07, 1.);
+  // the watermark near the edge of the bell, in one ink like a worn stencil. uWm: angle, height, size, radius there; unrolled so it keeps its shape on the slope
+  float wr = length(vL.xz), wa = atan(vL.x, vL.z) - uWm.x; vec2 wp = vec2((mod(wa + PI, 2.*PI) - PI)*wr, (vL.y - uWm.y)/max(.3, length(gn.xz)))/uWm.z, wx = dFdx(wp), wy = dFdy(wp);
+  if (max(abs(wp.x), abs(wp.y)) < .5 && vI < .5 && abs(wr/uWm.w - 1.) < .25) { float k = textureGrad(uMark, wp + .5, wx, wy).r*.2; base = mix(base, vec3(.5), k); ro = mix(ro, .62, k); orm.b = mix(orm.b, .25, k); }
   vec3 dx = dFdx(n), dy = dFdy(n); ro = sqrt(sqrt(clamp(ro*ro*ro*ro + min(.5*(dot(dx, dx) + dot(dy, dy)), .22), 0., 1.)));   // fine ribs far away turn into a softer shine, not sparkle
   vec3 c = lit(vW, n, gn, base, orm.b, ro, orm.r, uBay*smoothstep(uBell.y*.25, uBell.y*1.1, vL.y));
   // the wall that faces the fire: lit by the gas while it burns, and glowing by itself while hot
@@ -44,9 +47,13 @@ void main(){
     o.rgb += in1*(vS.x*mix(vec3(.50, .33, .80)*.28, vec3(1., .74, .62)*7., deep*deep) + vS.y*vec3(1., .20, .035)*mix(.10, 1.5, deep)*(1. - vS.x*.5));
     if (uVac > .5) o.rgb += (1. - in1)*vS.y*vS.y*vec3(1., .17, .03)*.10*smoothstep(1.75, .9, vL.y)*smoothstep(-.02, .3, vL.y); }
 }`;
+// where the IXORA mark sits (picked 23 Dec): just above the rim, or above the ring on the vacuum engine, whose lower nozzle is ribbed. Angle from +Z, height, size, radius (m)
+const MARK = { sea_level: [-1.18, .15, .13, .625], vacuum: [-1.18, 1.98, .15, .76] };
 const DVS = PLACE + 'void main(){ gl_Position = uVP*vec4(place(mix(uLo, uHi, aP.xyz), pose()), 1.); }';
 export class Engines3D {
   constructor(gl) { this.gl = gl; this.k = {}; this.p = program(gl, VS, FS, 'engine'); this.d = program(gl, DVS, 'void main(){}', 'engine depth'); this.w = program(gl, DVS, 'out vec4 o; uniform vec4 uCol; void main(){ o = uCol; }', 'engine mesh'); this.bytes = 0; }
+  /** the mark is one small picture shared by both engines */
+  async mark(base) { const b = await (await fetch(base + 'mark.webp')).blob(), im = await createImageBitmap(b), gl = this.gl, t = gl.createTexture(); this.bytes += b.size; gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, im); im.close(); gl.generateMipmap(gl.TEXTURE_2D); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); const an = gl.getExtension('EXT_texture_filter_anisotropic'); if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, 8); this.wm = t; }
   async load(name, base, small) {
     const gl = this.gl, j = await (await fetch(base + name + '.mesh.json')).json(), buf = await (await fetch(base + name + '.bin')).arrayBuffer(); this.bytes += buf.byteLength;
     const pic = async s => { const b = await (await fetch(base + name + s + '.webp')).blob(); this.bytes += b.size; return createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); }, [nb, mb] = await Promise.all([pic('_n'), pic('_m')]);
@@ -67,7 +74,7 @@ export class Engines3D {
   // the instance buffer starts at another engine for each level of detail
   at(prog, first) { const gl = this.gl; for (const [n, off] of [['iA', 0], ['iB', 16]]) { const l = gl.getAttribLocation(prog.p, n); if (l >= 0) gl.vertexAttribPointer(l, 4, gl.FLOAT, false, 32, first * 32 + off); } }
   uni(u, m, VP, piv) { const gl = this.gl; gl.uniform3fv(u.uLo, m.j.lo); gl.uniform3fv(u.uHi, m.j.hi); gl.uniformMatrix4fv(u.uVP, false, VP); gl.uniform1f(u.uPivot, piv); }
-  draw(name, VP, common, opt) { const gl = this.gl, m = this.k[name]; if (!m || !m.n) return 0; const u = this.p.use(); this.uni(u, m, VP, opt.pivot); common(u); [m.nor, m.mat, m.orm].forEach((t, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); }); gl.uniform1i(u.uNor, 0); gl.uniform1i(u.uMat, 1); gl.uniform1i(u.uOrm, 2); gl.uniform2fv(u.uBell, opt.bell); gl.uniform1f(u.uBay, opt.bay); gl.uniform1f(u.uVac, opt.vac ? 1 : 0); gl.bindVertexArray(m.vao); let tri = 0; this.each(m, (l, c, f) => { this.at(this.p, f); const [o, n] = m.lods[l]; gl.drawElementsInstanced(gl.TRIANGLES, n, gl.UNSIGNED_SHORT, o * 2, c); tri += n / 3 * c; }); gl.bindVertexArray(null); return tri; }
+  draw(name, VP, common, opt) { const gl = this.gl, m = this.k[name]; if (!m || !m.n) return 0; const u = this.p.use(); this.uni(u, m, VP, opt.pivot); common(u); [m.nor, m.mat, m.orm].forEach((t, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); }); gl.uniform1i(u.uNor, 0); gl.uniform1i(u.uMat, 1); gl.uniform1i(u.uOrm, 2); gl.uniform2fv(u.uBell, opt.bell); gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, this.wm); gl.uniform1i(u.uMark, 6); gl.uniform4fv(u.uWm, MARK[name]); gl.uniform1f(u.uBay, opt.bay); gl.uniform1f(u.uVac, opt.vac ? 1 : 0); gl.bindVertexArray(m.vao); let tri = 0; this.each(m, (l, c, f) => { this.at(this.p, f); const [o, n] = m.lods[l]; gl.drawElementsInstanced(gl.TRIANGLES, n, gl.UNSIGNED_SHORT, o * 2, c); tri += n / 3 * c; }); gl.bindVertexArray(null); return tri; }
   depth(name, VP, piv) { const gl = this.gl, m = this.k[name]; if (!m || !m.n) return; const u = this.d.use(); this.uni(u, m, VP, piv); gl.bindVertexArray(m.dvao); this.each(m, (l, c, f) => { this.at(this.d, f); const [o, n] = m.lods[Math.max(1, l)]; gl.drawElementsInstanced(gl.TRIANGLES, n, gl.UNSIGNED_SHORT, o * 2, c); }); gl.bindVertexArray(null); }
   mesh(name, VP, piv, col) { const gl = this.gl, m = this.k[name]; if (!m || !m.n) return; if (!m.wl) { m.wl = []; const all = []; for (const [o, n] of m.lods) { const s = new Set(), st = all.length; for (let i = o; i < o + n; i += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) { const p = m.idx[i + a], q = m.idx[i + b], k = p < q ? p * 65536 + q : q * 65536 + p; if (!s.has(k)) { s.add(k); all.push(p, q); } } m.wl.push([st, all.length - st]); } gl.bindVertexArray(m.wvao); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.wire); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(all), gl.STATIC_DRAW); }
     const u = this.w.use(); this.uni(u, m, VP, piv); gl.uniform4fv(u.uCol, col); gl.bindVertexArray(m.wvao); this.each(m, (l, c, f) => { this.at(this.w, f); const [o, n] = m.wl[l]; gl.drawElementsInstanced(gl.LINES, n, gl.UNSIGNED_SHORT, o * 2, c); }); gl.bindVertexArray(null); }
