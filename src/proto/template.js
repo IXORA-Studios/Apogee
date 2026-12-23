@@ -45,15 +45,15 @@ ${v.ret ? html`<button class="raised xret" data-lit="1" onClick=${v.ret.back} ar
 <button class="lens xmore" ref=${v.moreBtnRef} data-lit="1" aria-label="More" data-tip="More" aria-haspopup="menu" aria-expanded=${v.moreExpanded ? 'true' : 'false'} onClick=${v.toggleMore}><span class="pr spec"></span><span class="gl"><svg class="hi" width="20" height="20" aria-hidden="true"><use href="#ic-more"></use></svg><svg class="ink" width="20" height="20" aria-hidden="true"><use href="#ic-more"></use></svg></span></button>
 ${v.moreOpen ? html`<div class=${'xmenu-scrim' + (v.moreScrimOn ? ' on' : '')} aria-hidden="true"></div><div class="xmenu glass" ref=${v.menuRef} role="menu" aria-label="More">
 <div class="mono xmh">Appearance</div>
-${v.themeRows.map((r) => html`<button class="xrow ${r.cls}" role="menuitemradio" aria-checked=${r.on} onClick=${r.pick}><span class="xseam"></span><svg width="20" height="20" aria-hidden="true"><use href="#${r.ic}"></use></svg><span class="xl">${r.label}</span><svg class="xchk" width="18" height="18" aria-hidden="true"><use href="#ic-check"></use></svg></button>`)}
+${v.themeRows.map((r) => html`<button class="xrow ${r.cls}" role="menuitemradio" aria-checked=${r.on} tabindex="-1" onClick=${r.pick}><span class="xseam"></span><svg width="20" height="20" aria-hidden="true"><use href="#${r.ic}"></use></svg><span class="xl">${r.label}</span><svg class="xchk" width="18" height="18" aria-hidden="true"><use href="#ic-check"></use></svg></button>`)}
 <div class="xsep"></div>
-<button class="xrow" role="menuitem" onClick=${v.openSnd}><span class="xseam"></span><svg width="20" height="20" aria-hidden="true"><use href="#ic-sound"></use></svg><span class="xl">Sound<span class="xsub">${v.sndSub}</span></span></button>
-<button class="xrow" role="menuitem" onClick=${v.homeAct}><span class="xseam"></span><svg width="20" height="20" aria-hidden="true"><use href="#ic-pin"></use></svg><span class="xl">${v.homeLabel}<span class="xsub">${v.homeSub}</span></span></button>
-<button class="xrow xphone" role="menuitem" onClick=${v.ambFromMenu}><span class="xseam"></span><svg width="20" height="20" aria-hidden="true"><use href="#ic-ambient"></use></svg><span class="xl">Ambient view<span class="xsub">Full screen, for a desk or a TV</span></span></button>
-${v.menuInstall ? html`<button class="xrow" role="menuitem" onClick=${v.menuInstallAct}><span class="xseam"></span><svg width="20" height="20" aria-hidden="true"><use href="#ic-down"></use></svg><span class="xl">Install Apogee<span class="xsub">Its own window, updates itself</span></span></button>` : null}
+<button class="xrow" role="menuitem" tabindex="-1" onClick=${v.openSnd}><span class="xseam"></span><svg width="20" height="20" aria-hidden="true"><use href="#ic-sound"></use></svg><span class="xl">Sound<span class="xsub">${v.sndSub}</span></span></button>
+<button class="xrow" role="menuitem" tabindex="-1" onClick=${v.homeAct}><span class="xseam"></span><svg width="20" height="20" aria-hidden="true"><use href="#ic-pin"></use></svg><span class="xl">${v.homeLabel}<span class="xsub">${v.homeSub}</span></span></button>
+<button class="xrow xphone" role="menuitem" tabindex="-1" onClick=${v.ambFromMenu}><span class="xseam"></span><svg width="20" height="20" aria-hidden="true"><use href="#ic-ambient"></use></svg><span class="xl">Ambient view<span class="xsub">Full screen, for a desk or a TV</span></span></button>
+${v.menuInstall ? html`<button class="xrow" role="menuitem" tabindex="-1" onClick=${v.menuInstallAct}><span class="xseam"></span><svg width="20" height="20" aria-hidden="true"><use href="#ic-down"></use></svg><span class="xl">Install Apogee<span class="xsub">Its own window, updates itself</span></span></button>` : null}
 <div class="xsep"></div>
-<button class="xrow" role="menuitem" onClick=${v.openFb}><span class="xseam"></span><svg width="20" height="20" aria-hidden="true"><use href="#ic-note"></use></svg><span class="xl">Send feedback<span class="xsub">An idea, or something that went wrong</span></span></button>
-<button class="xrow" role="menuitem" onClick=${v.openAbout}><span class="xseam"></span><svg width="20" height="20" aria-hidden="true"><use href="#ic-info"></use></svg><span class="xl">About & sources<span class="xsub">Where the data comes from, shortcuts</span></span></button>
+<button class="xrow" role="menuitem" tabindex="-1" onClick=${v.openFb}><span class="xseam"></span><svg width="20" height="20" aria-hidden="true"><use href="#ic-note"></use></svg><span class="xl">Send feedback<span class="xsub">An idea, or something that went wrong</span></span></button>
+<button class="xrow" role="menuitem" tabindex="-1" onClick=${v.openAbout}><span class="xseam"></span><svg width="20" height="20" aria-hidden="true"><use href="#ic-info"></use></svg><span class="xl">About & sources<span class="xsub">Where the data comes from, shortcuts</span></span></button>
 </div>` : null}
 </div>
 </header>
@@ -323,7 +323,7 @@ ${(v.leadChips || []).map((l) => html`<button class="opt" role="radio" aria-chec
 ${v.palOpen && v.Pal ? html`<${v.Pal} scope=${v.palScope} onClose=${v.closePal} from=${v.palFrom} motion=${v.motionOn} />` : null}
 ${v.aboutOpen ? html`
 <div class=${'sh-scrim' + (v.aboutIn ? ' on' : '')} ref=${v.aboutScrimRef} onClick=${v.closeAbout}></div>
-<div class=${'glass sh-panel' + (v.aboutIn ? ' on' : '') + (v.aboutClosing ? ' closing' : '')} ref=${v.aboutPanelRef} data-lit="1" role="dialog" aria-modal="true" aria-label="About Apogee">
+<div class=${'glass sh-panel' + (v.aboutIn ? ' on' : '') + (v.aboutClosing ? ' closing' : '')} ref=${v.aboutPanelRef} data-lit="1" role="dialog" aria-modal="true" aria-label="About Apogee" tabindex="-1" style="outline:none">
 <div style="position:relative">
 <div class="seam sh-handle" style="width:36px;height:4px;margin:0 auto 10px"></div>
 <div class="sh-head" style="display:flex;align-items:center;justify-content:space-between"><div><div class="mono">About</div><div style="font-family:'Red Hat Display',sans-serif;font-weight:600;font-size:20px;margin-top:2px">Apogee</div></div><button class="lens" data-lit="1" aria-label="Close" onClick=${v.closeAbout}><span class="pr spec"></span><span class="gl"><svg class="hi" width="18" height="18" aria-hidden="true"><use href="#ic-close"></use></svg><svg class="ink" width="18" height="18" aria-hidden="true"><use href="#ic-close"></use></svg></span></button></div>
@@ -353,7 +353,7 @@ ${v.aboutOpen ? html`
 ` : null}
 ${v.fbOpen ? html`
 <div class=${'sh-scrim' + (v.fbIn ? ' on' : '')} ref=${v.fbScrimRef} onClick=${v.closeFb}></div>
-<div class=${'glass sh-panel' + (v.fbIn ? ' on' : '') + (v.fbClosing ? ' closing' : '')} ref=${v.fbPanelRef} data-lit="1" role="dialog" aria-modal="true" aria-label="Send feedback">
+<div class=${'glass sh-panel' + (v.fbIn ? ' on' : '') + (v.fbClosing ? ' closing' : '')} ref=${v.fbPanelRef} data-lit="1" role="dialog" aria-modal="true" aria-label="Send feedback" tabindex="-1" style="outline:none">
 <div style="position:relative">
 <div class="seam sh-handle" style="width:36px;height:4px;margin:0 auto 10px"></div>
 <div class="sh-head" style="display:flex;align-items:center;justify-content:space-between"><div><div class="mono">Feedback</div><div style="font-family:'Red Hat Display',sans-serif;font-weight:600;font-size:20px;margin-top:2px">Tell IXORA</div></div><button class="lens" data-lit="1" aria-label="Close" onClick=${v.closeFb}><span class="pr spec"></span><span class="gl"><svg class="hi" width="18" height="18" aria-hidden="true"><use href="#ic-close"></use></svg><svg class="ink" width="18" height="18" aria-hidden="true"><use href="#ic-close"></use></svg></span></button></div>
