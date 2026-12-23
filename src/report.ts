@@ -16,10 +16,21 @@ import { appBuild } from './app-update';
 let ENDPOINT: string = (import.meta.env.VITE_REPORT_URL as string | undefined) || '';
 const QK = 'apogee.reports', SK = 'apogee.reports.sent', OK = 'apogee.reports.on';
 const MAX_QUEUE = 20, DAILY = 5, FAILED_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const SEND_TIMEOUT_MS = 20_000;
+const RETRY_DELAYS_MS = [60_000, 5 * 60_000, 15 * 60_000];
+const PERMANENT_FAIL = new Set([400, 413, 415, 422]);
+
+// Fixed list of page sections matching PAGES in relay/worker.js.
+export const PAGES = new Set([
+  'now', 'launches', 'launch', 'orbit', 'explore',
+  'explore/vehicles', 'explore/stations', 'explore/missions', 'explore/companies',
+  'explore/vehicle', 'explore/booster', 'explore/station', 'explore/mission', 'explore/company', 'explore/pad',
+  'other',
+]);
 
 export type Crumb = { t: number; k: 'tab' | 'tap' | 'key' | 'page' | 'net' | 'view' | 'note'; w: string };
 export interface BugReport { kind: 'bug'; fp: string; message: string; stack: string; where: string; build: string; page: string; crumbs: Crumb[]; env: Env; at: string }
-export interface Feedback { kind: 'feedback'; topic: 'bug' | 'idea' | 'other'; text: string; build: string; page: string; env: Env | null; at: string; failed?: boolean }
+export interface Feedback { kind: 'feedback'; topic: 'bug' | 'idea' | 'other'; text: string; build: string; page: string; env: Env | null; at: string; failed?: boolean; failedAt?: string }
 export interface Env { browser: string; os: string; form: 'phone' | 'tablet' | 'desktop'; webgl2: boolean }
 type Item = BugReport | Feedback;
 
@@ -28,26 +39,43 @@ const EMAIL = /[\w.+-]+@[\w-]+(\.[\w-]+)+/g;
 const PHONE = /(?<![\w.:/-])\+?(?:\(\d{1,4}\)\s*[\d ().\/-]{5,}|\d[\d ().\/-]{7,})\d(?![\w.])/g;
 const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
 const COORD = /(?:\b(?:[Ll]at(?:itude)?|[Ll]on(?:gitude)?)\s*[:=]?\s*[-+]?\d{1,3}\.\d+(?:[,\s]+(?:[Ll]on(?:gitude)?\s*[:=]?\s*)?[-+]?\d{1,3}\.\d+)?|\d{1,3}°\s*\d{1,2}(?:\.\d+)?[′'](?:\s*\d{1,2}(?:\.\d+)?[″"])?\s*[NSEWnsew](?:[,\s]+\d{1,3}°\s*\d{1,2}(?:\.\d+)?[′'](?:\s*\d{1,2}(?:\.\d+)?[″"])?\s*[NSEWnsew])?|\d{1,3}(?:\.\d+)?°\s*[NSEWnsew](?:[,\s]+\d{1,3}(?:\.\d+)?°\s*[NSEWnsew])?|(?<![\w.])[-+]?\d{1,3}\.\d+(?:,\s*|\s+)[-+]?\d{1,3}\.\d+(?![\w.])|(?<![\w.])\d{1,3}\.\d+\s*[NSEW]\b)/g;
-const URLS = /\bhttps?:\/\/[^\s'")]+/g;
-const QUOTED = /"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\\n])*`|(?<!\w)'(?:\\.|[^'\\\n])*'(?!\w)/g;
+const URLS = /\bhttps?:\/\/[^\s'")\]<>]+|(?<![\w:/])\/\/[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+|:\d+|\/)[^\s'")\]<>]*|\bwww\.[^\s'")\]<>]+/gi;
+const QUOTED = /"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`|(?<!\w)'(?:\\.|[^'\\]|(?<=\w)'(?=\w))*'(?!\w)|“[^”]*”|(?<!\w)‘(?:[^’]|(?<=\w)’(?=\w))*’(?!\w)/g;
 
-/** remove the contents of quoted strings ("…", '…', `…`) from crash messages before scrubbing */
+/** remove the contents of quoted strings ("…", '…', `…`, “…”, ‘…’, including multi-line) from crash messages before scrubbing */
 function stripQuoted(s: string): string {
   return s.replace(QUOTED, m => m[0] + m[m.length - 1]);
 }
 
-/** an address keeps its file and line (that's the bug); its host and anything after ? or # go */
-const urlPath = (u: string) => { const pos = (u.match(/(:\d+:\d+)$/) || [''])[0]; try { const x = new URL(u.slice(0, u.length - pos.length)); return x.pathname.replace(/^.*\/(assets\/)/, '$1') + pos; } catch { return '<url>'; } };
-export function scrub(s: unknown, max = 600): string {
-  return String(s ?? '').replace(URLS, urlPath).replace(EMAIL, '<email>').replace(COORD, '<place>').replace(UUID, '<id>').replace(PHONE, '<number>')
+/** in crash reports, keep assets/<file>:line:col for the app's own files and replace everything else with <url> */
+function cleanCrashUrl(u: string): string {
+  const raw = u.startsWith('//') ? 'https:' + u : /^www\./i.test(u) ? 'https://' + u : u;
+  const pos = (raw.match(/(:\d+(?::\d+)?)$/) || [''])[0];
+  try {
+    const p = new URL(raw.slice(0, raw.length - pos.length)).pathname;
+    const m = /\/(assets\/[^/].*)$/.exec(p);
+    return m ? m[1] + pos : '<url>';
+  } catch {
+    return '<url>';
+  }
+}
+
+export function scrub(s: unknown, max = 600, kind: 'bug' | 'feedback' = 'bug'): string {
+  const isFeedback = kind === 'feedback';
+  return String(s ?? '')
+    .replace(URLS, u => (isFeedback ? '<link>' : cleanCrashUrl(u)))
+    .replace(EMAIL, '<email>').replace(COORD, '<place>').replace(UUID, '<id>').replace(PHONE, '<number>')
     .replace(/[\u0000-\u0008\u000b-\u001f]/g, '').slice(0, max);
 }
 
-/** where you are, by section only: #launch/<id> is "launch", #explore/vehicle/falcon-9 is "explore/vehicle" */
+/** where you are, by section only, restricted to the fixed PAGES list (anything else becomes "other") */
 export function pageOf(hash: string): string {
-  const h = String(hash || '').replace(/^#/, ''); if (!h) return 'now';
-  const [a, b] = h.split('/'); if (a === 'launch') return 'launch';
-  return b && a === 'explore' ? 'explore/' + b.replace(/[^a-z-]/g, '').slice(0, 20) : a.replace(/[^a-z-]/g, '').slice(0, 20) || 'now';
+  const h = String(hash || '').replace(/^#/, '');
+  if (!h) return 'now';
+  const [a, b] = h.split('/');
+  if (a === 'launch') return 'launch';
+  const cand = b && a === 'explore' ? `explore/${b}` : a;
+  return PAGES.has(cand) ? cand : 'other';
 }
 
 /** allowlist of fixed app control aria-labels (never user content or item/shell names) */
@@ -76,6 +104,19 @@ export function nameOf(el: Element | null): string {
 const crumbs: Crumb[] = []; const t0 = performance.now();
 export function crumb(k: Crumb['k'], w: string) { crumbs.push({ t: Math.round(performance.now() - t0), k, w: scrub(w, 60) }); if (crumbs.length > 25) crumbs.shift(); }
 
+let cachedWebgl2: boolean | null = null;
+function hasWebgl2(): boolean {
+  if (cachedWebgl2 !== null) return cachedWebgl2;
+  let gl2 = false;
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2') as (WebGL2RenderingContext & { getExtension?: (name: string) => { loseContext?: () => void } | null }) | null;
+    gl2 = !!gl;
+    gl?.getExtension?.('WEBGL_lose_context')?.loseContext?.();
+  } catch { /* none */ }
+  cachedWebgl2 = gl2;
+  return gl2;
+}
+
 // ---------- what device, roughly: enough to reproduce, too coarse to tell anyone apart ----------
 export function env(): Env {
   const ua = navigator.userAgent, m = (re: RegExp) => (ua.match(re) || [])[1];
@@ -84,8 +125,7 @@ export function env(): Env {
     : /Version\/(\d+).*Safari/.test(ua) ? ver('Safari', /Version\/(\d+)/) : 'Other';
   const os = /iPhone|iPad|iPod/.test(ua) || (/Mac/.test(navigator.platform || '') && navigator.maxTouchPoints > 1) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Mac/.test(ua) ? 'macOS' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : 'Other';
   const w = Math.min(screen.width, screen.height);
-  let gl2 = false; try { gl2 = !!document.createElement('canvas').getContext('webgl2'); } catch { /* none */ }
-  return { browser, os, form: w < 600 ? 'phone' : w < 1000 ? 'tablet' : 'desktop', webgl2: gl2 };
+  return { browser, os, form: w < 600 ? 'phone' : w < 1000 ? 'tablet' : 'desktop', webgl2: hasWebgl2() };
 }
 
 // ---------- the person's switch (More → Sound has its own; this one lives in About) ----------
@@ -100,7 +140,7 @@ export function setReportsOn(on: boolean) {
   } catch { /* private mode */ }
 }
 export const canSend = () => !!ENDPOINT;
-export function setEndpoint(url: string) { ENDPOINT = url; }
+export function setEndpoint(url: string) { ENDPOINT = url; clearRetryTimer(); retryStep = 0; }
 
 let build = '';
 export function setBuild(b: string) { build = b; }
@@ -114,7 +154,7 @@ const itemKey = (it: Item) => (it.kind === 'bug'
 
 function wireBody(it: Item): string {
   if (it.kind === 'feedback') {
-    const { failed: _f, ...rest } = it;
+    const { failed: _f, failedAt: _fa, ...rest } = it;
     return JSON.stringify(rest);
   }
   return JSON.stringify(it);
@@ -122,16 +162,30 @@ function wireBody(it: Item): string {
 
 const isFailedFeedback = (x: Item): x is Feedback => x.kind === 'feedback' && !!x.failed;
 
-function pruneExpiredFailed(q: Item[], now = Date.now()): Item[] {
-  return q.filter(x => {
-    if (!isFailedFeedback(x)) return true;
+function pruneQueue(q: Item[], now = Date.now()): Item[] {
+  const out: Item[] = [];
+  for (const x of q) {
     const ts = Date.parse(x.at);
-    return !(Number.isFinite(ts) && now - ts > FAILED_TTL_MS);
-  });
+    if (x.kind === 'bug') {
+      if (!(Number.isFinite(ts) && now - ts > FAILED_TTL_MS)) out.push(x);
+      continue;
+    }
+    if (x.failed) {
+      const ref = x.failedAt ? Date.parse(x.failedAt) : ts;
+      if (!(Number.isFinite(ref) && now - ref > FAILED_TTL_MS)) out.push(x);
+      continue;
+    }
+    if (Number.isFinite(ts) && now - ts > FAILED_TTL_MS) {
+      out.push({ ...x, failed: true, failedAt: new Date(now).toISOString() });
+    } else {
+      out.push(x);
+    }
+  }
+  return out;
 }
 
 function updateQueue(fn: (q: Item[]) => Item[]) {
-  write(QK, fn(pruneExpiredFailed(read<Item[]>(QK, []))));
+  write(QK, fn(pruneQueue(read<Item[]>(QK, []))));
 }
 
 function removeOne(q: Item[], target: Item): Item[] {
@@ -154,12 +208,15 @@ function markFeedbackFailed(q: Item[], target: Feedback): Item[] {
 
 function pushQueue(it: Item) {
   updateQueue(q => {
-    q.push(it);
-    while (q.length > MAX_QUEUE) {
+    while (q.length >= MAX_QUEUE) {
       const fi = q.findIndex(isFailedFeedback);
-      if (fi !== -1) q.splice(fi, 1);
-      else q.shift();
+      if (fi !== -1) { q.splice(fi, 1); continue; }
+      const bi = q.findIndex(x => x.kind === 'bug');
+      if (bi !== -1) { q.splice(bi, 1); continue; }
+      if (it.kind === 'bug') return q; // never drop unsent feedback to make room for a crash report
+      q.shift();
     }
+    q.push(it);
     return q;
   });
 }
@@ -191,35 +248,86 @@ export function reportBug(err: unknown, where = 'window') {
 
 async function postItem(it: Item): Promise<Response | null> {
   if (!ENDPOINT || !navigator.onLine) return null;
-  return fetch(ENDPOINT, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: wireBody(it),
-    credentials: 'omit',
-    referrerPolicy: 'no-referrer',
-    keepalive: true,
-    cache: 'no-store',
-  }).catch(() => null);
+  const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const req = fetch(ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: wireBody(it),
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+      keepalive: true,
+      cache: 'no-store',
+      ...(ac ? { signal: ac.signal } : {}),
+    }).catch(() => null);
+    const timeout = new Promise<null>(resolve => {
+      timer = setTimeout(() => {
+        try { ac?.abort(); } catch { /* ignore */ }
+        resolve(null);
+      }, SEND_TIMEOUT_MS);
+    });
+    return await Promise.race([req, timeout]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
 }
 
 const inFlight = new Set<string>();
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+let retryStep = 0;
 
-/** what the person wrote, as they wrote it, less any email address or phone number */
+function clearRetryTimer() {
+  if (retryTimer !== null) {
+    clearTimeout(retryTimer);
+    retryTimer = null;
+  }
+}
+
+function hasPendingWork(q: Item[]): boolean {
+  return q.some(it => (it.kind === 'feedback' ? !it.failed : reportsOn() && onWifi()));
+}
+
+function scheduleRetry() {
+  if (!ENDPOINT || retryTimer !== null || retryStep >= RETRY_DELAYS_MS.length) return;
+  const delay = RETRY_DELAYS_MS[retryStep++];
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    flush();
+  }, delay);
+}
+
+/** what the person wrote, as they wrote it, less any email address, phone number or web address */
 export async function sendFeedback(text: string, topic: Feedback['topic'], withDetails: boolean): Promise<'sent' | 'queued' | 'failed' | 'empty'> {
-  const t = scrub(text.trim(), 2000); if (t.length < 3) return 'empty';
-  const item: Feedback = { kind: 'feedback', topic, text: t, build: buildNow(), page: pageOf(location.hash), env: withDetails ? env() : null, at: new Date().toISOString().slice(0, 16) + 'Z' };
+  const t = scrub(text.trim(), 2000, 'feedback'); if (t.length < 3) return 'empty';
+  const item: Feedback = {
+    kind: 'feedback',
+    topic,
+    text: t,
+    build: withDetails ? buildNow() : '',
+    page: withDetails ? pageOf(location.hash) : '',
+    env: withDetails ? env() : null,
+    at: new Date().toISOString().slice(0, 16) + 'Z',
+  };
   pushQueue(item);
-  if (!ENDPOINT || !navigator.onLine) return 'queued';
+  if (!ENDPOINT) return 'queued';
+  if (!navigator.onLine) { scheduleRetry(); return 'queued'; }
   const k = itemKey(item);
   inFlight.add(k);
   let res: Response | null;
   try { res = await postItem(item); } finally { inFlight.delete(k); }
-  if (!res) return 'queued';
-  if (res.ok || res.status === 409) { updateQueue(cur => removeOne(cur, item)); return 'sent'; }
-  if (res.status >= 400 && res.status < 500 && res.status !== 429) {
+  if (!res) { scheduleRetry(); return 'queued'; }
+  if (res.ok || res.status === 409) {
+    updateQueue(cur => removeOne(cur, item));
+    retryStep = 0;
+    if (!hasPendingWork(read<Item[]>(QK, []))) clearRetryTimer();
+    return 'sent';
+  }
+  if (PERMANENT_FAIL.has(res.status)) {
     updateQueue(cur => markFeedbackFailed(cur, item));
     return 'failed';
   }
+  scheduleRetry();
   return 'queued';
 }
 
@@ -228,37 +336,50 @@ type Conn = { type?: string; saveData?: boolean };
 const onWifi = () => { const c = (navigator as unknown as { connection?: Conn }).connection; return !c || !c.type || c.type === 'wifi' || c.type === 'ethernet' || c.type === 'unknown'; };
 let busy = false;
 export async function flush() {
-  if (busy || !ENDPOINT || !navigator.onLine) return; busy = true;
+  if (busy || !ENDPOINT) return;
+  if (!navigator.onLine) {
+    if (hasPendingWork(pruneQueue(read<Item[]>(QK, [])))) scheduleRetry();
+    return;
+  }
+  busy = true;
+  let retryNeeded = false;
   try {
     const raw = read<Item[]>(QK, []);
-    const snap = pruneExpiredFailed(raw);
-    if (snap.length !== raw.length) write(QK, snap);
+    const snap = pruneQueue(raw);
+    const prunedChanged = snap.length !== raw.length || snap.some((x, i) => x !== raw[i]);
+    if (prunedChanged) write(QK, snap);
     for (const it of snap) {
       if (it.kind === 'bug' && (!onWifi() || !reportsOn())) continue;   // crashes wait for Wi-Fi; feedback goes now
       if (it.kind === 'feedback' && it.failed) continue;                // already rejected by relay; keep marked failed
       if (inFlight.has(itemKey(it))) continue;                          // currently being sent by sendFeedback
       const res = await postItem(it);
-      if (!res) break;                                                  // offline after all: try later
+      if (!res) { retryNeeded = true; break; }                          // offline or timed out: try later
       if (res.ok || res.status === 409) {
         updateQueue(cur => removeOne(cur, it));
-      } else if (res.status >= 400 && res.status < 500 && res.status !== 429) {
+        retryStep = 0;
+      } else if (PERMANENT_FAIL.has(res.status)) {
         if (it.kind === 'feedback') updateQueue(cur => markFeedbackFailed(cur, it));
         else updateQueue(cur => removeOne(cur, it));
       } else {
-        break;                                                          // the relay is busy or down: try later
+        retryNeeded = true;
+        break;                                                          // transient error (403/404/408/429/5xx): try later
       }
     }
-  } finally { busy = false; }
+  } finally {
+    busy = false;
+    if (retryNeeded && hasPendingWork(read<Item[]>(QK, []))) scheduleRetry();
+    else if (!hasPendingWork(read<Item[]>(QK, []))) { clearRetryTimer(); retryStep = 0; }
+  }
 }
 
 /** listen for crashes, keep the trail, and send what's waiting whenever a connection comes back */
 export function installReports() {
   addEventListener('error', e => reportBug((e as ErrorEvent).error || (e as ErrorEvent).message, 'window'));
   addEventListener('unhandledrejection', e => reportBug((e as PromiseRejectionEvent).reason, 'promise'));
-  addEventListener('online', () => { crumb('net', 'online'); flush(); });
+  addEventListener('online', () => { crumb('net', 'online'); clearRetryTimer(); retryStep = 0; flush(); });
   addEventListener('offline', () => crumb('net', 'offline'));
   addEventListener('hashchange', () => crumb('page', pageOf(location.hash)));
-  document.addEventListener('visibilitychange', () => { crumb('view', document.hidden ? 'hidden' : 'shown'); if (!document.hidden) flush(); });
+  document.addEventListener('visibilitychange', () => { crumb('view', document.hidden ? 'hidden' : 'shown'); if (!document.hidden) { clearRetryTimer(); retryStep = 0; flush(); } });
   addEventListener('pointerdown', (e: PointerEvent) => { const el = (e.target as Element | null)?.closest?.('button, a, [role="button"], [role="tab"], [role="switch"], [role="option"], input, canvas') || null; crumb('tap', nameOf(el)); }, { capture: true, passive: true });
   addEventListener('keydown', (e: KeyboardEvent) => { if ((e.target as Element | null)?.closest?.('input, textarea, [contenteditable]')) return;   // nothing typed, ever
     if (['Escape', 'Enter', 'Tab', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '/', '+', '-', '0'].includes(e.key) || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')) crumb('key', (e.ctrlKey || e.metaKey ? 'mod+' : '') + e.key); }, { capture: true, passive: true });

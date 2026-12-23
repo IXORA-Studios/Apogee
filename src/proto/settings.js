@@ -9,19 +9,42 @@ export default {
   // Send feedback: what the person types, posted publicly on the repo's Issues (the sheet says so)
   fbVals() {
     const st = this.state, text = st.fbText || '', n = text.trim().length, topic = st.fbTopic || 'idea';
-    const ghUrl = () => 'https://github.com/IXORA-Studios/Apogee/issues/new?' + new URLSearchParams({ title: '[feedback · ' + topic + '] ' + scrub(text.trim().split('\n')[0], 80), body: scrub(text.trim(), 2000) + '\n\n(from Apogee · ' + pageOf(location.hash) + ')', labels: 'feedback' }).toString();
+    const withDetails = st.fbDetails !== false;
+    const ghUrl = () => 'https://github.com/IXORA-Studios/Apogee/issues/new?' + new URLSearchParams({
+      title: '[feedback · ' + topic + '] ' + scrub(text.trim().split('\n')[0], 80, 'feedback'),
+      body: scrub(text.trim(), 2000, 'feedback') + (withDetails ? '\n\n(from Apogee · ' + pageOf(location.hash) + ')' : ''),
+      labels: 'feedback',
+    }).toString();
     return {
       fbOpen: !!(st.fb || st.fbClosing), fbIn: !!st.fbIn, fbClosing: !!st.fbClosing, fbPanelRef: this.sheetPanelRef('fb'), fbScrimRef: this.sheetScrimRef('fb'), openFb: () => this.openFb(), closeFb: () => this.closeFb(),
       fbText: text, fbInput: e => this.setState({ fbText: e.target.value.slice(0, 2000), fbDone: '', fbSent: false }), fbCount: n + ' / 2000', fbCanSend: n >= 3,
       fbTopics: [['idea', 'Idea'], ['bug', 'Something\u2019s wrong'], ['other', 'Other']].map(([k, l]) => ({ label: l, on: topic === k ? 'true' : 'false', pick: () => this.setState({ fbTopic: k }) })),
-      fbDetails: st.fbDetails !== false ? 'true' : 'false', fbToggleDetails: () => this.setState({ fbDetails: st.fbDetails === false }),
+      fbDetails: withDetails ? 'true' : 'false', fbToggleDetails: () => this.setState({ fbDetails: st.fbDetails === false }),
       fbRelay: canSend(), fbSent: !!st.fbSent, fbDone: st.fbDone || '',
       fbSend: async () => {
+        if (this._fbSending) return;
         if (!canSend()) { open(ghUrl(), '_blank', 'noopener'); this.setState({ fbDone: 'Opened on GitHub: post it there to send it.' }); return; }
-        const r = await sendFeedback(text, topic, st.fbDetails !== false);
+        const sentText = text;
+        this._fbSending = true;
+        let r;
+        try {
+          r = await sendFeedback(sentText, topic, withDetails);
+        } finally {
+          this._fbSending = false;
+        }
         if (r === 'empty') return;
-        if (r === 'failed') { this.setState({ fbDone: "Couldn't send. Your text is still here, so you can try again later.", fbSent: false }); this.say("Feedback couldn't be sent. Your text is still in the box."); return; }
-        this.setState({ fbText: '', fbDone: r === 'sent' ? '' : 'Saved. It sends when you\u2019re back online.', fbSent: r === 'sent' });
+        const unchanged = (this.state.fbText || '') === sentText;
+        if (r === 'failed') {
+          if (unchanged) this.setState({ fbDone: "Couldn't send. Your text is still here, so you can try again later.", fbSent: false });
+          this.say("Feedback couldn't be sent. Your text is still in the box.");
+          return;
+        }
+        const next = {
+          fbDone: r === 'sent' ? '' : 'Saved. It sends when you\u2019re back online.',
+          fbSent: r === 'sent' && unchanged,
+        };
+        if (unchanged) next.fbText = '';
+        this.setState(next);
         this.say(r === 'sent' ? 'Feedback sent. Thank you.' : 'Feedback saved; it sends when you\u2019re online.');
       },
       repOn: reportsOn() ? 'true' : 'false', repFlip: () => { setReportsOn(!reportsOn()); this.forceUpdate(); }, ...this.swH('rep'),
