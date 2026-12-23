@@ -301,11 +301,12 @@ function scrubKey(id: string, cur?: ListenState | null): string | null {
   if (cur && cur.scrub === false) return null;
   if (cur && cur.scrub && typeof cur.scrub === 'object') {
     const sc = cur.scrub as { was?: number; at?: number };
-    if (sc.was != null || sc.at != null) return `${sc.was ?? ''}:${sc.at ?? ''}`;
+    if (sc.was != null) return String(sc.was);
+    if (sc.at != null) return `at:${sc.at}`;
   }
   const x = launchById(id);
   const sc = x ? scrubOf(x) : null;
-  if (sc) return `${sc.was}:${sc.at}`;
+  if (sc) return sc.was != null ? String(sc.was) : `at:${sc.at}`;
   return cur && cur.scrub ? '1' : null;
 }
 function checkListen(): 'ok' | 'retimed' | 'hold' | 'stopped' {
