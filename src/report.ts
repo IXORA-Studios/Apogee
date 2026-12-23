@@ -42,9 +42,27 @@ const COORD = /(?:\b(?:[Ll]at(?:itude)?|[Ll]on(?:gitude)?)\s*[:=]?\s*[-+]?\d{1,3
 const URLS = /\bhttps?:\/\/[^\s'")\]<>]+|(?<![\w:/])\/\/[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+|:\d+|\/)[^\s'")\]<>]*|\bwww\.[^\s'")\]<>]+/gi;
 const QUOTED = /"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`|(?<!\w)'(?:\\.|[^'\\]|(?<=\w)'(?=\w))*'(?!\w)|“[^”]*”|(?<!\w)‘(?:[^’]|(?<=\w)’(?=\w))*’(?!\w)/g;
 
+/** when a JSON parse error quotes nested JSON data, remove everything between the first and last double quote first */
+function stripJsonQuote(s: string): string {
+  if (!s.includes('is not valid JSON')) return s;
+  const a = s.indexOf('"'), b = s.lastIndexOf('"');
+  return a !== -1 && b > a ? s.slice(0, a + 1) + s.slice(b) : s;
+}
+
 /** remove the contents of quoted strings ("…", '…', `…`, “…”, ‘…’, including multi-line) from crash messages before scrubbing */
 function stripQuoted(s: string): string {
   return s.replace(QUOTED, m => m[0] + m[m.length - 1]);
+}
+
+function stripCrashMessage(s: string): string {
+  return stripQuoted(stripJsonQuote(s));
+}
+
+function stripCrashStack(s: string): string {
+  const nl = s.indexOf('\n');
+  const head = nl === -1 ? s : s.slice(0, nl);
+  const rest = nl === -1 ? '' : s.slice(nl);
+  return stripQuoted(stripJsonQuote(head) + rest);
 }
 
 /** in crash reports, keep assets/<file>:line:col for the app's own files and replace everything else with <url> */
@@ -224,20 +242,20 @@ function pushQueue(it: Item) {
 /** a short, stable name for a kind of crash: its message and where it was thrown */
 export function fingerprint(message: string, stack: string): string {
   const top = (stack.split('\n').find(l => /\.(js|ts)/.test(l)) || '').replace(/:\d+:\d+/g, '').trim();
-  let h = 2166136261; for (const c of scrub(stripQuoted(message), 200) + '|' + top) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); }
+  let h = 2166136261; for (const c of scrub(stripCrashMessage(message), 200) + '|' + top) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); }
   return (h >>> 0).toString(16).padStart(8, '0');
 }
 
 function enqueue(it: Item) {
   pushQueue(it);
-  flush();
+  flush(true);
 }
 
 /** something broke: queue a report (if the person allows it), once per kind per version per day */
 export function reportBug(err: unknown, where = 'window') {
   if (!reportsOn()) return;
   const e = err instanceof Error ? err : new Error(typeof err === 'string' ? err : 'Non-error thrown');
-  const message = scrub(stripQuoted(e.message || ''), 300), stack = scrub(stripQuoted(e.stack || ''), 1800), fp = fingerprint(message, stack);
+  const message = scrub(stripCrashMessage(e.message || ''), 300), stack = scrub(stripCrashStack(e.stack || ''), 1800), fp = fingerprint(message, stack);
   const day = new Date().toISOString().slice(0, 10), sent = read<Record<string, string>>(SK, {});
   const key = fp + '@' + build;
   if (sent[key] === day) return;
@@ -288,8 +306,10 @@ function hasPendingWork(q: Item[]): boolean {
   return q.some(it => (it.kind === 'feedback' ? !it.failed : reportsOn() && onWifi()));
 }
 
-function scheduleRetry() {
-  if (!ENDPOINT || retryTimer !== null || retryStep >= RETRY_DELAYS_MS.length) return;
+function scheduleRetry(fresh = false) {
+  if (!ENDPOINT || retryTimer !== null) return;
+  if (fresh && retryStep >= RETRY_DELAYS_MS.length) retryStep = 0;
+  if (retryStep >= RETRY_DELAYS_MS.length) return;
   const delay = RETRY_DELAYS_MS[retryStep++];
   retryTimer = setTimeout(() => {
     retryTimer = null;
@@ -311,12 +331,12 @@ export async function sendFeedback(text: string, topic: Feedback['topic'], withD
   };
   pushQueue(item);
   if (!ENDPOINT) return 'queued';
-  if (!navigator.onLine) { scheduleRetry(); return 'queued'; }
+  if (!navigator.onLine) { scheduleRetry(true); return 'queued'; }
   const k = itemKey(item);
   inFlight.add(k);
   let res: Response | null;
   try { res = await postItem(item); } finally { inFlight.delete(k); }
-  if (!res) { scheduleRetry(); return 'queued'; }
+  if (!res) { scheduleRetry(true); return 'queued'; }
   if (res.ok || res.status === 409) {
     updateQueue(cur => removeOne(cur, item));
     retryStep = 0;
@@ -327,7 +347,7 @@ export async function sendFeedback(text: string, topic: Feedback['topic'], withD
     updateQueue(cur => markFeedbackFailed(cur, item));
     return 'failed';
   }
-  scheduleRetry();
+  scheduleRetry(true);
   return 'queued';
 }
 
@@ -335,10 +355,10 @@ export async function sendFeedback(text: string, topic: Feedback['topic'], withD
 type Conn = { type?: string; saveData?: boolean };
 const onWifi = () => { const c = (navigator as unknown as { connection?: Conn }).connection; return !c || !c.type || c.type === 'wifi' || c.type === 'ethernet' || c.type === 'unknown'; };
 let busy = false;
-export async function flush() {
+export async function flush(fresh = false) {
   if (busy || !ENDPOINT) return;
   if (!navigator.onLine) {
-    if (hasPendingWork(pruneQueue(read<Item[]>(QK, [])))) scheduleRetry();
+    if (hasPendingWork(pruneQueue(read<Item[]>(QK, [])))) scheduleRetry(fresh);
     return;
   }
   busy = true;
@@ -367,7 +387,7 @@ export async function flush() {
     }
   } finally {
     busy = false;
-    if (retryNeeded && hasPendingWork(read<Item[]>(QK, []))) scheduleRetry();
+    if (retryNeeded && hasPendingWork(read<Item[]>(QK, []))) scheduleRetry(fresh);
     else if (!hasPendingWork(read<Item[]>(QK, []))) { clearRetryTimer(); retryStep = 0; }
   }
 }
