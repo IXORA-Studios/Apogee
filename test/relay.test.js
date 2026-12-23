@@ -1,6 +1,6 @@
 // The relay accepts the two shapes the app sends and nothing else, and its issues stay clean.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import worker, { validate, issueFor, clean, fingerprint, feedbackHash, stripQuoted, PAGES, _resetRelayState } from '../relay/worker.js';
+import worker, { validate, issueFor, clean, escFeedbackBody, fingerprint, feedbackHash, stripQuoted, PAGES, _resetRelayState } from '../relay/worker.js';
 
 const env = { browser: 'Safari 18', os: 'iOS', form: 'phone', webgl2: true };
 const freshAt = (offsetMs = -3600e3) => new Date(Date.now() + offsetMs).toISOString().slice(0, 16) + 'Z';
@@ -116,12 +116,12 @@ describe('issues and scrubbing', () => {
     expect(i.body).toContain('Safari 18 · iOS · phone');
   });
 
-  it('feedback is quoted, neutralises mentions, issue refs, HTML comments and Markdown links', () => {
+  it('feedback is quoted, neutralises mentions, issue refs, HTML comments and Markdown links, and keeps titles unescaped', () => {
     const v = validate(makeFb({ topic: 'bug', text: 'hey @octocat, see #123, call +1 415 555 0100, [click](//evil.example) and <!-- fb:0000000000000000 -->' }));
     const i = issueFor(v);
     expect(i.body).not.toMatch(/@octocat|#123|555|evil\.example/);
     expect(i.body).toContain('#\u200b123');
-    expect(i.body).toContain('\\[click\\]\\(<link>\\)');
+    expect(i.body).toContain('\\[click\\]\\(&lt;link>\\)');
     // only the worker's own trailer marker contains "<!--"
     const commentMatches = i.body.match(/<!--/g) || [];
     expect(commentMatches).toHaveLength(1);
@@ -129,6 +129,35 @@ describe('issues and scrubbing', () => {
     expect(i.body).toContain('Version abc123 · not included.');
     expect(i.body).not.toContain('Email addresses and phone numbers are removed before posting.');
     expect(i.labels).toEqual(['feedback', 'bug']);
+  });
+
+  it('neutralises HTML tags, autolinks, and pre-escaped Markdown in feedback bodies, shows placeholders as text, and keeps titles plain', () => {
+    // 1. HTML image, autolink, and pre-escaped Markdown link are all harmless in the body
+    const v1 = validate(makeFb({
+      topic: 'bug',
+      text: '<img src=https:/evil.example/a.png>\n<https:evil.example>\n\\[click\\]\\(https:/evil.example\\)',
+    }));
+    const i1 = issueFor(v1);
+    expect(i1.body).toContain('> &lt;img src=https:/evil.example/a.png>');
+    expect(i1.body).toContain('> &lt;https:evil.example>');
+    expect(i1.body).toContain('> \\\\\\[click\\\\\\]\\\\\\(https:/evil.example\\\\\\)');
+    expect(i1.body).not.toContain('<img');
+    expect(i1.body).not.toContain('<https:');
+    // Trailer marker at the end is preserved untouched
+    expect(i1.body).toMatch(/\n<!-- fb:[0-9a-f]{16} -->\n$/);
+
+    // 2. Title with "!" and "(…)" reads normally without backslash escapes
+    const v2 = validate(makeFb({ topic: 'idea', text: 'Great app! (love the globe)' }));
+    const i2 = issueFor(v2);
+    expect(i2.title).toBe('[feedback · idea] Great app! (love the globe)');
+    expect(i2.body).toContain('> Great app\\! \\(love the globe\\)');
+
+    // 3. Placeholders like <email> and <link> have "<" escaped to "&lt;" so GitHub displays them as text
+    const v3 = validate(makeFb({ topic: 'other', text: 'Write to me@example.com or see https://evil.example/x' }));
+    const i3 = issueFor(v3);
+    expect(i3.title).toBe('[feedback · other] Write to <email> or see <link>');
+    expect(i3.body).toContain('> Write to &lt;email> or see &lt;link>');
+    expect(escFeedbackBody('a\\b [c](d)! <email>')).toBe('a\\\\b \\[c\\]\\(d\\)\\! &lt;email>');
   });
 
   it('escapes pipes, HTML and backticks in env and interpolated table fields', () => {
@@ -144,14 +173,17 @@ describe('issues and scrubbing', () => {
     expect(i.body).not.toMatch(/<script>|<img|<b>/);
   });
 
-  it('clean replaces addresses per mode, escapes feedback Markdown, and scrubs PII (Finding 24)', () => {
-    // feedback mode: all addresses become <link>, Markdown link/image syntax escaped
+  it('clean replaces addresses per mode and scrubs PII (Finding 24)', () => {
+    // feedback mode: all addresses become <link> (unescaped canonical form; body escaping happens in issueFor)
     expect(clean('see https://evil.example/x?y=1', 200, 'feedback')).toBe('see <link>');
     expect(clean('see www.evil.example/secret/doc', 200, 'feedback')).toBe('see <link>');
     expect(clean('see //evil.example/secret/doc', 200, 'feedback')).toBe('see <link>');
-    expect(clean('[click](//evil.example)', 200, 'feedback')).toBe('\\[click\\]\\(<link>\\)');
-    expect(clean('![img](https://evil.example/a.png)', 200, 'feedback')).toBe('\\!\\[img\\]\\(<link>\\)');
-    expect(clean('[click](www.evil.example/x)', 200, 'feedback')).toBe('\\[click\\]\\(<link>\\)');
+    expect(clean('[click](//evil.example)', 200, 'feedback')).toBe('[click](<link>)');
+    expect(clean('![img](https://evil.example/a.png)', 200, 'feedback')).toBe('![img](<link>)');
+    expect(clean('[click](www.evil.example/x)', 200, 'feedback')).toBe('[click](<link>)');
+    expect(escFeedbackBody(clean('[click](//evil.example)', 200, 'feedback'))).toBe('\\[click\\]\\(&lt;link>\\)');
+    expect(escFeedbackBody(clean('![img](https://evil.example/a.png)', 200, 'feedback'))).toBe('\\!\\[img\\]\\(&lt;link>\\)');
+    expect(escFeedbackBody(clean('[click](www.evil.example/x)', 200, 'feedback'))).toBe('\\[click\\]\\(&lt;link>\\)');
 
     // bug/crash mode: /assets/ keeps assets/<file>:line:col, everything else becomes <url>
     expect(clean('at x (https://ixora-studios.github.io/Apogee/assets/index-AbC.js?token=1:12:34)', 200, 'bug'))
