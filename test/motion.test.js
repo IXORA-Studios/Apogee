@@ -1,7 +1,10 @@
 // @vitest-environment happy-dom
 // Cadence motion: Pearl drop for the "…" menu and slide + swipe-to-close for the About and Feedback sheets.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { h, render as preactRender } from 'preact';
 import motion, { buildPearlFrames, MORE_SQUASH_FRAMES, canStartSheetDrag, shouldCloseOnRelease, attachSheetDrag } from '../src/proto/motion.js';
+import { Logic } from '../src/proto/logic.js';
+import template from '../src/proto/template.js';
 import routes from '../src/proto/routes.js';
 import globe from '../src/proto/globe.js';
 import settings from '../src/proto/settings.js';
@@ -234,5 +237,486 @@ describe('Menu and sheet closing lifecycle (no stray pearl body or scrim)', () =
     expect(host.state.more).toBe(false);
     expect(host.state.moreClosing).toBe(false);
     expect(mockAnimate).not.toHaveBeenCalled();
+  });
+});
+
+describe('Findings 20 & 34: sheet/menu focus, keyboard navigation, and lifecycle races', () => {
+  const origRO = globalThis.ResizeObserver;
+  const origIO = globalThis.IntersectionObserver;
+  const origAnimate = HTMLElement.prototype.animate;
+
+  beforeEach(() => {
+    document.body.innerHTML = '';
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    HTMLElement.prototype.animate = origAnimate;
+    globalThis.ResizeObserver = origRO;
+    globalThis.IntersectionObserver = origIO;
+    document.body.innerHTML = '';
+  });
+
+  function makeSheetHost() {
+    document.body.innerHTML = `
+      <div class="ap">
+        <button class="xmore">More</button>
+        <input class="ext-input" type="text" />
+        <div class="sh-scrim about-scrim"></div>
+        <div class="glass sh-panel about-panel" role="dialog" aria-modal="true" tabindex="-1" style="outline:none">
+          <div class="sh-handle"></div>
+          <div class="sh-head"><button class="about-close">Close</button></div>
+          <button class="about-switch" role="switch">Crash reports</button>
+          <button class="about-done">Done</button>
+        </div>
+        <div class="sh-scrim fb-scrim"></div>
+        <div class="glass sh-panel fb-panel" role="dialog" aria-modal="true" tabindex="-1" style="outline:none">
+          <div class="sh-handle"></div>
+          <div class="sh-head"><button class="fb-close">Close</button></div>
+          <textarea class="fbta"></textarea>
+          <button class="fb-send">Send</button>
+        </div>
+      </div>`;
+    const rootEl = document.querySelector('.ap');
+    const moreBtnEl = document.querySelector('.xmore');
+    const extInput = document.querySelector('.ext-input');
+    const aboutScrim = document.querySelector('.about-scrim');
+    const aboutPanel = document.querySelector('.about-panel');
+    const fbScrim = document.querySelector('.fb-scrim');
+    const fbPanel = document.querySelector('.fb-panel');
+    Object.defineProperty(aboutPanel, 'offsetHeight', { value: 400, configurable: true });
+    Object.defineProperty(fbPanel, 'offsetHeight', { value: 400, configurable: true });
+
+    const syncClasses = state => {
+      aboutScrim.classList.toggle('on', !!state.aboutIn);
+      aboutPanel.classList.toggle('on', !!state.aboutIn);
+      aboutPanel.classList.toggle('closing', !!state.aboutClosing);
+      fbScrim.classList.toggle('on', !!state.fbIn);
+      fbPanel.classList.toggle('on', !!state.fbIn);
+      fbPanel.classList.toggle('closing', !!state.fbClosing);
+    };
+
+    const host = Object.assign({
+      state: {
+        more: false, moreIn: false, moreClosing: false,
+        about: false, aboutIn: false, aboutClosing: false,
+        fb: false, fbIn: false, fbClosing: false,
+      },
+      rootEl,
+      moreBtnEl,
+      motionOn: () => true,
+      setState(patch, cb) {
+        Object.assign(this.state, patch);
+        syncClasses(this.state);
+        if (cb) cb();
+      },
+    }, motion);
+
+    host.sheetScrimRef('about')(aboutScrim);
+    host.sheetPanelRef('about')(aboutPanel);
+    host.sheetScrimRef('fb')(fbScrim);
+    host.sheetPanelRef('fb')(fbPanel);
+
+    return { host, moreBtnEl, extInput, aboutScrim, aboutPanel, fbScrim, fbPanel };
+  }
+
+  it('focuses the sheet panel itself (not the textarea), traps Tab inside, and closes the other sheet on open', () => {
+    const { host, moreBtnEl, fbPanel, aboutPanel } = makeSheetHost();
+    moreBtnEl.focus();
+
+    // Open Feedback: panel gets focus, NOT textarea (so phone keyboard doesn't jump up)
+    host.openFb();
+    expect(document.activeElement).toBe(fbPanel);
+    expect(fbPanel.getAttribute('tabindex')).toBe('-1');
+    expect(fbPanel.style.outlineStyle).toBe('none');
+    expect(document.activeElement).not.toBe(fbPanel.querySelector('.fbta'));
+
+    const fbClose = fbPanel.querySelector('.fb-close');
+    const fbSend = fbPanel.querySelector('.fb-send');
+
+    // Tab from panel goes to first focusable control
+    fbPanel.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(fbClose);
+
+    // Shift+Tab from first wraps to last
+    fbClose.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(fbSend);
+
+    // Tab from last wraps back to first
+    fbSend.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(fbClose);
+
+    // Opening About while Feedback is open closes Feedback and focuses About panel
+    host.openAbout();
+    expect(host.state.about).toBe(true);
+    expect(host.state.fb).toBe(false);
+    expect(host.state.fbClosing).toBe(true);
+    expect(document.activeElement).toBe(aboutPanel);
+
+    // Finish Feedback close -> must NOT steal focus away from About panel
+    vi.advanceTimersByTime(500);
+    expect(host.state.fbClosing).toBe(false);
+    expect(document.activeElement).toBe(aboutPanel);
+
+    // Tab stays trapped inside About panel
+    const aboutClose = aboutPanel.querySelector('.about-close');
+    const aboutDone = aboutPanel.querySelector('.about-done');
+    aboutPanel.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(aboutDone);
+    aboutDone.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(aboutClose);
+
+    host.cleanupMotion();
+  });
+
+  it('reopening a closing sheet five times leaves no extra transitionend listeners', () => {
+    const { host, aboutPanel, aboutScrim } = makeSheetHost();
+    let panelActive = 0, scrimActive = 0, maxPanelActive = 0, maxScrimActive = 0;
+
+    const origPanelAdd = aboutPanel.addEventListener.bind(aboutPanel);
+    const origPanelRem = aboutPanel.removeEventListener.bind(aboutPanel);
+    vi.spyOn(aboutPanel, 'addEventListener').mockImplementation((type, fn, opts) => {
+      if (type === 'transitionend') { panelActive++; maxPanelActive = Math.max(maxPanelActive, panelActive); }
+      return origPanelAdd(type, fn, opts);
+    });
+    vi.spyOn(aboutPanel, 'removeEventListener').mockImplementation((type, fn, opts) => {
+      if (type === 'transitionend') panelActive--;
+      return origPanelRem(type, fn, opts);
+    });
+
+    const origScrimAdd = aboutScrim.addEventListener.bind(aboutScrim);
+    const origScrimRem = aboutScrim.removeEventListener.bind(aboutScrim);
+    vi.spyOn(aboutScrim, 'addEventListener').mockImplementation((type, fn, opts) => {
+      if (type === 'transitionend') { scrimActive++; maxScrimActive = Math.max(maxScrimActive, scrimActive); }
+      return origScrimAdd(type, fn, opts);
+    });
+    vi.spyOn(aboutScrim, 'removeEventListener').mockImplementation((type, fn, opts) => {
+      if (type === 'transitionend') scrimActive--;
+      return origScrimRem(type, fn, opts);
+    });
+
+    host.openAbout();
+    vi.advanceTimersByTime(500);
+    expect(panelActive).toBe(0);
+    expect(scrimActive).toBe(0);
+
+    for (let i = 0; i < 5; i++) {
+      host.closeAbout();
+      expect(host.state.aboutClosing).toBe(true);
+      vi.advanceTimersByTime(100); // mid-close, well before 460 ms
+      host.openAbout();
+      expect(host.state.about).toBe(true);
+      expect(host.state.aboutClosing).toBe(false);
+      vi.advanceTimersByTime(100);
+    }
+
+    // Never accumulated extra listeners across the 5 reopen cycles
+    expect(maxPanelActive).toBeLessThanOrEqual(1);
+    expect(maxScrimActive).toBeLessThanOrEqual(1);
+
+    // Let close finish cleanly -> zero listeners remain
+    host.closeAbout();
+    vi.advanceTimersByTime(500);
+    expect(panelActive).toBe(0);
+    expect(scrimActive).toBe(0);
+    expect(host.state.about).toBe(false);
+    expect(host.state.aboutClosing).toBe(false);
+
+    host.cleanupMotion();
+  });
+
+  it('Escape during an active drag cancels the drag, ignores further pointer events, and ends closed', () => {
+    const { host, aboutPanel, aboutScrim } = makeSheetHost();
+    host.openAbout();
+    vi.advanceTimersByTime(500);
+    expect(aboutPanel.style.pointerEvents).toBe('');
+
+    const pe = (type, clientY, pointerId = 7) =>
+      new PointerEvent(type, { bubbles: true, clientY, pointerType: 'mouse', pointerId, button: 0 });
+    const handle = aboutPanel.querySelector('.sh-handle');
+
+    // Start dragging down 80 px
+    handle.dispatchEvent(pe('pointerdown', 100));
+    aboutPanel.dispatchEvent(pe('pointermove', 180));
+    expect(aboutPanel.style.transform).toBe('translate(-50%, 80px)');
+    expect(aboutPanel.style.transition).toBe('none');
+
+    // Escape closes the sheet mid-drag (calls closeAbout -> _closePanel('about', false))
+    host.closeAbout();
+    expect(host.state.about).toBe(false);
+    expect(host.state.aboutClosing).toBe(true);
+    expect(aboutPanel.style.transform).toBe('');
+    expect(aboutPanel.style.transition).toBe('');
+    expect(aboutScrim.style.opacity).toBe('');
+    expect(aboutPanel.style.pointerEvents).toBe('none');
+
+    // Further pointermove and pointerup during close are ignored
+    aboutPanel.dispatchEvent(pe('pointermove', 260));
+    expect(aboutPanel.style.transform).toBe('');
+    aboutPanel.dispatchEvent(pe('pointerup', 260));
+    expect(aboutPanel.style.transform).toBe('');
+
+    // Close finishes cleanly
+    vi.advanceTimersByTime(500);
+    expect(host.state.about).toBe(false);
+    expect(host.state.aboutIn).toBe(false);
+    expect(host.state.aboutClosing).toBe(false);
+
+    host.cleanupMotion();
+  });
+
+  it('ignores a drag in attachSheetDrag once the sheet gains .closing', () => {
+    document.body.innerHTML = `<div class="sh-scrim on"></div><div class="sh-panel on"><div class="sh-handle"></div></div>`;
+    const sheet = document.querySelector('.sh-panel');
+    const scrim = document.querySelector('.sh-scrim');
+    Object.defineProperty(sheet, 'offsetHeight', { value: 400, configurable: true });
+    const onClose = vi.fn();
+    const detach = attachSheetDrag(sheet, () => scrim, onClose, () => true);
+
+    const pe = (type, clientY) =>
+      new PointerEvent(type, { bubbles: true, clientY, pointerType: 'mouse', pointerId: 3, button: 0 });
+    const handle = sheet.querySelector('.sh-handle');
+
+    handle.dispatchEvent(pe('pointerdown', 100));
+    sheet.dispatchEvent(pe('pointermove', 170));
+    expect(sheet.style.transform).toBe('translate(-50%, 70px)');
+
+    // Sheet starts closing while pointer is still moving
+    sheet.classList.add('closing');
+    sheet.dispatchEvent(pe('pointermove', 300));
+    expect(sheet.style.transform).toBe('');
+    expect(scrim.style.opacity).toBe('');
+    sheet.dispatchEvent(pe('pointerup', 300));
+    expect(onClose).not.toHaveBeenCalled();
+
+    detach();
+  });
+
+  it('supports menu ArrowDown, ArrowUp, Home, End, Tab-to-close, immediate keyboard focus, and pointer-events gating', () => {
+    document.body.innerHTML = `
+      <div class="ap">
+        <header>
+          <button class="xmore">More</button>
+          <input class="ext-input" type="text" />
+          <div class="xmenu-scrim"></div>
+          <div class="xmenu" role="menu">
+            <div class="xmh">Appearance</div>
+            <button class="xrow" role="menuitemradio" tabindex="-1">Light</button>
+            <button class="xrow" role="menuitemradio" tabindex="-1">Dark</button>
+            <button class="xrow xphone" role="menuitem" tabindex="-1" style="display:none">Ambient</button>
+            <button class="xrow" role="menuitem" tabindex="-1">Feedback</button>
+            <button class="xrow" role="menuitem" tabindex="-1">About</button>
+          </div>
+        </header>
+      </div>`;
+    const rootEl = document.querySelector('.ap');
+    const menuEl = document.querySelector('.xmenu');
+    const moreBtnEl = document.querySelector('.xmore');
+    const rows = Array.from(menuEl.querySelectorAll('.xrow'));
+    const visible = [rows[0], rows[1], rows[3], rows[4]]; // rows[2] is display:none
+
+    menuEl.getBoundingClientRect = () => ({ left: 100, top: 62, width: 270, height: 300, right: 370, bottom: 362 });
+    moreBtnEl.getBoundingClientRect = () => ({ left: 320, top: 8, width: 44, height: 44, right: 364, bottom: 52 });
+
+    const fakeAnim = () => {
+      let resolve;
+      const finished = new Promise(r => { resolve = r; });
+      return { finished, playbackRate: 1, currentTime: 0, cancel: vi.fn(() => resolve()), _done: resolve };
+    };
+    HTMLElement.prototype.animate = vi.fn(() => fakeAnim());
+
+    const host = Object.assign({
+      state: { more: false, moreIn: false, moreClosing: false, about: false, fb: false },
+      rootEl, menuEl, moreBtnEl,
+      motionOn: () => true,
+      setState(patch, cb) { Object.assign(this.state, patch); if (cb) cb(); },
+    }, motion);
+
+    moreBtnEl.focus();
+    // Keyboard open focuses the first visible item AT ONCE (no 380 ms delay)
+    host.openMore(true);
+    expect(document.activeElement).toBe(visible[0]);
+    // Controls cannot be pressed while the Pearl drop is still opening
+    expect(menuEl.style.pointerEvents).toBe('none');
+
+    // ArrowDown steps through visible items, skipping display:none
+    menuEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(visible[1]);
+    menuEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(visible[2]); // skipped hidden .xphone row
+
+    // End jumps to last, ArrowDown wraps to first
+    menuEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(visible[3]);
+    menuEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(visible[0]);
+
+    // ArrowUp from first wraps to last, Home jumps back to first
+    menuEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(visible[3]);
+    menuEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(visible[0]);
+
+    // Once opening animation completes, pointer-events is unlocked
+    vi.advanceTimersByTime(1300);
+    expect(menuEl.style.pointerEvents).toBe('');
+
+    // Tab closes the menu and disables pointer-events from the start of closing
+    menuEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    expect(host.state.more).toBe(false);
+    expect(host.state.moreClosing).toBe(true);
+    expect(menuEl.style.pointerEvents).toBe('none');
+
+    vi.advanceTimersByTime(1000);
+    expect(host.state.moreClosing).toBe(false);
+    host.cleanupMotion();
+  });
+
+  it('does not steal focus from a field clicked during sheet or menu close, and restores focus otherwise', () => {
+    const { host, moreBtnEl, extInput, aboutPanel } = makeSheetHost();
+
+    // 1. Focus stays inside sheet during close -> returns to opener
+    moreBtnEl.focus();
+    host.openAbout();
+    vi.advanceTimersByTime(500);
+    expect(document.activeElement).toBe(aboutPanel);
+    host.closeAbout();
+    vi.advanceTimersByTime(500);
+    expect(document.activeElement).toBe(moreBtnEl);
+
+    // 2. User focuses an external field during sheet close -> focus is NOT stolen
+    host.openAbout();
+    vi.advanceTimersByTime(500);
+    host.closeAbout();
+    expect(host.state.aboutClosing).toBe(true);
+    extInput.focus();
+    expect(document.activeElement).toBe(extInput);
+    vi.advanceTimersByTime(500);
+    expect(host.state.aboutClosing).toBe(false);
+    expect(document.activeElement).toBe(extInput);
+
+    // 3. Same guard for menu close
+    document.body.innerHTML = `
+      <div class="ap">
+        <header>
+          <button class="xmore">More</button>
+          <input class="ext-input" type="text" />
+          <div class="xmenu" role="menu"><button class="xrow" role="menuitem" tabindex="-1">About</button></div>
+        </header>
+      </div>`;
+    const menuEl = document.querySelector('.xmenu');
+    const btn = document.querySelector('.xmore');
+    const ext2 = document.querySelector('.ext-input');
+    menuEl.getBoundingClientRect = () => ({ left: 100, top: 62, width: 270, height: 200, right: 370, bottom: 262 });
+    btn.getBoundingClientRect = () => ({ left: 320, top: 8, width: 44, height: 44, right: 364, bottom: 52 });
+    const fakeAnim = () => {
+      let resolve;
+      const finished = new Promise(r => { resolve = r; });
+      return { finished, playbackRate: 1, currentTime: 0, cancel: vi.fn(() => resolve()) };
+    };
+    HTMLElement.prototype.animate = vi.fn(() => fakeAnim());
+
+    const mHost = Object.assign({
+      state: { more: false, moreIn: false, moreClosing: false, about: false, fb: false },
+      rootEl: document.querySelector('.ap'), menuEl, moreBtnEl: btn,
+      motionOn: () => true,
+      setState(patch, cb) { Object.assign(this.state, patch); if (cb) cb(); },
+    }, motion);
+
+    btn.focus();
+    mHost.openMore(true);
+    vi.advanceTimersByTime(1300);
+    mHost.closeMore();
+    ext2.focus();
+    vi.advanceTimersByTime(1000);
+    expect(document.activeElement).toBe(ext2);
+    mHost.cleanupMotion();
+  });
+
+  it('blocks sheet controls with pointer-events: none while opening and closing, unlocking when visible', () => {
+    const { host, aboutPanel, aboutScrim } = makeSheetHost();
+
+    host.openAbout();
+    expect(aboutPanel.style.pointerEvents).toBe('none');
+
+    // Simulate opening transitionend on transform
+    vi.advanceTimersByTime(20); // run rAF
+    expect(aboutPanel.style.pointerEvents).toBe('none');
+    const te = new Event('transitionend');
+    Object.defineProperty(te, 'propertyName', { value: 'transform' });
+    aboutPanel.dispatchEvent(te);
+    expect(aboutPanel.style.pointerEvents).toBe('');
+
+    // Start closing -> pointer-events immediately none on panel and scrim
+    host.closeAbout();
+    expect(aboutPanel.style.pointerEvents).toBe('none');
+    expect(aboutScrim.style.pointerEvents).toBe('none');
+
+    vi.advanceTimersByTime(500);
+    host.cleanupMotion();
+  });
+
+  it('renders About, Feedback, and More menu cleanly with no console errors at 390, 768, and 1280 in light and dark', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    globalThis.ResizeObserver = class { observe() {} disconnect() {} };
+    globalThis.IntersectionObserver = class { observe() {} disconnect() {} };
+    const flush = async () => { await Promise.resolve(); await Promise.resolve(); };
+
+    for (const width of [390, 768, 1280]) {
+      for (const dark of [false, true]) {
+        Object.defineProperty(window, 'innerWidth', { value: width, configurable: true });
+        const box = document.createElement('div');
+        document.body.appendChild(box);
+        let inst = null;
+        class App extends Logic {
+          constructor(p) { super(p); inst = this; }
+          render() { return template(this.renderVals()); }
+        }
+        preactRender(h(App, { tab: 'Now', dark, scenario: 'Hours out (confirmed)', motion: false }), box);
+        expect(inst).toBeTruthy();
+
+        // Open More menu via keyboard -> focuses first visible item immediately
+        inst.openMore(true);
+        await flush();
+        const menu = box.querySelector('.xmenu');
+        expect(menu).toBeTruthy();
+        const items = menu.querySelectorAll('button.xrow');
+        expect(items.length).toBeGreaterThan(0);
+        for (const it of items) expect(it.getAttribute('tabindex')).toBe('-1');
+        expect(document.activeElement).toBe(items[0]);
+
+        // Open Feedback sheet from menu -> closes menu, focuses panel not textarea
+        inst.openFb();
+        await flush();
+        const fbPanel = box.querySelector('.sh-panel[aria-label="Send feedback"]');
+        expect(fbPanel).toBeTruthy();
+        expect(fbPanel.getAttribute('tabindex')).toBe('-1');
+        expect(fbPanel.style.outlineStyle).toBe('none');
+        expect(document.activeElement).toBe(fbPanel);
+        expect(document.activeElement).not.toBe(fbPanel.querySelector('textarea'));
+
+        // Open About sheet -> closes Feedback sheet, focuses About panel
+        inst.openAbout();
+        await flush();
+        expect(box.querySelector('.sh-panel[aria-label="Send feedback"]')).toBeNull();
+        const aboutPanel = box.querySelector('.sh-panel[aria-label="About Apogee"]');
+        expect(aboutPanel).toBeTruthy();
+        expect(aboutPanel.getAttribute('tabindex')).toBe('-1');
+        expect(aboutPanel.style.outlineStyle).toBe('none');
+        expect(document.activeElement).toBe(aboutPanel);
+
+        // Close About via real window Escape key
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        await flush();
+        expect(box.querySelector('.sh-panel')).toBeNull();
+
+        preactRender(null, box);
+        box.remove();
+      }
+    }
+
+    expect(errSpy).not.toHaveBeenCalled();
   });
 });

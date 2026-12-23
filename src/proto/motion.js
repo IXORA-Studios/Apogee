@@ -62,6 +62,14 @@ export function attachSheetDrag(sheet, getScrim, onClose, motionOn) {
     if (sc) sc.style.opacity = '';
   };
 
+  const cancelDrag = (clearStyles = true) => {
+    const d = drag;
+    drag = null;
+    if (!d || !d.active) return;
+    try { sheet.releasePointerCapture(d.id); } catch (err) { /* ignore */ }
+    if (clearStyles) springBack();
+  };
+
   const onDown = e => {
     if (e.button && e.button !== 0) return;
     if (sheet.classList.contains('closing')) return;
@@ -72,6 +80,7 @@ export function attachSheetDrag(sheet, getScrim, onClose, motionOn) {
 
   const onMove = e => {
     if (!drag || e.pointerId !== drag.id) return;
+    if (sheet.classList.contains('closing')) { cancelDrag(true); return; }
     const dy = e.clientY - drag.y0;
     if (!drag.active) {
       if (dy <= -8) { drag = null; return; }
@@ -98,6 +107,7 @@ export function attachSheetDrag(sheet, getScrim, onClose, motionOn) {
     const d = drag; drag = null;
     if (!d.active) return;
     try { sheet.releasePointerCapture(d.id); } catch (err) { /* ignore */ }
+    if (sheet.classList.contains('closing')) { springBack(); return; }
     if (e.type === 'pointercancel') { springBack(); return; }
     const dt = Math.max(1, performance.now() - d.t0);
     if (shouldCloseOnRelease(d.dy, dt)) {
@@ -116,7 +126,7 @@ export function attachSheetDrag(sheet, getScrim, onClose, motionOn) {
   sheet.addEventListener('pointermove', onMove, { passive: true });
   sheet.addEventListener('pointerup', onEnd, { passive: true });
   sheet.addEventListener('pointercancel', onEnd, { passive: true });
-  return () => {
+  const detach = () => {
     drag = null;
     sheet.removeEventListener('scroll', syncTop);
     sheet.removeEventListener('pointerdown', onDown);
@@ -124,6 +134,8 @@ export function attachSheetDrag(sheet, getScrim, onClose, motionOn) {
     sheet.removeEventListener('pointerup', onEnd);
     sheet.removeEventListener('pointercancel', onEnd);
   };
+  detach.cancel = cancelDrag;
+  return detach;
 }
 
 function makePearl(F) {
@@ -144,8 +156,66 @@ function visibleMenuChildren(menu) {
   });
 }
 
+const MENU_ITEM_SEL = '[role="menuitemradio"], [role="menuitem"], button';
+const FOCUSABLE_SEL = 'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+function isVisibleEl(el) {
+  if (!el || el.disabled || el.hasAttribute('disabled') || el.getAttribute('aria-hidden') === 'true') return false;
+  try {
+    const cs = getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+  } catch (e) {}
+  return true;
+}
+
+function visibleMenuItems(menu) {
+  if (!menu) return [];
+  return Array.from(menu.querySelectorAll(MENU_ITEM_SEL)).filter(isVisibleEl);
+}
+
 function firstMenuItem(menu) {
-  return menu && menu.querySelector('[role="menuitemradio"], [role="menuitem"], button');
+  return visibleMenuItems(menu)[0] || null;
+}
+
+function focusableIn(container) {
+  if (!container) return [];
+  return Array.from(container.querySelectorAll(FOCUSABLE_SEL)).filter(isVisibleEl);
+}
+
+/** True only if focus is still inside the closing surface or fell to the page body. */
+function canRestoreFocus(container) {
+  const act = document.activeElement;
+  if (!act || act === document.body || act === document.documentElement) return true;
+  return !!(container && container.contains(act));
+}
+
+function attachSheetTrap(panel) {
+  const onKey = e => {
+    if (e.key !== 'Tab' || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!panel.isConnected) return;
+    const items = focusableIn(panel);
+    if (!items.length) {
+      e.preventDefault();
+      try { panel.focus({ preventScroll: true }); } catch (err) {}
+      return;
+    }
+    const first = items[0], last = items[items.length - 1];
+    const cur = document.activeElement;
+    if (!panel.contains(cur) || cur === panel) {
+      e.preventDefault();
+      (e.shiftKey ? last : first).focus({ preventScroll: true });
+      return;
+    }
+    if (e.shiftKey && cur === first) {
+      e.preventDefault();
+      last.focus({ preventScroll: true });
+    } else if (!e.shiftKey && cur === last) {
+      e.preventDefault();
+      first.focus({ preventScroll: true });
+    }
+  };
+  document.addEventListener('keydown', onKey, true);
+  return () => document.removeEventListener('keydown', onKey, true);
 }
 
 export default {
@@ -171,6 +241,7 @@ export default {
   },
   _mDetachOff() {
     if (this._mOff) { document.removeEventListener('pointerdown', this._mOff, true); this._mOff = null; }
+    if (this._mKey) { document.removeEventListener('keydown', this._mKey, true); this._mKey = null; }
   },
 
   toggleMore(e) {
@@ -196,24 +267,55 @@ export default {
       document.addEventListener('pointerdown', off, true);
     }, 0);
 
+    const onMenuKey = e => {
+      if (!this.state.more || this.state.moreClosing) return;
+      const menu = this.menuEl;
+      if (!menu || !menu.isConnected) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'Tab') {
+        this.closeMore({ returnFocus: false });
+        return;
+      }
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Home' && e.key !== 'End') return;
+      const items = visibleMenuItems(menu);
+      if (!items.length) return;
+      e.preventDefault();
+      const idx = items.indexOf(document.activeElement);
+      let next = 0;
+      if (e.key === 'Home') next = 0;
+      else if (e.key === 'End') next = items.length - 1;
+      else if (e.key === 'ArrowDown') next = idx < 0 ? 0 : (idx + 1) % items.length;
+      else if (e.key === 'ArrowUp') next = idx < 0 ? items.length - 1 : (idx - 1 + items.length) % items.length;
+      items[next].focus({ preventScroll: true });
+    };
+    this._mKey = onMenuKey;
+    document.addEventListener('keydown', onMenuKey, true);
+
     const moves = this.motionOn();
     this.setState({ more: true, moreIn: !moves, moreClosing: false }, () => {
       if (tok !== this._mTok) return;
       const menu = this.menuEl, btn = this.moreBtnEl;
       if (!menu) return;
+      if (byKey) {
+        const first = firstMenuItem(menu);
+        first && first.focus({ preventScroll: true });
+      }
       if (!moves || !menu.animate) {
+        menu.style.pointerEvents = '';
         this._mPhase = 'open';
-        if (byKey) { const first = firstMenuItem(menu); first && first.focus({ preventScroll: true }); }
         return;
       }
       const F = menu.getBoundingClientRect();
       const T = btn ? btn.getBoundingClientRect() : F;
       if (!F.width || !F.height) {
+        menu.style.pointerEvents = '';
         this.setState({ moreIn: true });
         this._mPhase = 'open';
-        if (byKey) { const first = firstMenuItem(menu); first && first.focus({ preventScroll: true }); }
         return;
       }
+
+      // Block pointer activation while the Pearl drop is running and the menu is still invisible
+      menu.style.pointerEvents = 'none';
 
       // scrim transitions 0 -> 1 over .4s ease
       void menu.offsetWidth;
@@ -244,20 +346,12 @@ export default {
       const finishOpen = () => {
         if (tok !== this._mTok || this._mPhase !== 'opening') return;
         this._mPhase = 'open';
+        menu.style.pointerEvents = '';
         this._mRemovePearl();
         this._mCancelAnims();
       };
       Promise.allSettled(all.map(a => a.finished)).then(finishOpen);
       this._mAddTimer(finishOpen, lastEnd + 80);
-
-      if (byKey) {
-        this._mAddTimer(() => {
-          if (tok === this._mTok && this.state.more && !this.state.moreClosing) {
-            const first = firstMenuItem(menu);
-            first && first.focus({ preventScroll: true });
-          }
-        }, 380);
-      }
     });
   },
 
@@ -266,6 +360,7 @@ export default {
     if (!this.state.more) return;
     this._mDetachOff();
     const menu = this.menuEl, btn = this.moreBtnEl;
+    if (menu) menu.style.pointerEvents = 'none';
     const hadFocus = !!(returnFocus && menu && menu.contains(document.activeElement));
 
     if (!this.motionOn() || !menu || !menu.animate) {
@@ -274,8 +369,11 @@ export default {
       this._mCancelAnims();
       this._mRemovePearl();
       this._mPhase = 'idle';
+      const shouldRestore = hadFocus && canRestoreFocus(menu);
       this.setState({ more: false, moreIn: false, moreClosing: false }, () => {
-        if (hadFocus && btn && btn.isConnected) btn.focus({ preventScroll: true });
+        if (shouldRestore && canRestoreFocus(menu) && !this.state.about && !this.state.fb && btn && btn.isConnected) {
+          btn.focus({ preventScroll: true });
+        }
       });
       return;
     }
@@ -294,9 +392,12 @@ export default {
       this._mCancelAnims();
       this._mRemovePearl();
       this._mPhase = 'idle';
-      const refocus = (hadFocus || !!(returnFocus && this.menuEl && this.menuEl.contains(document.activeElement))) && !this.state.about && !this.state.fb;
+      const curMenu = this.menuEl;
+      const refocus = returnFocus && (hadFocus || !!(curMenu && curMenu.contains(document.activeElement))) && canRestoreFocus(curMenu) && !this.state.about && !this.state.fb;
       this.setState({ moreClosing: false }, () => {
-        if (refocus && btn && btn.isConnected) btn.focus({ preventScroll: true });
+        if (refocus && canRestoreFocus(curMenu) && !this.state.about && !this.state.fb && btn && btn.isConnected) {
+          btn.focus({ preventScroll: true });
+        }
       });
     };
 
@@ -365,6 +466,8 @@ export default {
       this._shEl = { about: null, fb: null };
       this._shScrim = { about: null, fb: null };
       this._shDragOff = { about: null, fb: null };
+      this._shTransOff = { about: null, fb: null };
+      this._shTrapOff = { about: null, fb: null };
       this._shRefFns = {};
       this._shScrimFns = {};
     }
@@ -375,6 +478,10 @@ export default {
     return this._shRefFns[kind] || (this._shRefFns[kind] = n => {
       if (n === this._shEl[kind]) return;
       if (this._shDragOff[kind]) { this._shDragOff[kind](); this._shDragOff[kind] = null; }
+      if (!n) {
+        if (this._shTransOff[kind]) { this._shTransOff[kind](); this._shTransOff[kind] = null; }
+        if (this._shTrapOff[kind]) { this._shTrapOff[kind](); this._shTrapOff[kind] = null; }
+      }
       this._shEl[kind] = n;
       if (n) {
         this._shDragOff[kind] = attachSheetDrag(
@@ -394,31 +501,108 @@ export default {
 
   _openPanel(kind, extra = {}) {
     this._shInit();
+    const other = kind === 'about' ? 'fb' : 'about';
     const act = document.activeElement;
     const fromMenu = !!(act && this.menuEl && this.menuEl.contains(act));
-    this._shFocus[kind] = fromMenu ? (this.moreBtnEl || null) : (act && act !== document.body ? act : null);
+    const fromOther = !!(act && this._shEl[other] && this._shEl[other].contains(act));
+    const fromSelf = !!(act && this._shEl[kind] && this._shEl[kind].contains(act));
+    const wasClosing = !!(this.state[kind + 'Closing'] && this._shEl[kind] && this._shEl[kind].isConnected);
+    if (!fromSelf && !(wasClosing && (!act || act === document.body || act === document.documentElement))) {
+      this._shFocus[kind] = fromMenu
+        ? (this.moreBtnEl || null)
+        : fromOther
+          ? (this._shFocus[other] || this.moreBtnEl || null)
+          : (act && act !== document.body && act !== document.documentElement ? act : null);
+    }
+
+    // Opening one sheet closes the other without letting it steal focus back
+    if (this.state[other] || this.state[other + 'Closing']) {
+      this._shFocus[other] = null;
+      if (this.state[other]) this._closePanel(other, false);
+    }
 
     // Run menu close and sheet open simultaneously when opened from inside the menu
     if (this.state.more) this.closeMore({ returnFocus: false });
 
     const tok = ++this._shTok[kind];
     clearTimeout(this._shTimers[kind]);
+    if (this._shTransOff[kind]) { this._shTransOff[kind](); this._shTransOff[kind] = null; }
+    if (this._shTrapOff[kind]) { this._shTrapOff[kind](); this._shTrapOff[kind] = null; }
+    if (this._shDragOff[kind] && this._shDragOff[kind].cancel) this._shDragOff[kind].cancel(false);
 
     const el = this._shEl[kind], sc = this._shScrim[kind];
     if (el) { el.style.transition = ''; el.style.transform = ''; }
-    if (sc) { sc.style.transition = ''; sc.style.opacity = ''; }
+    if (sc) { sc.style.transition = ''; sc.style.opacity = ''; sc.style.pointerEvents = ''; }
+
+    const mountFocusAndTrap = panel => {
+      if (!panel) return;
+      if (!panel.hasAttribute('tabindex')) panel.setAttribute('tabindex', '-1');
+      try { panel.focus({ preventScroll: true }); } catch (e) {}
+      if (this._shTrapOff[kind]) this._shTrapOff[kind]();
+      this._shTrapOff[kind] = attachSheetTrap(panel);
+    };
 
     const moves = this.motionOn();
     if (!moves) {
-      this.setState({ [kind]: true, [kind + 'In']: true, [kind + 'Closing']: false, ...extra });
+      if (el) el.style.pointerEvents = '';
+      this.setState({ [kind]: true, [kind + 'In']: true, [kind + 'Closing']: false, ...extra }, () => {
+        if (tok !== this._shTok[kind]) return;
+        const panel = this._shEl[kind], scrim = this._shScrim[kind];
+        if (panel) panel.style.pointerEvents = '';
+        if (scrim) scrim.style.pointerEvents = '';
+        mountFocusAndTrap(panel);
+      });
       return;
     }
+
+    const armOpen = panel => {
+      if (!panel) return;
+      panel.style.pointerEvents = 'none';
+      const scrim = this._shScrim[kind];
+      if (scrim) scrim.style.pointerEvents = '';
+      let openDone = false;
+      const removeOpen = () => panel.removeEventListener('transitionend', onOpenEnd);
+      const unlock = () => {
+        if (openDone) return;
+        openDone = true;
+        clearTimeout(this._shTimers[kind]);
+        removeOpen();
+        if (this._shTransOff[kind] === removeOpen) this._shTransOff[kind] = null;
+        if (tok !== this._shTok[kind] || !this.state[kind]) return;
+        panel.style.pointerEvents = '';
+      };
+      const onOpenEnd = e => {
+        if (e.target === panel && e.propertyName === 'transform') unlock();
+      };
+      panel.addEventListener('transitionend', onOpenEnd);
+      this._shTransOff[kind] = removeOpen;
+      this._shTimers[kind] = setTimeout(unlock, 460);
+    };
+
+    if (wasClosing) {
+      if (el) el.style.pointerEvents = 'none';
+      this.setState({ [kind]: true, [kind + 'In']: true, [kind + 'Closing']: false, ...extra }, () => {
+        if (tok !== this._shTok[kind]) return;
+        const panel = this._shEl[kind];
+        armOpen(panel);
+        mountFocusAndTrap(panel);
+      });
+      return;
+    }
+
     this.setState({ [kind]: true, [kind + 'In']: false, [kind + 'Closing']: false, ...extra }, () => {
       if (tok !== this._shTok[kind]) return;
       const panel = this._shEl[kind];
-      if (panel) void panel.offsetHeight;
+      if (panel) {
+        panel.style.pointerEvents = 'none';
+        void panel.offsetHeight;
+        mountFocusAndTrap(panel);
+      }
       requestAnimationFrame(() => {
-        if (tok === this._shTok[kind] && this.state[kind]) this.setState({ [kind + 'In']: true });
+        if (tok !== this._shTok[kind] || !this.state[kind]) return;
+        const p = this._shEl[kind];
+        armOpen(p);
+        this.setState({ [kind + 'In']: true });
       });
     });
   },
@@ -428,24 +612,34 @@ export default {
     if (!this.state[kind]) return;
     const tok = ++this._shTok[kind];
     clearTimeout(this._shTimers[kind]);
+    if (this._shTransOff[kind]) { this._shTransOff[kind](); this._shTransOff[kind] = null; }
+    if (this._shTrapOff[kind]) { this._shTrapOff[kind](); this._shTrapOff[kind] = null; }
+    if (this._shDragOff[kind] && this._shDragOff[kind].cancel) this._shDragOff[kind].cancel(false);
 
     const el = this._shEl[kind], sc = this._shScrim[kind];
     const restoreFocus = () => {
       const f = this._shFocus[kind];
       this._shFocus[kind] = null;
+      if (!canRestoreFocus(el) || this.state.about || this.state.fb) return;
       if (f && f.isConnected && f.focus) { try { f.focus({ preventScroll: true }); } catch (e) {} }
     };
 
     if (!this.motionOn()) {
-      if (el) { el.style.transition = ''; el.style.transform = ''; }
-      if (sc) { sc.style.transition = ''; sc.style.opacity = ''; }
-      this.setState({ [kind]: false, [kind + 'In']: false, [kind + 'Closing']: false }, restoreFocus);
+      const shouldRestore = canRestoreFocus(el);
+      if (el) { el.style.transition = ''; el.style.transform = ''; el.style.pointerEvents = ''; }
+      if (sc) { sc.style.transition = ''; sc.style.opacity = ''; sc.style.pointerEvents = ''; }
+      this.setState({ [kind]: false, [kind + 'In']: false, [kind + 'Closing']: false }, () => {
+        if (shouldRestore) restoreFocus();
+      });
       return;
     }
 
+    if (el) el.style.pointerEvents = 'none';
+    if (sc) sc.style.pointerEvents = 'none';
+
     this.setState({ [kind]: false, [kind + 'In']: false, [kind + 'Closing']: true }, () => {
       if (tok !== this._shTok[kind]) return;
-      if (fromDrag && el) {
+      if (el && (fromDrag || el.style.transform || el.style.transition)) {
         el.style.transition = '';
         if (sc) sc.style.transition = '';
         void el.offsetWidth;
@@ -456,13 +650,21 @@ export default {
 
     let doneCalled = false;
     let panelDone = !el, scrimDone = !sc;
-    const finish = () => {
-      if (doneCalled || tok !== this._shTok[kind]) return;
-      doneCalled = true;
-      clearTimeout(this._shTimers[kind]);
+    const removeTrans = () => {
       if (el) el.removeEventListener('transitionend', onPanelEnd);
       if (sc) sc.removeEventListener('transitionend', onScrimEnd);
-      this.setState({ [kind + 'Closing']: false }, restoreFocus);
+    };
+    const finish = () => {
+      if (doneCalled) return;
+      doneCalled = true;
+      clearTimeout(this._shTimers[kind]);
+      removeTrans();
+      if (this._shTransOff[kind] === removeTrans) this._shTransOff[kind] = null;
+      if (tok !== this._shTok[kind]) return;
+      const shouldRestore = canRestoreFocus(el);
+      this.setState({ [kind + 'Closing']: false }, () => {
+        if (shouldRestore) restoreFocus();
+      });
     };
     const onPanelEnd = e => {
       if (e.target === el && e.propertyName === 'transform') { panelDone = true; if (scrimDone) finish(); }
@@ -472,6 +674,7 @@ export default {
     };
     if (el) el.addEventListener('transitionend', onPanelEnd);
     if (sc) sc.addEventListener('transitionend', onScrimEnd);
+    this._shTransOff[kind] = removeTrans;
     this._shTimers[kind] = setTimeout(finish, 460);
   },
 
@@ -490,6 +693,8 @@ export default {
       for (const k of ['about', 'fb']) {
         this._shTok[k]++;
         clearTimeout(this._shTimers[k]);
+        if (this._shTransOff[k]) { this._shTransOff[k](); this._shTransOff[k] = null; }
+        if (this._shTrapOff[k]) { this._shTrapOff[k](); this._shTrapOff[k] = null; }
         if (this._shDragOff[k]) { this._shDragOff[k](); this._shDragOff[k] = null; }
       }
     }
