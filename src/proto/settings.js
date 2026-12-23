@@ -79,7 +79,7 @@ export default {
     return { t: m > staleMin ? t + ' \u00b7 may be out of date' : t, stale: m > staleMin ? 'true' : 'false' };
   },
   say(t, ms = 2800) { if (/n\u2019t|n't|\bno\b|not |failed|blocked|couldn/i.test(t)) uiSound('error'); clearTimeout(this.nt); this.setState({ note: t }); this.nt = setTimeout(() => this.setState({ note: '' }), ms); },
-  async enterAmb() { this.setState({ amb: true, idle: false }); setTimeout(() => this.poke(), 0); try { if (this.rootEl && this.rootEl.requestFullscreen) await this.rootEl.requestFullscreen(); } catch (e) {} try { if (navigator.wakeLock) this.wake = await navigator.wakeLock.request('screen'); } catch (e) {} },
+  async enterAmb() { this.needTex(); this.setState({ amb: true, idle: false }); setTimeout(() => this.poke(), 0); try { if (this.rootEl && this.rootEl.requestFullscreen) await this.rootEl.requestFullscreen(); } catch (e) {} try { if (navigator.wakeLock) this.wake = await navigator.wakeLock.request('screen'); } catch (e) {} },
   exitAmb() { clearTimeout(this.idT); this.setState({ amb: false, idle: false }); try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {} this.releaseWake(); },
   releaseWake() { try { this.wake && this.wake.release(); } catch (e) {} this.wake = null; },
 };

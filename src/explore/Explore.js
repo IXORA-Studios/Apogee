@@ -9,6 +9,7 @@ import { model, get, onModel, loadFleet, launchesOf, fleetOf, variantsOf, statsO
 import { go, onRoute, setHash, explorePath, openSearch } from '../nav.js';
 import { statusOf, whenOf, titleOf, subOf } from '../launch/LaunchesTab.js';
 import { launchById } from '../sky/launches';
+import { needCatalog } from '../sky/catalog';
 import { getHome } from '../sky/passes';
 import { logo, hasLogo, hasMark, monogram, LOGO } from './logos.js';
 import { companyFlights, flightsOf, onArchive, archiveIndex } from '../launch/archive.js';
@@ -98,7 +99,7 @@ export class Explore extends Component {
       if (o.status === 'crewed') { const c = crewOf(o); return { text: (c && c.crew != null ? c.crew : '—') + ' aboard', cut: 'lit' }; }
       return { text: o.status === 'retired' ? (o.from + '–' + o.to) : (o.net || 'Planned'), cut: o.status === 'retired' ? '' : 'pearl' };
     }
-    if (o.group2) { const n = satCount(o.group2); return n ? { text: fmtN(n) + ' up', cut: 'lit' } : null; }
+    if (o.group2) { if (this.state.path) needCatalog(); const n = satCount(o.group2); return n ? { text: fmtN(n) + ' up', cut: 'lit' } : null; }
     if (o.deep) { const d = deep(o.deep); return { text: lightWords(d.light) + ' away', cut: 'pearl' }; }
     if (o.kind === 'mission' && o.year) return { text: 'Since ' + o.year, cut: 'pearl' };
     const { up } = launchesOf(o), l = up[0];
@@ -274,7 +275,7 @@ export class Explore extends Component {
       sub = [o.where, o.year ? 'since ' + o.year : ''].filter(Boolean).join(' · ');
       status = { cut: o.group2 ? 'lit' : 'pearl', word: o.group2 ? 'In orbit' : 'Active', detail: nextLine || o.where };
       if (o.osel) keys.push(this.key('Show on the globe', 'ic-globe', () => go({ tab: 'orbit', osel: o.osel }, from), !next));
-      if (o.group2) { const n = satCount(o.group2); if (n != null) facts = [['Working now', fmtN(n), 'tracked by CelesTrak'], ...facts.slice(0, 3)];
+      if (o.group2) { needCatalog(); const n = satCount(o.group2); if (n != null) facts = [['Working now', fmtN(n), 'tracked by CelesTrak'], ...facts.slice(0, 3)];
         const sh = shellsOf(o.group2); if (sh.length) blocks.push(this.block('Shells', html`<div class="lkv">${sh.map(x => html`<div><span class="mono">${fmtN(x.n)}</span><span>${x.label}<span class="xmut"> · ${x.sub}</span></span></div>`)}</div>`)); }
       if (o.deep) { const d = deep(o.deep), ld = 25.902e9;
         facts = [['From Earth', (d.exact ? '' : '≈ ') + (d.km / 1e9).toFixed(3), 'billion km'], ['Light time', lightWords(d.light), 'one way'], ...facts.slice(0, 2)];

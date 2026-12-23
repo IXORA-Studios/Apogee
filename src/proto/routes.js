@@ -1,6 +1,7 @@
 // The tabs, the address bar, Back, search and the titles: moving around the app.
 // Mixed into Logic (logic.js): `this` is the app.
 import { launchById } from '../sky/launches';
+import { needCatalog } from '../sky/catalog';
 import { getHome } from '../sky/passes';
 import { canInstall, install, isInstalled } from '../app-update';
 import { themePref, setTheme } from '../theme';
@@ -23,6 +24,7 @@ export default {
     if (document.title !== t) document.title = t;
   },
   openPath(id, from) {
+    needCatalog(); this.needTex();
     if ((this.state.tab || 'now') !== 'orbit') { this.saveTab(); this.setState({ ret: { tab: this.state.tab || 'now', hash: location.hash, scroll: this.scrollSnap(), label: from || this.placeLabel() } }); }
     this.lpS = null; this.setState({ tab: 'orbit', osel: 'L:' + id, follow: false, ddOpen: false }); setHash('#orbit'); this.lpFly = true; this.scrollTop(); this.gKick();
   },
@@ -48,6 +50,7 @@ export default {
       this.scrollTop(true); return;
     }
     this.saveTab(); if (id === 'explore') this.loadExplore();
+    if (id === 'now' || id === 'orbit') { needCatalog(); this.needTex(); }
     const s = this.stacks[id];
     setHash(s ? s.hash : ROOT_HASH[id]);
     if (this.state.more) this.closeMore({ returnFocus: false });
@@ -60,6 +63,7 @@ export default {
     const ret = cross ? { tab: cur, hash: location.hash, scroll: this.scrollSnap(), label: from || this.placeLabel() } : this.state.ret;
     if (cross) this.saveTab();
     if (dest === 'explore') this.loadExplore();
+    if (dest === 'now' || dest === 'orbit') { needCatalog(); this.needTex(); }
     if (dest === 'launches') { setHash(to.launch ? '#launch/' + to.launch : '#launches', !cross); if (!cross) try { dispatchEvent(new HashChangeEvent('hashchange')); } catch (e) {} }
     else if (dest === 'explore') { setHash(explorePath(to.path || ''), true); if (!cross) emitRoute(); }
     else if (dest === 'orbit') { setHash('#orbit'); }
@@ -74,6 +78,7 @@ export default {
   },
   backRet() {
     const r = this.state.ret; if (!r) return;
+    if (r.tab === 'now' || r.tab === 'orbit') { needCatalog(); this.needTex(); }
     this.saveTab(); setHash(r.hash || ROOT_HASH[r.tab]);
     this.setState({ tab: r.tab, ret: null });
     if (r.tab === 'launches') try { dispatchEvent(new HashChangeEvent('hashchange')); } catch (e) {}
@@ -95,6 +100,7 @@ export default {
     const b = el.getBoundingClientRect(); return { el, x: b.left, y: b.top, w: b.width, h: b.height, r: Math.min(b.height / 2, parseFloat(getComputedStyle(el).borderTopLeftRadius) || 12) };
   },
   openPal(scope) {
+    needCatalog();
     if (!this.state.pal) this.palFrom = this.palOrigin();
     if (this.state.more) this.closeMore({ returnFocus: false });
     if (!this.lazy.engine) { this.setState({ pal: true, palScope: scope || 'all' }); this.loadSearch().then(() => { if (this.state.pal) this.openPal(scope); }); return; }

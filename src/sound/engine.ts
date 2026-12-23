@@ -69,7 +69,7 @@ function netInfo(): NetInfo | null {
   try { return (navigator as unknown as { connection?: NetInfo }).connection || null; } catch { return null; }
 }
 function isSaveData(): boolean { return !!netInfo()?.saveData; }
-function isUnmetered(): boolean {
+export function isUnmetered(): boolean {
   const c = netInfo();
   if (!c || c.saveData) return false;
   return c.type === 'wifi' || c.type === 'ethernet';

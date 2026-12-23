@@ -16,7 +16,7 @@ export default {
   lpSel() { const id = String(this.state.osel || ''); if (!id.startsWith('L:')) return null; const lv = launchById(id.slice(2)), ar = archived(id.slice(2)), l = lv && ((lv.timeline || []).length || !ar) ? lv : ar || lv; if (!l) return null; // a past flight without a published plan replays from the archive's typical one
     if (!this.lpC || this.lpC.l !== l) this.lpC = { id: l.id, net: l.net, l, P: launchPath(l) };   /* any fresh copy of the launch (a new time, a new landing, a new plan) redraws its path */ return this.lpC.P ? this.lpC : null; },
   // replay mode: the side panel slides away and the replay panel takes the right of the globe
-  enterRp(s) { if (!this.lpSel()) return; this.rpStart = s; this.setState({ rpm: true, follow: true, gTouched: true, gmenu: false }); this.gKick(); },
+  enterRp(s) { this.needTex(); if (!this.lpSel()) return; this.rpStart = s; this.setState({ rpm: true, follow: true, gTouched: true, gmenu: false }); this.gKick(); },
    // follow: the globe keeps the rocket in view
   exitRp() { if (!this.state.rpm) return; replayIgnitionStop(); this.setState({ rpm: false, rpEpoch: (this.state.rpEpoch || 0) + 1 }); this.gKick(); },
   lpSetT(s, t0) { const v = Math.abs(s - ((Date.now() - t0) / 1000)) < 1 ? null : s; if ((v == null) !== (this.lpS == null) || (v != null && Math.abs(v - this.lpS) > 1e-3)) { const was = this.lpS; if (v != null && was != null) { const d = v - was; if (d > 0 && d < 2 && was < -3.2 && v >= -3.2) replayIgnition(v); else if (d < 0 || d > 30) replayIgnitionStop(); } else replayIgnitionStop(); this.lpS = v; this.gKick(); } },
@@ -194,7 +194,7 @@ export default {
   },
   gMode() { const m = this.state.gmode; return m || (this.rootEl && this.rootEl.classList.contains('dk') ? 'graphite' : 'ixora'); },
   gStart() {
-    if (this.gRun) return; this.gRun = true;
+    if (this.gRun) return; this.gRun = true; this.needTex();
     // fetch the near view's code while idle, so zooming in hands over at once
     if (!this.closePre) { this.closePre = true; const pre = () => import('../close/Close.js').catch(() => {}); (window.requestIdleCallback || (f => setTimeout(f, 1500)))(pre); } if (!this.gv) { this.gv = { lon: -30, lat: 22, t0: performance.now(), last: performance.now(), rev: 0 }; const o0 = String(this.state.osel || ''); if (o0 && o0 !== 'none' && o0 !== 'stl' && !o0.startsWith('g:')) this.gv.fly = true; } /* the first look turns to whatever is selected, so it is never on the far side */ this.gv.t0 = performance.now(); this.gv.rev = 1; this.gArrive = this.motionOn(); this.gv.touch = performance.now(); this.gK = '';
     // draws only when something changes: full rate under the hand, 24 a second for the idle turn (12 on low power), once a second when still, nothing off screen
@@ -211,6 +211,7 @@ export default {
   // watching a Starship flight up close. Opened by Shift-drag (or right-drag), by zooming past the flat globe's
   // closest, or by the focus key on a Starship flight; it hands back at the same view.
   openClose(how = {}) {
+    this.needTex();
     const v = this.gv, st = this.ovEl && this.ovEl.parentElement; if (!v || !st || !this.texImg || this.closeOn || !this.gR || !this.gC) return;
     this.closeOn = true; this.setState({ closeOn: true });
     const from = { lon: v.lon, lat: v.lat, R: this.gR, cy: this.gC[1] };
