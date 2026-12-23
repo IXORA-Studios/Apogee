@@ -96,6 +96,17 @@ describe('reportBug', () => {
     expect(q[0].message).toBe('Can’t read “”, ‘’, "", or ``');
     expect(JSON.stringify(q[0])).not.toMatch(/curly secret|single curly|multi|line secret|backtick/);
   });
+  it('strips nested quotes in JSON parse errors from both message and first line of stack', () => {
+    const err = new SyntaxError('Unexpected token \'"\', "{"home": "Schweinfurt" is not valid JSON');
+    err.stack = 'SyntaxError: Unexpected token \'"\', "{"home": "Schweinfurt" is not valid JSON\n    at JSON.parse (<anonymous>)\n    at load (https://ixora-studios.github.io/Apogee/assets/index-AbC.js:12:34)';
+    reportBug(err, 'render');
+    const q = queue(); expect(q).toHaveLength(1);
+    expect(q[0].message).not.toMatch(/home|Schweinfurt/i);
+    expect(q[0].stack).not.toMatch(/home|Schweinfurt/i);
+    expect(q[0].message).toContain('is not valid JSON');
+    expect(q[0].stack).toContain('is not valid JSON');
+    expect(q[0].stack).toContain('assets/index-AbC.js:12:34');
+  });
   it('sends each kind of crash once a day', () => {
     reportBug(new Error('same')); reportBug(new Error('same'));
     expect(queue()).toHaveLength(1);
@@ -289,6 +300,15 @@ describe('sendFeedback and flush', () => {
       expect(vi.getTimerCount()).toBe(0);
       await vi.advanceTimersByTimeAsync(60 * 60_000);
       expect(fetchSpy).toHaveBeenCalledTimes(5);
+
+      // A new failed note sent after retries ran out starts again at 1 minute
+      expect(await sendFeedback('Third note after retries ran out', 'idea', false)).toBe('queued');
+      expect(fetchSpy).toHaveBeenCalledTimes(6);
+      expect(vi.getTimerCount()).toBe(1);
+      await vi.advanceTimersByTimeAsync(59_999);
+      expect(fetchSpy).toHaveBeenCalledTimes(6);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(fetchSpy).toHaveBeenCalledTimes(7);
     } finally {
       setEndpoint('');
       vi.useRealTimers();

@@ -52,8 +52,27 @@ const URL_RE = /\bhttps?:\/\/[^\s'")\]<>]+|(?<![\w:/])\/\/[a-zA-Z0-9-]+(?:\.[a-z
 // same quoted-string pattern as src/report.ts (plus curly quotes), keeping contractions intact
 const QUOTED = /"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\\n])*`|(?<!\w)'(?:\\.|[^'\\\n])*'(?!\w)|“[^”\n]*”|(?<!\w)‘[^’\n]*’(?!\w)/g;
 
+function stripJsonQuote(s) {
+  const str = String(s ?? '');
+  if (!str.includes('is not valid JSON')) return str;
+  const a = str.indexOf('"'), b = str.lastIndexOf('"');
+  return a !== -1 && b > a ? str.slice(0, a + 1) + str.slice(b) : str;
+}
+
 export function stripQuoted(s) {
   return String(s ?? '').replace(QUOTED, m => m[0] + m[m.length - 1]);
+}
+
+function stripCrashMessage(s) {
+  return stripQuoted(stripJsonQuote(s));
+}
+
+function stripCrashStack(s) {
+  const str = String(s ?? '');
+  const nl = str.indexOf('\n');
+  const head = nl === -1 ? str : str.slice(0, nl);
+  const rest = nl === -1 ? '' : str.slice(nl);
+  return stripQuoted(stripJsonQuote(head) + rest);
 }
 
 function cleanCrashUrl(u) {
@@ -89,7 +108,7 @@ export const escFeedbackBody = s => String(s ?? '')
 export function fingerprint(message, stack) {
   const top = (String(stack ?? '').split('\n').find(l => /\.(js|ts)/.test(l)) || '').replace(/:\d+:\d+/g, '').trim();
   let h = 2166136261;
-  for (const c of clean(stripQuoted(message), 200, 'bug') + '|' + top) {
+  for (const c of clean(stripCrashMessage(message), 200, 'bug') + '|' + top) {
     h ^= c.charCodeAt(0);
     h = Math.imul(h, 16777619);
   }
@@ -153,8 +172,8 @@ export function validate(b, now = Date.now()) {
     if (message == null || stack == null || where == null || !env || !Array.isArray(b.crumbs) || b.crumbs.length > 25) return null;
     const crumbs = [];
     for (const c of b.crumbs) { if (!c || typeof c.t !== 'number' || !CRUMB_KINDS.includes(c.k) || typeof c.w !== 'string' || c.w.length > 60) return null; crumbs.push({ t: Math.round(c.t), k: c.k, w: clean(c.w, 60, 'bug') }); }
-    const cleanMessage = clean(stripQuoted(message), 300, 'bug');
-    const cleanStack = clean(stripQuoted(stack), 1800, 'bug');
+    const cleanMessage = clean(stripCrashMessage(message), 300, 'bug');
+    const cleanStack = clean(stripCrashStack(stack), 1800, 'bug');
     // ignore caller-supplied fp; compute it here from the cleaned message and stack
     const fp = fingerprint(cleanMessage, cleanStack);
     return { kind: 'bug', fp, message: cleanMessage, stack: cleanStack, where: clean(where, 40, 'bug'), build, page, crumbs, env, at };
@@ -178,15 +197,16 @@ export function issueFor(r) {
     title: `[bug ${r.fp}] ${r.message.split('\n')[0].slice(0, 90) || 'Error'}`,
     labels: ['auto-report', 'bug'],
     body: `**Automatic crash report** from Apogee (no personal information: see \`src/report.ts\`).\n\n`
-      + `| | |\n|---|---|\n| Where | ${escCell(r.where)} on **${escCell(r.page)}** |\n| Version | ${escCell(r.build || 'unknown')} |\n| Device | ${envLine(r.env)} |\n| When | ${escCell(r.at)} |\n\n`
+      + `| | |\n|---|---|\n| Where | ${escCell(r.where)}${r.page ? ` on **${escCell(r.page)}**` : ''} |\n| Version | ${escCell(r.build || 'unknown')} |\n| Device | ${envLine(r.env)} |\n| When | ${escCell(r.at)} |\n\n`
       + `### Error\n${fence(r.message)}\n\n### Stack\n${fence(r.stack || '(none)')}\n\n### What happened before (last ${r.crumbs.length})\n${ago(r.crumbs)}\n`,
   };
   const h = feedbackHash(r.text);
   const bodyText = escFeedbackBody(r.text);
+  const fromPage = r.page ? ` from **${escCell(r.page)}**` : '';
   return {
     title: `[feedback · ${r.topic}] ${String(r.text ?? '').split('\n')[0].slice(0, 80)}`,
     labels: ['feedback', r.topic === 'bug' ? 'bug' : r.topic === 'idea' ? 'enhancement' : 'question'],
-    body: `**Feedback from the app** (${escCell(r.topic)}), sent ${escCell(r.at)} from **${escCell(r.page)}**.\n\n${bodyText.split('\n').map(l => '> ' + l).join('\n')}\n\n`
+    body: `**Feedback from the app** (${escCell(r.topic)}), sent ${escCell(r.at)}${fromPage}.\n\n${bodyText.split('\n').map(l => '> ' + l).join('\n')}\n\n`
       + `<sub>Version ${escCell(r.build || 'unknown')} · ${envLine(r.env)}.</sub>\n<!-- fb:${h} -->\n`,
   };
 }
@@ -311,7 +331,7 @@ export default {
         const hit = found && Array.isArray(found.items) && found.items.find(it => it && typeof it.title === 'string' && it.title.startsWith(prefix) && hasAutoLabel(it));
         if (hit) {
           if (hit.comments >= 20) return say(200, 'known');
-          const res = await gh(env, `/issues/${hit.number}/comments`, { method: 'POST', body: JSON.stringify({ body: `Seen again: ${escCell(r.at)} · ${escCell(r.page)} · version ${escCell(r.build || 'unknown')} · ${envLine(r.env)}` }) });
+          const res = await gh(env, `/issues/${hit.number}/comments`, { method: 'POST', body: JSON.stringify({ body: `Seen again: ${escCell(r.at)}${r.page ? ` · ${escCell(r.page)}` : ''} · version ${escCell(r.build || 'unknown')} · ${envLine(r.env)}` }) });
           return say(res.ok ? 200 : 502, res.ok ? 'counted' : 'github refused');
         }
       } else {

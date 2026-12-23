@@ -90,6 +90,17 @@ describe('validate', () => {
     }));
     expect(r.fp).toBe(r2.fp);
     expect(stripQuoted('Can’t read “curly” or ‘single’')).toBe('Can’t read “” or ‘’');
+
+    // JSON parse error with nested quotes leaves no word of the data in message or first line of stack
+    const rJson = validate(makeBug({
+      message: 'Unexpected token \'"\', "{"home": "Schweinfurt" is not valid JSON',
+      stack: 'SyntaxError: Unexpected token \'"\', "{"home": "Schweinfurt" is not valid JSON\n    at JSON.parse (<anonymous>)\n    at load (https://ixora-studios.github.io/Apogee/assets/index-AbC.js:12:34)',
+    }));
+    expect(rJson.message).not.toMatch(/home|Schweinfurt/i);
+    expect(rJson.stack).not.toMatch(/home|Schweinfurt/i);
+    expect(rJson.message).toContain('is not valid JSON');
+    expect(rJson.stack).toContain('is not valid JSON');
+    expect(rJson.stack).toContain('assets/index-AbC.js:12:34');
   });
 
   it('refuses odd shapes and invalid env enums', () => {
@@ -129,6 +140,19 @@ describe('issues and scrubbing', () => {
     expect(i.body).toContain('Version abc123 · not included.');
     expect(i.body).not.toContain('Email addresses and phone numbers are removed before posting.');
     expect(i.labels).toEqual(['feedback', 'bug']);
+  });
+
+  it('omits "from **…**" and "on **…**" when page is empty so no "****" appears', () => {
+    const fbNoPage = validate(makeFb({ page: '', text: 'Note without app details' }));
+    const fbIssue = issueFor(fbNoPage);
+    expect(fbIssue.body).not.toContain('****');
+    expect(fbIssue.body).not.toContain(' from **');
+    expect(fbIssue.body).toContain(`sent ${fbNoPage.at}.`);
+
+    const bugNoPage = validate(makeBug({ page: '' }));
+    const bugIssue = issueFor(bugNoPage);
+    expect(bugIssue.body).not.toContain('****');
+    expect(bugIssue.body).toContain('| Where | render |');
   });
 
   it('neutralises HTML tags, autolinks, and pre-escaped Markdown in feedback bodies, shows placeholders as text, and keeps titles plain', () => {
