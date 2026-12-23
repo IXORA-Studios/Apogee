@@ -1,7 +1,10 @@
 // @vitest-environment happy-dom
 // Bug reports and feedback: nothing about the person may leave the device.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { scrub, pageOf, nameOf, fingerprint, reportBug, sendFeedback, flush, crumb, setReportsOn, setEndpoint } from '../src/report';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { scrub, pageOf, nameOf, fingerprint, reportBug, sendFeedback, flush, crumb, setReportsOn, setEndpoint, setBuild, PAGES } from '../src/report';
+import { PAGES as RELAY_PAGES } from '../relay/worker.js';
 
 describe('scrub', () => {
   it('removes email addresses, phone numbers, coordinates and ids', () => {
@@ -21,6 +24,12 @@ describe('scrub', () => {
   it('keeps a stack frame but drops the host and any query', () => {
     expect(scrub('at x (https://ixora-studios.github.io/Apogee/assets/index-AbC.js?token=1:12:34)')).toBe('at x (assets/index-AbC.js:12:34)');
   });
+  it('Finding 24: replaces web addresses with <link> in feedback and <url> (except assets/) in crashes', () => {
+    expect(scrub('See https://docs.google.com/document/d/secret/edit and www.example.org/me and //evil.example/p', 600, 'feedback'))
+      .toBe('See <link> and <link> and <link>');
+    expect(scrub('at f (https://ixora-studios.github.io/Apogee/assets/app-123.js:10:2) from https://example.com/private/doc www.foo.bar/x //other.host/y', 600, 'bug'))
+      .toBe('at f (assets/app-123.js:10:2) from <url> <url> <url>');
+  });
   it('caps the length', () => expect(scrub('x'.repeat(5000), 100)).toHaveLength(100));
 });
 
@@ -28,6 +37,15 @@ describe('pageOf: the section, never the thing', () => {
   it('a launch is just "launch"', () => expect(pageOf('#launch/5d2b4c7e-1f2a-4b3c-9d8e-7f6a5b4c3d2e')).toBe('launch'));
   it('Explore keeps its kind of page only', () => expect(pageOf('#explore/vehicle/falcon-9')).toBe('explore/vehicle'));
   it('Now is now', () => expect(pageOf('')).toBe('now'));
+  it('Finding 31: matches PAGES in relay/worker.js and maps unknown hashes to other', () => {
+    expect([...PAGES].sort()).toEqual([...RELAY_PAGES].sort());
+    expect(pageOf('#secret-project')).toBe('other');
+    expect(pageOf('#explore/my-home-town/x')).toBe('other');
+    expect(pageOf('#12345')).toBe('other');
+    for (const p of PAGES) {
+      expect(pageOf('#' + p)).toBe(p);
+    }
+  });
 });
 
 describe('nameOf: controls by name, never by content', () => {
@@ -71,6 +89,12 @@ describe('reportBug', () => {
     const q = queue(); expect(q).toHaveLength(1);
     expect(q[0].message).toBe('Can\'t parse "", \'\', or ``');
     expect(JSON.stringify(q[0])).not.toMatch(/My Secret Search|private town|token123/);
+  });
+  it('Finding 32: strips curly quotes and multi-line quoted strings', () => {
+    reportBug(new Error('Can’t read “curly secret”, ‘single curly’, "multi\nline secret", or `backtick\nline`'), 'render');
+    const q = queue(); expect(q).toHaveLength(1);
+    expect(q[0].message).toBe('Can’t read “”, ‘’, "", or ``');
+    expect(JSON.stringify(q[0])).not.toMatch(/curly secret|single curly|multi|line secret|backtick/);
   });
   it('sends each kind of crash once a day', () => {
     reportBug(new Error('same')); reportBug(new Error('same'));
@@ -203,6 +227,183 @@ describe('sendFeedback and flush', () => {
     expect(q.some((x: { text?: string }) => x.text === 'Evict me first')).toBe(false);
     expect(q[0]).toMatchObject({ kind: 'bug', message: 'bug-0' });
     expect(q[19]).toMatchObject({ kind: 'bug', message: 'brand new crash' });
+  });
+
+  it('Finding 8: gives up a hanging send after 20 s and counts it as queued', async () => {
+    vi.useFakeTimers();
+    try {
+      setEndpoint('https://relay.example/');
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(() => {}));
+      const p = sendFeedback('Slow network note', 'idea', false);
+      await vi.advanceTimersByTimeAsync(19_999);
+      let settled = false;
+      p.then(() => { settled = true; });
+      await Promise.resolve();
+      expect(settled).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await p).toBe('queued');
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(queue()).toHaveLength(1);
+      expect(queue()[0].failed).toBeUndefined();
+    } finally {
+      setEndpoint('');
+      vi.useRealTimers();
+    }
+  });
+
+  it('Finding 21: retries after 1, 5, and 15 minutes with one timer at a time, then stops until next visit', async () => {
+    vi.useFakeTimers();
+    try {
+      setEndpoint('https://relay.example/');
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 429 }));
+
+      expect(await sendFeedback('Retry me please', 'idea', false)).toBe('queued');
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(1);
+
+      // A second queued failure while a retry timer is armed keeps only one timer
+      expect(await sendFeedback('Second retry note', 'idea', false)).toBe('queued');
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      expect(vi.getTimerCount()).toBe(1);
+
+      // +1 minute -> retry #1
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(fetchSpy).toHaveBeenCalledTimes(3);
+      expect(vi.getTimerCount()).toBe(1);
+
+      // +5 minutes -> retry #2
+      await vi.advanceTimersByTimeAsync(5 * 60_000 - 1);
+      expect(fetchSpy).toHaveBeenCalledTimes(3);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(fetchSpy).toHaveBeenCalledTimes(4);
+      expect(vi.getTimerCount()).toBe(1);
+
+      // +15 minutes -> retry #3
+      await vi.advanceTimersByTimeAsync(15 * 60_000 - 1);
+      expect(fetchSpy).toHaveBeenCalledTimes(4);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(fetchSpy).toHaveBeenCalledTimes(5);
+
+      // No further automatic retries while the page remains open
+      expect(vi.getTimerCount()).toBe(0);
+      await vi.advanceTimersByTimeAsync(60 * 60_000);
+      expect(fetchSpy).toHaveBeenCalledTimes(5);
+    } finally {
+      setEndpoint('');
+      vi.useRealTimers();
+    }
+  });
+
+  it('Finding 22: only 400/413/415/422 mark feedback failed; 403/404/408 try later; full queue drops bugs before unsent feedback', async () => {
+    setEndpoint('https://relay.example/');
+    for (const status of [400, 413, 415, 422]) {
+      localStorage.clear();
+      vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('{}', { status }));
+      expect(await sendFeedback('Permanent fail ' + status, 'bug', false)).toBe('failed');
+      expect(queue()[0].failed).toBe(true);
+    }
+    for (const status of [403, 404, 408]) {
+      localStorage.clear();
+      vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('{}', { status }));
+      expect(await sendFeedback('Transient ' + status, 'bug', false)).toBe('queued');
+      expect(queue()[0].failed).toBeUndefined();
+
+      // Also stays queued (not failed) during flush
+      vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('{}', { status }));
+      await flush();
+      expect(queue()[0].failed).toBeUndefined();
+    }
+
+    // Queue full: 19 unsent feedback + 1 bug -> adding feedback drops the bug, keeping all 20 feedback
+    setEndpoint('');
+    const freshAt = new Date().toISOString().slice(0, 16) + 'Z';
+    const fbs = Array.from({ length: 19 }, (_, i) => ({
+      kind: 'feedback', topic: 'idea', text: 'fb-' + i, build: '', page: '', env: null, at: freshAt,
+    }));
+    const oneBug = {
+      kind: 'bug', fp: '11111111', message: 'oldest-bug', stack: '', where: 'render', build: '', page: 'now', crumbs: [],
+      env: { browser: 'Other', os: 'Other', form: 'desktop', webgl2: false }, at: freshAt,
+    };
+    localStorage.setItem('apogee.reports', JSON.stringify([...fbs, oneBug]));
+    await sendFeedback('fb-19', 'idea', false);
+    let q = queue();
+    expect(q).toHaveLength(20);
+    expect(q.every((x: { kind: string }) => x.kind === 'feedback')).toBe(true);
+
+    // Queue full of 20 unsent feedback -> a new crash report never drops unsent feedback
+    reportBug(new Error('do not evict feedback'), 'render');
+    q = queue();
+    expect(q).toHaveLength(20);
+    expect(q.every((x: { kind: string }) => x.kind === 'feedback')).toBe(true);
+    expect(q[0].text).toBe('fb-0');
+    expect(q[19].text).toBe('fb-19');
+  });
+
+  it('Finding 23: unticked app details sends empty build, page, and null env; switch wording updated', async () => {
+    setBuild('v2026.12');
+    location.hash = '#orbit';
+    setEndpoint('');
+    expect(await sendFeedback('No details please', 'idea', false)).toBe('queued');
+    expect(queue()[0]).toMatchObject({ kind: 'feedback', build: '', page: '', env: null });
+
+    expect(await sendFeedback('With details please', 'idea', true)).toBe('queued');
+    expect(queue()[1]).toMatchObject({ kind: 'feedback', build: 'v2026.12', page: 'orbit' });
+    expect(queue()[1].env).not.toBeNull();
+    setBuild('');
+    location.hash = '';
+
+    const tpl = readFileSync(resolve(__dirname, '../src/proto/template.js'), 'utf8');
+    expect(tpl).toContain("Sent on Wi-Fi where the browser can tell, posted publicly on Apogee's GitHub.");
+  });
+
+  it('Finding 40: drops crash reports older than 7 days and marks stale unsent feedback failed without posting', async () => {
+    vi.useFakeTimers();
+    try {
+      const now = Date.UTC(2026, 11, 23, 12, 0);
+      vi.setSystemTime(now);
+      const oldAt = new Date(now - 8 * 24 * 60 * 60 * 1000).toISOString().slice(0, 16) + 'Z';
+      const freshAt = new Date(now - 2 * 24 * 60 * 60 * 1000).toISOString().slice(0, 16) + 'Z';
+      localStorage.setItem('apogee.reports', JSON.stringify([
+        { kind: 'bug', fp: 'aaaaaaaa', message: 'old crash', stack: '', where: 'render', build: '', page: 'now', crumbs: [], env: { browser: 'Other', os: 'Other', form: 'desktop', webgl2: false }, at: oldAt },
+        { kind: 'feedback', topic: 'idea', text: 'stale unsent note', build: '', page: '', env: null, at: oldAt },
+        { kind: 'feedback', topic: 'idea', text: 'fresh unsent note', build: '', page: '', env: null, at: freshAt },
+      ]));
+
+      setEndpoint('https://relay.example/');
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 201 }));
+      await flush();
+
+      // Only the fresh unsent feedback was posted
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(String(fetchSpy.mock.calls[0][1]?.body)).toContain('fresh unsent note');
+
+      // Stale crash report was dropped; stale unsent feedback remains marked failed
+      const q = queue();
+      expect(q).toHaveLength(1);
+      expect(q[0]).toMatchObject({ kind: 'feedback', text: 'stale unsent note', failed: true });
+    } finally {
+      setEndpoint('');
+      vi.useRealTimers();
+    }
+  });
+
+  it('Finding 44(a): probes webgl2 once, releases the test context, and caches the result', async () => {
+    vi.resetModules();
+    const loseContext = vi.fn();
+    const getExtension = vi.fn(() => ({ loseContext }));
+    const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((type: string) => {
+      if (type === 'webgl2') return { getExtension } as unknown as WebGL2RenderingContext;
+      return null;
+    });
+    const freshMod = await import('../src/report');
+    const e1 = freshMod.env();
+    const e2 = freshMod.env();
+    expect(e1.webgl2).toBe(true);
+    expect(e2.webgl2).toBe(true);
+    expect(getContext).toHaveBeenCalledTimes(1);
+    expect(getExtension).toHaveBeenCalledWith('WEBGL_lose_context');
+    expect(loseContext).toHaveBeenCalledTimes(1);
   });
 });
 

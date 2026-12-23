@@ -122,4 +122,63 @@ describe('Feedback button Sent state', () => {
     expect(host.state.fbText).toBe('Failed feedback');
     expect(host.say).toHaveBeenCalledWith("Feedback couldn't be sent. Your text is still in the box.");
   });
+
+  it('Finding 8: ignores Send while in flight, keeps newly typed text on return, and unblocks after 20 s timeout', async () => {
+    vi.useFakeTimers();
+    try {
+      const host = makeHost();
+      let release;
+      const gate = new Promise(r => { release = r; });
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementationOnce(async () => {
+        await gate;
+        return new Response('{}', { status: 201 });
+      });
+
+      host.fbVals().fbInput({ target: { value: 'First message' } });
+      const p1 = host.fbVals().fbSend();
+      // Second press while first is on its way is ignored
+      const p2 = host.fbVals().fbSend();
+      await p2;
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+      // Person types new text while first send is in flight -> box must not be cleared when p1 resolves
+      host.fbVals().fbInput({ target: { value: 'Second draft' } });
+      release();
+      await p1;
+      expect(host.state.fbText).toBe('Second draft');
+      expect(host.state.fbSent).toBe(false);
+
+      // A send that hangs > 20 s is given up as queued and unblocks Send
+      fetchSpy.mockImplementationOnce(() => new Promise(() => {}));
+      const pHang = host.fbVals().fbSend();
+      await vi.advanceTimersByTimeAsync(20_000);
+      await pHang;
+      expect(host.state.fbText).toBe('');
+      expect(host.state.fbDone).toContain('Saved');
+
+      // Send works again right after the timed-out attempt
+      fetchSpy.mockResolvedValueOnce(new Response('{}', { status: 201 }));
+      host.fbVals().fbInput({ target: { value: 'Works again' } });
+      await host.fbVals().fbSend();
+      expect(host.state.fbSent).toBe(true);
+    } finally {
+      setEndpoint('');
+      vi.useRealTimers();
+    }
+  });
+
+  it('Finding 23 & 24: GitHub fallback URL uses feedback URL cleaning and respects unticked app details', async () => {
+    setEndpoint('');
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+    const host = makeHost();
+    host.state.fbDetails = false;
+    host.fbVals().fbInput({ target: { value: 'Check https://example.com/secret and www.foo.bar/a and //evil.example/b' } });
+    await host.fbVals().fbSend();
+
+    expect(openSpy).toHaveBeenCalledTimes(1);
+    const url = new URL(openSpy.mock.calls[0][0]);
+    expect(url.searchParams.get('title')).toBe('[feedback · idea] Check <link> and <link> and <link>');
+    expect(url.searchParams.get('body')).toBe('Check <link> and <link> and <link>');
+    expect(url.searchParams.get('body')).not.toContain('(from Apogee');
+  });
 });
