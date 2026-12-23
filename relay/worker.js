@@ -70,17 +70,20 @@ function cleanCrashUrl(u) {
 
 export const clean = (s, max, kind = 'feedback') => {
   const isFeedback = kind === 'feedback';
-  let out = String(s ?? '')
+  return String(s ?? '')
     .replace(URL_RE, u => (isFeedback ? '<link>' : cleanCrashUrl(u)))
     .replace(EMAIL, '<email>').replace(COORD, '<place>').replace(UUID, '<id>').replace(PHONE, '<number>')
     .replace(/[\u0000-\u0008\u000b-\u001f]/g, '')
     .replace(/@(?=\w)/g, '@\u200b')   // no accidental GitHub mentions
-    .replace(/#(?=\d)/g, '#\u200b');  // no accidental GitHub issue references
-  if (isFeedback) {
-    out = out.replace(/<!--/g, '&lt;!--').replace(/[[\]()!]/g, '\\$&');
-  }
-  return out.slice(0, max);
+    .replace(/#(?=\d)/g, '#\u200b')   // no accidental GitHub issue references
+    .slice(0, max);
 };
+
+/** escape feedback text for a GitHub Markdown body: backslashes first, then [ ] ( ) !, then < */
+export const escFeedbackBody = s => String(s ?? '')
+  .replace(/\\/g, '\\\\')
+  .replace(/[[\]()!]/g, '\\$&')
+  .replace(/</g, '&lt;');
 
 /** same short, stable crash fingerprint as src/report.ts, computed from cleaned message and stack */
 export function fingerprint(message, stack) {
@@ -178,12 +181,12 @@ export function issueFor(r) {
       + `| | |\n|---|---|\n| Where | ${escCell(r.where)} on **${escCell(r.page)}** |\n| Version | ${escCell(r.build || 'unknown')} |\n| Device | ${envLine(r.env)} |\n| When | ${escCell(r.at)} |\n\n`
       + `### Error\n${fence(r.message)}\n\n### Stack\n${fence(r.stack || '(none)')}\n\n### What happened before (last ${r.crumbs.length})\n${ago(r.crumbs)}\n`,
   };
-  const safeText = String(r.text ?? '').replace(/<!--/g, '&lt;!--');
-  const h = feedbackHash(safeText);
+  const h = feedbackHash(r.text);
+  const bodyText = escFeedbackBody(r.text);
   return {
-    title: `[feedback · ${r.topic}] ${safeText.split('\n')[0].slice(0, 80)}`,
+    title: `[feedback · ${r.topic}] ${String(r.text ?? '').split('\n')[0].slice(0, 80)}`,
     labels: ['feedback', r.topic === 'bug' ? 'bug' : r.topic === 'idea' ? 'enhancement' : 'question'],
-    body: `**Feedback from the app** (${escCell(r.topic)}), sent ${escCell(r.at)} from **${escCell(r.page)}**.\n\n${safeText.split('\n').map(l => '> ' + l).join('\n')}\n\n`
+    body: `**Feedback from the app** (${escCell(r.topic)}), sent ${escCell(r.at)} from **${escCell(r.page)}**.\n\n${bodyText.split('\n').map(l => '> ' + l).join('\n')}\n\n`
       + `<sub>Version ${escCell(r.build || 'unknown')} · ${envLine(r.env)}.</sub>\n<!-- fb:${h} -->\n`,
   };
 }
