@@ -363,7 +363,7 @@ export async function nearT0(fromVisible = false): Promise<boolean> {
     live[l.id] = doneAt;
     liveOverlay.set(l.id, { launch: fresh, fetchedAt: doneAt });
     const old = list.find(x => x.id === l.id);
-    if (old && (old.net !== fresh.net || old.status !== fresh.status)) {
+    if (old && (old.net !== fresh.net || old.prec !== fresh.prec || old.status !== fresh.status)) {
       const e = launchHistory(l.id) || { first: old.net, seen: [[at || new Date(doneAt).toISOString(), old.net, old.prec, old.status]], seq: 0 };
       const nextSeq = seqOf(e) + 1;
       e.seen = [...e.seen, [new Date(doneAt).toISOString(), fresh.net, fresh.prec, fresh.status]];
@@ -437,8 +437,13 @@ export function liveEvents(start: number, now = Date.now(), n = 4) {
     const [tz, tzn] = zone(l.tz, t), rem = (t - now) / 1000;
     const crewed = /human|crew/i.test(l.missionType || '') || /crew|soyuz|shenzhou|axiom/i.test(l.mission || '');
     const sc0 = scrubOf(l, now);
-    const base = st === 'Hold' ? 'hold' : st === 'In Flight' || l.live && rem < 0 ? 'live'
-      : st === 'Go' && rem < 3600 ? 'go' : sc0 ? 'scrub' : st === 'Go' && (l.prec === 'SEC' || l.prec === 'MIN') ? 'conf' : 'net';
+    const base = st === 'In Flight' ? 'live'
+      : st === 'Hold' ? (sc0 ? 'scrub' : 'hold')
+      : l.live && rem < 0 ? 'live'
+      : st === 'Go' && rem < 3600 ? 'go'
+      : sc0 ? 'scrub'
+      : st === 'Go' && (l.prec === 'SEC' || l.prec === 'MIN') ? 'conf'
+      : 'net';
     const sc = base === 'scrub' ? sc0 : null;
     // no announced payload (common for Chinese launches): name it by its rocket, and credit the operator
     const unknown = !l.mission || /unknown|undisclosed|tbd|classified payload/i.test(l.mission);

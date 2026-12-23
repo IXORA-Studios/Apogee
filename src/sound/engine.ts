@@ -386,8 +386,9 @@ function listenTick() {
     const b = bufs.get(path); if (!b) { get(path); return; }
     wake(); const off = Math.max(0, (now - start) / 1000), at = ac.currentTime + Math.max(0, (start - now) / 1000);
     if (off >= b.duration - .5) return listenStop();
-    L.src = play(b, launch, 1, { at, off }); L.startedFor = L.t0;
-    L.src.s.addEventListener('ended', () => { if (L.src && L.startedFor === L.t0) { L.src = null; listenStop(); } });
+    const playing = play(b, launch, 1, { at, off });
+    L.src = playing; L.startedFor = L.t0;
+    playing.s.addEventListener('ended', () => { if (L.src === playing) { L.src = null; listenStop(); } });
     subs.forEach(f => f());
   }
 }

@@ -20,10 +20,10 @@ export function planEnd(l) { const ev = (l && l.timeline) || [], last = ev.reduc
 /** still inside its plan: launched, not failed, and the plan not yet over (Launch Library may call a flight a success
  *  long before its ship is home) */
 export const inPlan = (l, now = Date.now()) => !!l && l.status !== 'Failure' && l.status !== 'Hold' && now >= Date.parse(l.net) && now < planEnd(l);
-/** is this launch's day on? firm time, from 2 h before to the end of its plan (or while in flight) */
+/** is this launch's day on? firm time, from 2 h before to the end of its plan (or In Flight within 2 h after T-0) */
 export function launchDayOn(l, now = Date.now()) {
   if (!l) return false; const t = Date.parse(l.net), firm = l.prec === 'SEC' || l.prec === 'MIN';
-  return l.status === 'In Flight' || (firm && (l.status === 'Go' || l.status === 'Hold') && t - now < 2 * 3600e3 && now - t < 3600e3) || (firm && inPlan(l, now) && l.status !== 'TBD' && l.status !== 'TBC') || (DONE.has(l.status) && now - t < 1800e3 && now - t > -60e3);
+  return (l.status === 'In Flight' && (now - t < 2 * 3600e3 || inPlan(l, now))) || (firm && (l.status === 'Go' || l.status === 'Hold') && t - now < 2 * 3600e3 && now - t < 3600e3) || (firm && inPlan(l, now) && l.status !== 'TBD' && l.status !== 'TBC') || (DONE.has(l.status) && now - t < 1800e3 && now - t > -60e3);
 }
 
 // ---- the drum, as on the guide's board "Timeline · the drum" (v4) ----
@@ -298,7 +298,7 @@ export class LaunchDay extends Component {
   state = { off: 0 };
   render() {
     const { l, dark, onOpen, onPath, onHide } = this.props, t = Date.parse(l.net), met = (Date.now() - t) / 1000, ev = l.timeline || [];
-    const nx = ev.find(e => e[0] > met), last = [...ev].reverse().find(e => e[0] <= met), vid = (l.vids || [])[0], hold = l.status === 'Hold', done = DONE.has(l.status) && !(l.status !== 'Failure' && inPlan(l) && nx);   // a ship still on its way home keeps the clock
+    const nx = ev.find(e => e[0] > met), last = [...ev].reverse().find(e => e[0] <= met), vid = (l.vids || [])[0], hold = l.status === 'Hold' && !scrubOf(l), done = DONE.has(l.status) && !(l.status !== 'Failure' && inPlan(l) && nx);   // a ship still on its way home keeps the clock
     const lis = listening(), mine = lis && lis.id === l.id, canListen = !done && met < 33 && typeof AudioContext !== 'undefined';
     const listen = () => {
       if (mine) return listenStop();

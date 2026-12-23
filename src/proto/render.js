@@ -5,7 +5,7 @@ import { launchDayOn, inPlan } from '../launch/LaunchDay.js';
 // @ts-ignore
 import { eventTitle } from '../launch/ics.mjs';
 import { anyLaunch } from '../launch/archive.js';
-import { liveEvents, nextOf, allLaunches, recentLaunches, launchesAt, launchesSrc, readWatch, watch as watchLaunch, unwatch as unwatchLaunch, setWatch, launchById } from '../sky/launches';
+import { liveEvents, nextOf, allLaunches, recentLaunches, launchesAt, launchesSrc, readWatch, watch as watchLaunch, unwatch as unwatchLaunch, setWatch, launchById, scrubOf } from '../sky/launches';
 import { getHome, nextVisible, nextAny, compass as cmp16, fists as fistsOf } from '../sky/passes';
 import { station, dockedLine } from '../sky/stations';
 import { indexOfNorad } from '../sky/catalog';
@@ -196,8 +196,8 @@ export default {
     // every launch you watch (not only this week's), soonest first; a tap opens it here if it's in the strip, else in Launches
     const WS = readWatch(), watchRows = Object.keys(WS).map(id => launchById(id)).filter(L => L && !(['Success', 'Failure', 'Partial Failure'].includes(L.status) && Date.now() - Date.parse(L.net) > 86400e3)).sort((a, b) => Date.parse(a.net) - Date.parse(b.net)).map(L => {
       const eid = 'll:' + L.id, e = E.find(x => x.id === eid), d = new Date(L.net), ws = WS[L.id] || {}, wd = st.watched[eid] || {}, n = 1 + (wd.moved ? 1 : 0) + (wd.hold ? 1 : 0), firm = L.prec === 'SEC' || L.prec === 'MIN' || L.prec === 'HR';
-      const moved = ws.calNet && ws.calNet !== L.net, nm = (/unknown|tbd/i.test(L.mission || '') ? (L.providerAbbr || '') : (L.mission || L.name)), rk = String(L.rocket || '').replace(/\s+Block\s*\d+$/i, '');
-      return { tag: moved ? 'Moved' : L.status === 'Hold' ? 'Hold' : ws.cal ? 'In calendar' : 'Watching', name: rk + ' · ' + nm, when: this.dayStr(d) + (firm ? ' · ' + this.p2(d.getHours()) + ':' + this.p2(d.getMinutes()) : ' · NET') + ' · ' + (String(L.site || '').split(',')[0]), cut: e && e.id === ev.id ? cut : '', tagColor: moved || L.status === 'Hold' ? (this.props.dark ? '#f0b45a' : '#7a5200') : okC, alerts: n + (n === 1 ? ' alert' : ' alerts') + ' · ' + leadTxt,
+      const moved = ws.calNet && ws.calNet !== L.net, lsc = scrubOf(L, st.now), hold = L.status === 'Hold' && !lsc, nm = (/unknown|tbd/i.test(L.mission || '') ? (L.providerAbbr || '') : (L.mission || L.name)), rk = String(L.rocket || '').replace(/\s+Block\s*\d+$/i, '');
+      return { tag: moved ? 'Moved' : lsc ? (lsc.kind === 'recycle' ? 'Recycled' : 'Scrubbed') : hold ? 'Hold' : ws.cal ? 'In calendar' : 'Watching', name: rk + ' · ' + nm, when: this.dayStr(d) + (firm ? ' · ' + this.p2(d.getHours()) + ':' + this.p2(d.getMinutes()) : ' · NET') + ' · ' + (String(L.site || '').split(',')[0]), cut: e && e.id === ev.id ? cut : '', tagColor: moved || lsc || hold ? (this.props.dark ? '#f0b45a' : '#7a5200') : okC, alerts: n + (n === 1 ? ' alert' : ' alerts') + ' · ' + leadTxt,
         pick: () => { if (e) this.setState({ sel: e.id, skyPreview: false }); else this.navGo({ tab: 'launches', launch: L.id }, 'Now'); } };
     });
     if (st.passAlert && (sc !== 'Live' || LP)) watchRows.push({ tag: 'Alert on', name: 'ISS pass · tonight', when: this.p2(pt.getHours()) + ':' + this.p2(pt.getMinutes()) + ' · rises ' + Lb.r + ' · ' + Lb.he + '° high', cut: 'pearl', tagColor: okC, alerts: '1 alert · 5 min', pick: () => this.setState({ skyPreview: true, skyLeft: false, skyStart: Date.now(), sel: null }) });

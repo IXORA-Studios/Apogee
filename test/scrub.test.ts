@@ -394,4 +394,312 @@ describe('scrubs', () => {
     expect(histCalls).toBe(2);
     expect(m.scrubOf(l as any, now)?.kind).toBe('scrub');
   });
+
+  // Review #63 Finding 16 + Deployed: scrub/recycle outranks Hold everywhere; plain Hold unchanged; Deployed -> In Flight
+  it('Finding 16: Hold + 24 h scrub reads Scrubbed in hero, Launches, watch list, LaunchDay card and calendar; Hold + 3 h reads Recycled; plain Hold unchanged', async () => {
+    const { render, h } = await import('preact');
+    const { eventSummary } = await import('../src/launch/ics.mjs');
+    const now = Date.parse('2026-12-20T21:20:00Z');
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
+    localStorage.clear();
+
+    const makeRenderCtx = (r: any) => ({
+      props: { scenario: 'Live', motion: true, dark: true },
+      state: { start: now, now, skyStart: now, passAlert: false, sel: null, skyPreview: false, skyLeft: false, amb: false, lead: 0, leadFrom: 0, leadN: 0, watched: {} },
+      lazy: {},
+      wmap: () => ({}),
+      passLabels: () => ({ r: 'N', he: 45, h: 'N', g: 'E' }),
+      motionOn: () => true,
+      swH: () => ({}),
+      sheetPanelRef: () => () => {},
+      sheetScrimRef: () => () => {},
+      soundVals: () => ({}),
+      fbVals: () => ({}),
+      isStarlinkSel: () => false,
+      ageOf: () => ({ t: '', stale: 'false' }),
+      dayStr: () => 'Mon',
+      p2: (n: number) => String(n).padStart(2, '0'),
+      fzH: 400,
+      ...r,
+    });
+
+    // 1. Hold + 24 h move -> Scrubbed everywhere
+    const lScrubHold = L('2026-12-21T21:00:00Z', 'Hold', [], { statusName: 'Launch on Hold' });
+    const hScrubHold = {
+      f16: {
+        first: '2026-12-20T21:00:00Z',
+        seen: [
+          ['2026-12-20T20:47:00Z', '2026-12-20T21:00:00Z', 'MIN', 'Hold'],
+          ['2026-12-20T21:07:00Z', '2026-12-21T21:00:00Z', 'MIN', 'Hold'],
+        ],
+      },
+    };
+    let m = await load(lScrubHold, hScrubHold);
+    m.watch(lScrubHold as any);
+    expect(m.liveEvents(now, now)![0].base).toBe('scrub');
+    expect(m.liveEvents(now, now)![0].scrubKind).toBe('scrub');
+    let renderMod = (await import('../src/proto/render.js')).default as any;
+    let rv = makeRenderCtx(renderMod).renderVals();
+    expect(rv.statusWord).toBe('Scrubbed');
+    expect(rv.watchRows[0].tag).toBe('Scrubbed');
+
+    let launchesTabMod = await import('../src/launch/LaunchesTab.js');
+    expect(launchesTabMod.statusOf(lScrubHold as any, now)).toMatchObject({ word: 'Scrubbed', cut: 'amb' });
+    const box = document.createElement('div');
+    document.body.appendChild(box);
+    try {
+      render(h(launchesTabMod.LaunchesTab as any, { openId: 'f16', now, dark: true, onOpen: () => {} }), box);
+      expect(box.textContent).toContain('Scrubbed');
+      expect(box.textContent).not.toContain('Was T−0');
+      expect(box.textContent).not.toContain('On hold');
+      expect(box.querySelector('.lcdh')).toBeNull();
+      expect(box.querySelector('.lcd')?.textContent).toMatch(/T−/);
+    } finally {
+      render(null, box);
+      box.remove();
+    }
+    expect(eventSummary(lScrubHold as any, { history: hScrubHold, now })).toBe('Scrubbed · Starship Flight 16');
+
+    // 2. Hold + 3 h move -> Recycled everywhere (and LaunchDay card does not show HOLD)
+    localStorage.clear();
+    const lRecycleHold = L('2026-12-21T00:00:00Z', 'Hold', [], { statusName: 'Launch on Hold' });
+    const hRecycleHold = {
+      f16: {
+        first: '2026-12-20T21:00:00Z',
+        seen: [
+          ['2026-12-20T20:47:00Z', '2026-12-20T21:00:00Z', 'MIN', 'Hold'],
+          ['2026-12-20T21:07:00Z', '2026-12-21T00:00:00Z', 'MIN', 'Hold'],
+        ],
+      },
+    };
+    m = await load(lRecycleHold, hRecycleHold);
+    m.watch(lRecycleHold as any);
+    expect(m.liveEvents(now, now)![0].base).toBe('scrub');
+    expect(m.liveEvents(now, now)![0].scrubKind).toBe('recycle');
+    renderMod = (await import('../src/proto/render.js')).default as any;
+    rv = makeRenderCtx(renderMod).renderVals();
+    expect(rv.statusWord).toBe('Recycled');
+    expect(rv.watchRows[0].tag).toBe('Recycled');
+
+    launchesTabMod = await import('../src/launch/LaunchesTab.js');
+    expect(launchesTabMod.statusOf(lRecycleHold as any, now)).toMatchObject({ word: 'Recycled', cut: 'amb' });
+    expect(eventSummary(lRecycleHold as any, { history: hRecycleHold, now })).toBe('Recycled · Starship Flight 16');
+
+    const { LaunchDay } = await import('../src/launch/LaunchDay.js');
+    const cardBox = document.createElement('div');
+    document.body.appendChild(cardBox);
+    try {
+      render(h(LaunchDay as any, { l: lRecycleHold, dark: true }), cardBox);
+      expect(cardBox.querySelector('.ldclock')?.textContent).not.toContain('HOLD');
+      expect(cardBox.textContent).not.toContain('Holding. The count resumes');
+    } finally {
+      render(null, cardBox);
+      cardBox.remove();
+    }
+
+    // 3. Plain Hold -> unchanged across hero, Launches page, watch list, LaunchDay card, and calendar
+    localStorage.clear();
+    const lPlainHold = L('2026-12-20T21:15:00Z', 'Hold', [], { statusName: 'Launch on Hold' });
+    const hPlainHold = {
+      f16: {
+        first: '2026-12-20T21:15:00Z',
+        seen: [['2026-12-20T20:47:00Z', '2026-12-20T21:15:00Z', 'MIN', 'Hold']],
+      },
+    };
+    m = await load(lPlainHold, hPlainHold);
+    m.watch(lPlainHold as any);
+    expect(m.liveEvents(now, now)![0].base).toBe('hold');
+    renderMod = (await import('../src/proto/render.js')).default as any;
+    rv = makeRenderCtx(renderMod).renderVals();
+    expect(rv.statusWord).toBe('Hold');
+    expect(rv.watchRows[0].tag).toBe('Hold');
+
+    launchesTabMod = await import('../src/launch/LaunchesTab.js');
+    expect(launchesTabMod.statusOf(lPlainHold as any, now)).toEqual({ word: 'Hold', cut: 'amb' });
+    const holdBox = document.createElement('div');
+    document.body.appendChild(holdBox);
+    try {
+      render(h(launchesTabMod.LaunchesTab as any, { openId: 'f16', now, dark: true, onOpen: () => {} }), holdBox);
+      expect(holdBox.querySelector('.lcdh')?.textContent).toBe('Hold');
+      expect(holdBox.textContent).toContain('Was T−0');
+    } finally {
+      render(null, holdBox);
+      holdBox.remove();
+    }
+    const holdCard = document.createElement('div');
+    document.body.appendChild(holdCard);
+    try {
+      const { LaunchDay: LaunchDay2 } = await import('../src/launch/LaunchDay.js');
+      render(h(LaunchDay2 as any, { l: lPlainHold, dark: true }), holdCard);
+      expect(holdCard.querySelector('.ldclock')?.textContent).toBe('HOLD');
+      expect(holdCard.textContent).toContain('Holding. The count resumes');
+    } finally {
+      render(null, holdCard);
+      holdCard.remove();
+    }
+    expect(eventSummary(lPlainHold as any, { history: hPlainHold, now })).toBe('Hold · Starship Flight 16');
+
+    // 4. In Flight still wins over both Hold and scrub
+    const lFlying = L('2026-12-20T21:00:00Z', 'In Flight');
+    m = await load(lFlying, hScrubHold);
+    expect(m.liveEvents(now, now)![0].base).toBe('live');
+  });
+
+  it('PR #81 edge cases: Hold+webcast past T-0 stays Hold; recycled->Go->Hold is a new Hold; recycled->Go in final hour wins on Now and Launches', async () => {
+    const { eventSummary } = await import('../src/launch/ics.mjs');
+    vi.useFakeTimers();
+
+    const makeRenderCtx = (r: any, nowMs: number) => ({
+      props: { scenario: 'Live', motion: true, dark: true },
+      state: { start: nowMs, now: nowMs, skyStart: nowMs, passAlert: false, sel: null, skyPreview: false, skyLeft: false, amb: false, lead: 0, leadFrom: 0, leadN: 0, watched: {} },
+      lazy: {},
+      wmap: () => ({}),
+      passLabels: () => ({ r: 'N', he: 45, h: 'N', g: 'E' }),
+      motionOn: () => true,
+      swH: () => ({}),
+      sheetPanelRef: () => () => {},
+      sheetScrimRef: () => () => {},
+      soundVals: () => ({}),
+      fbVals: () => ({}),
+      isStarlinkSel: () => false,
+      ageOf: () => ({ t: '', stale: 'false' }),
+      dayStr: () => 'Mon',
+      p2: (n: number) => String(n).padStart(2, '0'),
+      fzH: 400,
+      ...r,
+    });
+
+    // 1. Plain Hold with webcast live (l.live: true) 5 min past old T-0 -> 'hold' on Now, "Hold" on Launches
+    const tHoldPast = Date.parse('2026-12-20T21:00:00Z');
+    const nowPast5m = tHoldPast + 5 * 60e3;
+    vi.setSystemTime(nowPast5m);
+    const lHoldWebcast = L(new Date(tHoldPast).toISOString(), 'Hold', [], { live: true });
+    let m = await load(lHoldWebcast, {
+      f16: {
+        first: new Date(tHoldPast).toISOString(),
+        seen: [['2026-12-20T20:50:00Z', new Date(tHoldPast).toISOString(), 'MIN', 'Hold']],
+      },
+    });
+    expect(m.liveEvents(nowPast5m, nowPast5m)![0].base).toBe('hold');
+    let launchesTabMod = await import('../src/launch/LaunchesTab.js');
+    expect(launchesTabMod.statusOf(lHoldWebcast as any, nowPast5m)).toEqual({ word: 'Hold', cut: 'amb' });
+
+    // 2. Recycled by 3 h, went back to Go, then Hold 5 min before the new T-0 -> "Hold" on Now, Launches, and calendar
+    const nowBeforeNew = Date.parse('2026-12-20T23:55:00Z');
+    vi.setSystemTime(nowBeforeNew);
+    const lReheld = L('2026-12-21T00:00:00Z', 'Hold');
+    const hReheld = {
+      f16: {
+        first: '2026-12-20T21:00:00Z',
+        seen: [
+          ['2026-12-20T20:47:00Z', '2026-12-20T21:00:00Z', 'MIN', 'Go'],
+          ['2026-12-20T21:07:00Z', '2026-12-21T00:00:00Z', 'MIN', 'TBC'],
+          ['2026-12-20T22:00:00Z', '2026-12-21T00:00:00Z', 'MIN', 'Go'],
+          ['2026-12-20T23:54:00Z', '2026-12-21T00:00:00Z', 'MIN', 'Hold'],
+        ],
+      },
+    };
+    m = await load(lReheld, hReheld);
+    expect(m.scrubOf(lReheld as any, nowBeforeNew)).toBeNull();
+    expect(m.liveEvents(nowBeforeNew, nowBeforeNew)![0].base).toBe('hold');
+    const renderMod = (await import('../src/proto/render.js')).default as any;
+    expect(makeRenderCtx(renderMod, nowBeforeNew).renderVals().statusWord).toBe('Hold');
+    launchesTabMod = await import('../src/launch/LaunchesTab.js');
+    expect(launchesTabMod.statusOf(lReheld as any, nowBeforeNew)).toEqual({ word: 'Hold', cut: 'amb' });
+    expect(eventSummary(lReheld as any, { history: hReheld, now: nowBeforeNew })).toBe('Hold · Starship Flight 16');
+
+    // 3. Recycled by 3 h, Go, 5 min before the new T-0 -> 'go' on Now and "Go · final hour" on Launches
+    const lRecycledGo = L('2026-12-21T00:00:00Z', 'Go');
+    const hRecycledGo = {
+      f16: {
+        first: '2026-12-20T21:00:00Z',
+        seen: [
+          ['2026-12-20T20:47:00Z', '2026-12-20T21:00:00Z', 'MIN', 'Go'],
+          ['2026-12-20T21:07:00Z', '2026-12-21T00:00:00Z', 'MIN', 'Go'],
+        ],
+      },
+    };
+    m = await load(lRecycledGo, hRecycledGo);
+    expect(m.scrubOf(lRecycledGo as any, nowBeforeNew)?.kind).toBe('recycle');
+    expect(m.liveEvents(nowBeforeNew, nowBeforeNew)![0].base).toBe('go');
+    launchesTabMod = await import('../src/launch/LaunchesTab.js');
+    expect(launchesTabMod.statusOf(lRecycledGo as any, nowBeforeNew)).toEqual({ word: 'Go · final hour', cut: 'lit', live: true });
+
+    // 4. Hold moved by 24 h with only Hold entries at the new time -> still "Scrubbed" everywhere
+    const nowAfterScrub = Date.parse('2026-12-20T21:20:00Z');
+    vi.setSystemTime(nowAfterScrub);
+    const lHoldOnly = L('2026-12-21T21:00:00Z', 'Hold');
+    const hHoldOnly = {
+      f16: {
+        first: '2026-12-20T21:00:00Z',
+        seen: [
+          ['2026-12-20T20:47:00Z', '2026-12-20T21:00:00Z', 'MIN', 'Hold'],
+          ['2026-12-20T21:07:00Z', '2026-12-21T21:00:00Z', 'MIN', 'Hold'],
+          ['2026-12-20T21:15:00Z', '2026-12-21T21:00:00Z', 'SEC', 'Hold'],
+        ],
+      },
+    };
+    m = await load(lHoldOnly, hHoldOnly);
+    expect(m.liveEvents(nowAfterScrub, nowAfterScrub)![0].base).toBe('scrub');
+    const renderMod2 = (await import('../src/proto/render.js')).default as any;
+    expect(makeRenderCtx(renderMod2, nowAfterScrub).renderVals().statusWord).toBe('Scrubbed');
+    launchesTabMod = await import('../src/launch/LaunchesTab.js');
+    expect(launchesTabMod.statusOf(lHoldOnly as any, nowAfterScrub)).toMatchObject({ word: 'Scrubbed', cut: 'amb' });
+    expect(eventSummary(lHoldOnly as any, { history: hHoldOnly, now: nowAfterScrub })).toBe('Scrubbed · Starship Flight 16');
+  });
+
+  it('Deployed normalizes to In Flight in packLaunch, reads In flight in Launches and calendar, drops card after 2 h unless inPlan (Starship T+22.5h catch), and keeps stored Deployed history rows valid', async () => {
+    const { packLaunch, isValidHistoryRow, sanitizeHistory } = await import('../src/launch/pack.mjs');
+    const { eventSummary } = await import('../src/launch/ics.mjs');
+    const { launchDayOn } = await import('../src/launch/LaunchDay.js');
+    const t0 = Date.parse('2026-12-20T10:00:00Z');
+    const now10h = t0 + 10 * 3600e3;
+    vi.useFakeTimers();
+    vi.setSystemTime(now10h);
+
+    const rawDeployed = {
+      id: 'dep-1',
+      name: 'Falcon 9 Block 5 | CargoSat-1',
+      net: new Date(t0).toISOString(),
+      net_precision: { abbrev: 'MIN', name: 'Minute' },
+      status: { abbrev: 'Deployed', name: 'Payload Deployed' },
+      rocket: { configuration: { name: 'Falcon 9 Block 5' } },
+      mission: { name: 'CargoSat-1' },
+      pad: { name: 'SLC-40', location: { name: 'Cape Canaveral', timezone_name: 'America/New_York' } },
+      timeline: [{ relative_time: 'PT55M', type: { abbrev: 'Payload deploy' } }],
+    };
+    const packed = packLaunch(rawDeployed);
+    expect(packed.status).toBe('In Flight');
+    expect(packed.statusName).toBe('Launch in Flight');
+
+    // Stored history rows already written as "Deployed" remain valid
+    const row = ['2026-12-20T15:00:00Z', new Date(t0).toISOString(), 'MIN', 'Deployed'];
+    expect(isValidHistoryRow(row)).toBe(true);
+    const cleaned = sanitizeHistory({ v: 1, updated: '2026-12-20T15:00:00Z', 'dep-1': { first: new Date(t0).toISOString(), seen: [row], seq: 1 } });
+    expect(cleaned['dep-1'].seen).toEqual([row]);
+
+    await load(packed, {});
+    const { statusOf } = await import('../src/launch/LaunchesTab.js');
+    expect(statusOf(packed as any, now10h)).toEqual({ word: 'In flight', cut: 'lit', live: true });
+    expect(eventSummary(packed as any, { now: now10h })).toBe('In flight · CargoSat-1 · Falcon 9');
+    // At T+10h (past 2 h and past its 55 min plan): no launch-day card
+    expect(launchDayOn(packed as any, now10h)).toBe(false);
+    // Within 2 h after T-0: card is shown
+    expect(launchDayOn(packed as any, t0 + 90 * 60e3)).toBe(true);
+
+    // Starship whose plan ends with a catch at T+22.5 h keeps the card at T+10 h
+    const starship = packLaunch({
+      ...rawDeployed,
+      id: 'starship-catch',
+      name: 'Starship | Flight 16',
+      rocket: { configuration: { name: 'Starship' } },
+      mission: { name: 'Flight 16' },
+      timeline: [{ relative_time: 'PT22H30M', type: { abbrev: 'Ship catch' } }],
+    });
+    expect(starship.status).toBe('In Flight');
+    expect(launchDayOn(starship as any, now10h)).toBe(true);
+    // After plan end (T+22.5h + 15m margin): card turns off
+    expect(launchDayOn(starship as any, t0 + 23 * 3600e3)).toBe(false);
+  });
 });

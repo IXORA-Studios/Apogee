@@ -50,12 +50,14 @@ export function packLaunch(l) {
   const crew = sc.flatMap(s => (s.launch_crew || []).map(c => ({ name: c.astronaut?.name ?? null, role: c.role?.role ?? null, agency: c.astronaut?.agency?.abbrev ?? null }))).filter(c => c.name);
   const mtype = ms.type || null;
   const crewed = crew.length > 0 || /human exploration|crew/i.test(mtype || '') || /\bcrew\b|soyuz ms|shenzhou|axiom|ax-\d|polaris|gaganyaan/i.test(ms.name || l.name || '');
+  const rawStatus = l.status?.abbrev ?? null;
+  const deployed = rawStatus === 'Deployed';
   const out = {
     id: l.id, slug: l.slug ?? null, name: l.name,
     desig: typeof l.launch_designator === 'string' ? l.launch_designator.trim() || null : null,
     net: l.net, prec: l.net_precision?.abbrev ?? null, precName: l.net_precision?.name ?? null,
     winStart: l.window_start ?? null, winEnd: l.window_end ?? null,
-    status: l.status?.abbrev ?? null, statusName: l.status?.name ?? null,
+    status: deployed ? 'In Flight' : rawStatus, statusName: deployed ? 'Launch in Flight' : (l.status?.name ?? null),
     updated: l.last_updated ?? null, probability: num(l.probability), weather: clip(l.weather_concerns, 200), failreason: clip(l.failreason, 240), hashtag: l.hashtag ?? null,
     provider: lsp.name ?? null, providerAbbr: lsp.abbrev ?? null, providerType: lsp.type?.name ?? (typeof lsp.type === 'string' ? lsp.type : null),
     providerCountry: (lsp.country && (Array.isArray(lsp.country) ? lsp.country[0]?.alpha_2_code : lsp.country.alpha_2_code)) || null,
@@ -338,7 +340,7 @@ export function slips(e) {
 
 // Shared scrub/recycle detection used by both the app (src/sky/launches.ts) and calendar feeds (src/launch/ics.mjs).
 const HOUR_MS = 3600e3;
-const NOT_SCRUB_CUR = new Set(['Success', 'Failure', 'Partial Failure', 'In Flight']);
+const NOT_SCRUB_CUR = new Set(['Success', 'Failure', 'Partial Failure', 'In Flight', 'Deployed']);
 const REAL_ATTEMPT_STATUS = new Set(['Go', 'Hold', 'TBC']);
 const SCRUB_WORDS = /\b(?:scrub(?:bed|bing|s)?|st(?:ood|and(?:ing)?)[\s-]*down|recycl(?:ed|ing|es?)?|abort(?:ed|ing|s)?(?!-system\b|\s+system\b|\s+test\b))\b/i;
 const RECYCLE_WORDS = /\b(?:scrub(?:bed|bing|s)?|st(?:ood|and(?:ing)?)[\s-]*down|recycl(?:ed|ing|es?)?)\b/i;
@@ -367,6 +369,9 @@ export function detectScrub(l, entry, now = Date.now()) {
     .filter(r => isFinite(r.at) && isFinite(r.t) && r.at <= now)
     .sort((a, b) => a.at - b.at);
   if (entries.length < 2) return null;
+
+  // A Hold after the launch already had another status (e.g. Go) at the current T-0 is a new hold, not the old scrub.
+  if (l.status === 'Hold' && entries.some(e => e.t === cur && e.status !== 'Hold')) return null;
 
   // Collapse transitions seen within 3 h of each other into one move (original attempt -> settled time)
   const clusters = [];

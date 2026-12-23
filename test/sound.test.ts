@@ -448,4 +448,39 @@ describe('sound engine, cues, and sand (#48 G4)', () => {
 
     sand.globeSandStop();
   });
+
+  it('Finding 35: old source ending after a re-time leaves the new source playing', async () => {
+    let t0 = Date.parse('2026-12-20T21:00:00Z');
+    vi.setSystemTime(t0 - 13000); // T-13s -> downloads immediately, playback starts at T-12.5s tick
+    (globalThis as any).fetch = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      arrayBuffer: async () => new ArrayBuffer(16),
+    }));
+
+    const eng = await import('../src/sound/engine');
+    eng.setSettings({ on: true, launch: true, launchMode: 'score' });
+    expect(eng.listenStart('f16', () => ({ t0, status: 'Go', scrub: false }))).toBe(true);
+    await vi.advanceTimersByTimeAsync(500);
+
+    const ctx = FakeAudioContext.instances[0];
+    expect(ctx.bufStarts).toHaveLength(1);
+    expect(eng.listening()?.playing).toBe(true);
+
+    // Re-time T-0 by -5 s while playing -> stops old source (bufStarts[0]) and starts new source (bufStarts[1])
+    t0 -= 5000;
+    await vi.advanceTimersByTimeAsync(500);
+    expect(ctx.bufStarts[0].stopped).toBe(true);
+    expect(ctx.bufStarts).toHaveLength(2);
+    expect(eng.listening()?.playing).toBe(true);
+
+    // Async 'ended' fires on the OLD source -> must be ignored so the NEW source keeps playing
+    ctx.bufStarts[0].triggerEnded();
+    expect(eng.listening()?.playing).toBe(true);
+    expect(ctx.bufStarts[1].stopped).toBe(false);
+
+    // When the NEW source actually ends -> Listen stops cleanly
+    ctx.bufStarts[1].triggerEnded();
+    expect(eng.listening()).toBeNull();
+  });
 });

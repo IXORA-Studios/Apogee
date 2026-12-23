@@ -5,7 +5,7 @@
 // (lit = live, amber = hold, rose = failure, pearl = confirmed); no status dots; green only for what is live or on.
 import { Component } from 'preact';
 import { html } from '../proto/html.js';
-import { allLaunches, recentLaunches, launchById, launchHistory, slipCount, calFeeds, onLaunches, launchesAt, liveCheckedAt,
+import { allLaunches, recentLaunches, launchById, launchHistory, slipCount, scrubOf, calFeeds, onLaunches, launchesAt, liveCheckedAt,
   readWatch, onWatch, watch, unwatch, setWatch, movedInCalendar } from '../sky/launches';
 import { getHome, onHome, askHome, HOME_WHY } from '../sky/passes';
 import { fuzzyHas } from '../search/fuzzy.js';
@@ -56,9 +56,15 @@ export function statusOf(l, now) {
   if (st === 'Partial Failure') return { word: 'Partial failure', cut: 'rose' };
   // its time has passed and the source hasn't said how it went yet: not "upcoming", not a result either
   if (rem < -900 && l.prec !== 'DAY' && !VAGUE.has(l.prec) && !DAYP.has(l.prec) && st !== 'Hold') return { word: 'Result pending', cut: '', pending: true };
+  if (st === 'Go' && rem < 3600) {
+    if (l.prec === 'SEC' || l.prec === 'MIN') return { word: rem > -600 ? 'Go · final hour' : 'Go', cut: rem > -600 ? 'lit' : 'pearl', live: true };
+    if (!VAGUE.has(l.prec)) return { word: 'Go', cut: 'pearl' };
+  }
+  const sc = scrubOf(l, now);
+  if (sc) return { word: sc.kind === 'recycle' ? 'Recycled' : 'Scrubbed', cut: 'amb', scrub: sc };
   if (st === 'Hold') return { word: 'Hold', cut: 'amb' };
   if (VAGUE.has(l.prec)) return { word: 'Date not set', cut: '' };
-  if (st === 'Go' && (l.prec === 'SEC' || l.prec === 'MIN')) return { word: rem < 3600 && rem > -600 ? 'Go · final hour' : 'Go', cut: rem < 3600 && rem > -600 ? 'lit' : 'pearl', live: rem < 3600 };
+  if (st === 'Go' && (l.prec === 'SEC' || l.prec === 'MIN')) return { word: 'Go', cut: 'pearl', live: false };
   if (st === 'Go') return { word: 'Go', cut: 'pearl' };
   if (st === 'TBC') return { word: 'To be confirmed', cut: '' };
   return { word: 'Not firm yet', cut: '' };
@@ -246,8 +252,9 @@ export class LaunchesTab extends Component {
     const firm = l.prec === 'SEC' || l.prec === 'MIN', vid = (l.vids || [])[0], hist = launchHistory(l.id), nSlip = slipCount(l.id);
     const live = liveCheckedAt(l.id);
     // the clock: ticking only when the time is firm; to the hour as "about"; a day or vaguer as a date
+    const isHold = l.status === 'Hold' && !s.scrub;
     let clock;
-    if (l.status === 'Hold') clock = html`<div class="lcd lcdh"><span class="lcdw">Hold</span></div><div class="lcdsub">Was T−0 ${fmtT(t)}. A new time follows when the team sets it.</div>`;
+    if (isHold) clock = html`<div class="lcd lcdh"><span class="lcdw">Hold</span></div><div class="lcdsub">Was T−0 ${fmtT(t)}. A new time follows when the team sets it.</div>`;
     else if (DONE.has(l.status)) clock = html`<div class="lcd"><span class="lcdw">${s.word}</span></div><div class="lcdsub">${fmtD(t)} · ${fmtT(t)}${l.failreason ? ' · ' + l.failreason : ''}</div>`;
     else if (rem <= 0 && (l.status === 'In Flight' || (firm && rem > -3 * 3600))) { const a = -rem; clock = html`<div class="lcd" aria-label=${'T plus ' + span(a)}><span class="lcdu">T+</span>${Math.floor(a / 3600) ? html`<span>${Math.floor(a / 3600)}</span><span class="lcdu">h</span>` : null}<span>${p2(Math.floor(a % 3600 / 60))}</span><span class="lcdu">m</span><span>${p2(Math.floor(a % 60))}</span><span class="lcdu">s</span></div><div class="lcdsub">${l.status === 'In Flight' ? 'In flight' : 'Past T−0: waiting for confirmation'}</div>`; }
     else if (firm) { const d = Math.floor(rem / 86400), h = Math.floor(rem % 86400 / 3600), m = Math.floor(rem % 3600 / 60), x = Math.floor(rem % 60);
@@ -263,7 +270,7 @@ export class LaunchesTab extends Component {
       <div class="mono" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><svg width="16" height="16" aria-hidden="true"><use href="#${glyphOf(l)}"></use></svg>${xl(XP.company(l), l.providerAbbr && l.providerAbbr.length <= 6 ? l.providerAbbr : l.provider, titleOf(l))}${l.rocket ? ' · ' : ''}${l.rocket ? xl(XP.vehicle(l), shortRocket(l.rocket), titleOf(l)) : null}</div>
       <h1 class="lh1">${titleOf(l)}</h1>
       <div class="lsite">${plainMission(l) ? xl(XP.company(l), l.provider, titleOf(l)) : xl(XP.vehicle(l), shortRocket(l.rocket), titleOf(l))}${l.pad || shortSite(l) ? ' · ' : ''}${xl(XP.pad(l), [l.pad, shortSite(l)].filter(Boolean).join(', '), titleOf(l))}</div>
-      <div class="lstat"><span class="seam ${s.cut}" style="width:4px;height:16px;flex:0 0 auto"></span><span class="mono" style="color:var(--ink);font-weight:500">${s.word}</span><span class="lstd">${DONE.has(l.status) ? (l.statusName || '') : l.status === 'In Flight' ? 'Lifted off ' + fmtT(t) : l.status === 'Hold' ? (l.statusName || 'On hold') : [l.statusName && l.statusName.toLowerCase() !== s.word.toLowerCase() ? l.statusName : '', wh.small].filter(Boolean).join(' · ')}${live && now - live < 10 * 60e3 ? ' · checked live ' + span((now - live) / 1000) + ' ago' : ''}</span></div>
+      <div class="lstat"><span class="seam ${s.cut}" style="width:4px;height:16px;flex:0 0 auto"></span><span class="mono" style="color:var(--ink);font-weight:500">${s.word}</span><span class="lstd">${DONE.has(l.status) ? (l.statusName || '') : l.status === 'In Flight' ? 'Lifted off ' + fmtT(t) : isHold ? (l.statusName || 'On hold') : s.scrub ? [s.scrub.why ? s.scrub.why.replace(/\.$/, '') : '', wh.small].filter(Boolean).join(' · ') : [l.statusName && l.statusName.toLowerCase() !== s.word.toLowerCase() ? l.statusName : '', wh.small].filter(Boolean).join(' · ')}${live && now - live < 10 * 60e3 ? ' · checked live ' + span((now - live) / 1000) + ' ago' : ''}</span></div>
       <div class="lclock">${clock}</div>
       ${launchDayOn(l, now) && (l.timeline || []).length ? html`<div class="mono" style="margin:16px 0 8px">Launch day · drag the drum to look ahead</div><${Drum} l=${l} dark=${this.props.dark} />` : null}
       <div class="lacts">
