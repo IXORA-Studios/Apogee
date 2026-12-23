@@ -56,11 +56,15 @@ export function statusOf(l, now) {
   if (st === 'Partial Failure') return { word: 'Partial failure', cut: 'rose' };
   // its time has passed and the source hasn't said how it went yet: not "upcoming", not a result either
   if (rem < -900 && l.prec !== 'DAY' && !VAGUE.has(l.prec) && !DAYP.has(l.prec) && st !== 'Hold') return { word: 'Result pending', cut: '', pending: true };
+  if (st === 'Go' && rem < 3600) {
+    if (l.prec === 'SEC' || l.prec === 'MIN') return { word: rem > -600 ? 'Go · final hour' : 'Go', cut: rem > -600 ? 'lit' : 'pearl', live: true };
+    if (!VAGUE.has(l.prec)) return { word: 'Go', cut: 'pearl' };
+  }
   const sc = scrubOf(l, now);
   if (sc) return { word: sc.kind === 'recycle' ? 'Recycled' : 'Scrubbed', cut: 'amb', scrub: sc };
   if (st === 'Hold') return { word: 'Hold', cut: 'amb' };
   if (VAGUE.has(l.prec)) return { word: 'Date not set', cut: '' };
-  if (st === 'Go' && (l.prec === 'SEC' || l.prec === 'MIN')) return { word: rem < 3600 && rem > -600 ? 'Go · final hour' : 'Go', cut: rem < 3600 && rem > -600 ? 'lit' : 'pearl', live: rem < 3600 };
+  if (st === 'Go' && (l.prec === 'SEC' || l.prec === 'MIN')) return { word: 'Go', cut: 'pearl', live: false };
   if (st === 'Go') return { word: 'Go', cut: 'pearl' };
   if (st === 'TBC') return { word: 'To be confirmed', cut: '' };
   return { word: 'Not firm yet', cut: '' };

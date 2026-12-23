@@ -259,6 +259,59 @@ describe('watch alerts (#48 finding 10)', () => {
     expect(notifs[0].body).toMatch(/^Recycled · next attempt NET /);
   });
 
+  it('Recycled by 3 h, Go, then Hold 5 min before new T-0 sends the hold alert (new hold, not old recycle)', async () => {
+    const tRecycle = Date.parse('2026-12-20T21:10:00Z');
+    vi.setSystemTime(tRecycle);
+    const l0 = makeLaunch('2026-12-20T21:00:00Z', 'Go');
+    const env = await setup(l0, {
+      v: 1,
+      updated: '2026-12-20T20:47:00Z',
+      f16: { first: '2026-12-20T21:00:00Z', seen: [['2026-12-20T20:47:00Z', '2026-12-20T21:00:00Z', 'MIN', 'Go']] },
+    });
+    env.launches.watch(l0 as any);
+
+    // Recycled by 3 h and goes back to Go at 00:00
+    const recycledGo = makeLaunch('2026-12-21T00:00:00Z', 'Go');
+    await env.update(recycledGo, '2026-12-20T22:00:00Z', {
+      v: 1,
+      updated: '2026-12-20T22:00:00Z',
+      f16: {
+        first: '2026-12-20T21:00:00Z',
+        seen: [
+          ['2026-12-20T20:47:00Z', '2026-12-20T21:00:00Z', 'MIN', 'Go'],
+          ['2026-12-20T21:07:00Z', '2026-12-21T00:00:00Z', 'MIN', 'TBC'],
+          ['2026-12-20T22:00:00Z', '2026-12-21T00:00:00Z', 'MIN', 'Go'],
+        ],
+      },
+    });
+    const tGo = Date.parse('2026-12-20T22:05:00Z');
+    vi.setSystemTime(tGo);
+    env.alerts.checkWatchAlerts(tGo);
+    expect(notifs).toHaveLength(1);
+    expect(notifs[0].body).toMatch(/^Recycled · next attempt NET /);
+
+    // 5 min before the new T-0 (23:55), launch goes into Hold -> new Hold alert fires
+    const tHold = Date.parse('2026-12-20T23:55:00Z');
+    vi.setSystemTime(tHold);
+    const reheld = makeLaunch('2026-12-21T00:00:00Z', 'Hold');
+    await env.update(reheld, '2026-12-20T23:54:00Z', {
+      v: 1,
+      updated: '2026-12-20T23:54:00Z',
+      f16: {
+        first: '2026-12-20T21:00:00Z',
+        seen: [
+          ['2026-12-20T20:47:00Z', '2026-12-20T21:00:00Z', 'MIN', 'Go'],
+          ['2026-12-20T21:07:00Z', '2026-12-21T00:00:00Z', 'MIN', 'TBC'],
+          ['2026-12-20T22:00:00Z', '2026-12-21T00:00:00Z', 'MIN', 'Go'],
+          ['2026-12-20T23:54:00Z', '2026-12-21T00:00:00Z', 'MIN', 'Hold'],
+        ],
+      },
+    });
+    env.alerts.checkWatchAlerts(tHold);
+    expect(notifs).toHaveLength(2);
+    expect(notifs[1].body).toMatch(/^Holding/);
+  });
+
   it('Deployed (In Flight) 10 hours after T-0 gives no Liftoff alert, while In Flight within 2 h still does', async () => {
     const t0 = Date.parse('2026-12-20T10:00:00Z');
     const now10h = t0 + 10 * 3600e3;

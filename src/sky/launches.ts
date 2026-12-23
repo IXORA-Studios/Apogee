@@ -437,10 +437,11 @@ export function liveEvents(start: number, now = Date.now(), n = 4) {
     const [tz, tzn] = zone(l.tz, t), rem = (t - now) / 1000;
     const crewed = /human|crew/i.test(l.missionType || '') || /crew|soyuz|shenzhou|axiom/i.test(l.mission || '');
     const sc0 = scrubOf(l, now);
-    const base = st === 'In Flight' || (l.live && rem < 0) ? 'live'
+    const base = st === 'In Flight' ? 'live'
+      : st === 'Hold' ? (sc0 ? 'scrub' : 'hold')
+      : l.live && rem < 0 ? 'live'
       : st === 'Go' && rem < 3600 ? 'go'
       : sc0 ? 'scrub'
-      : st === 'Hold' ? 'hold'
       : st === 'Go' && (l.prec === 'SEC' || l.prec === 'MIN') ? 'conf'
       : 'net';
     const sc = base === 'scrub' ? sc0 : null;

@@ -370,6 +370,9 @@ export function detectScrub(l, entry, now = Date.now()) {
     .sort((a, b) => a.at - b.at);
   if (entries.length < 2) return null;
 
+  // A Hold after the launch already had another status (e.g. Go) at the current T-0 is a new hold, not the old scrub.
+  if (l.status === 'Hold' && entries.some(e => e.t === cur && e.status !== 'Hold')) return null;
+
   // Collapse transitions seen within 3 h of each other into one move (original attempt -> settled time)
   const clusters = [];
   for (let i = 1; i < entries.length; i++) {
