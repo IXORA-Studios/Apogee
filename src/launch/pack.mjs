@@ -200,13 +200,13 @@ export function isHistoryNewer(candidate, current) {
   return true;
 }
 
-/** Count calendar-significant moves (time or status changes) in a `seen` list. */
+/** Count calendar-significant moves (time, precision or status changes) in a `seen` list. */
 export function countSeqChanges(seen) {
   if (!Array.isArray(seen)) return 0;
   let n = 0, prev = null;
   for (const r of seen) {
     if (!Array.isArray(r) || r.length < 4) continue;
-    if (prev && (r[1] !== prev[1] || r[3] !== prev[3])) n++;
+    if (prev && (r[1] !== prev[1] || r[2] !== prev[2] || r[3] !== prev[3])) n++;
     prev = r;
   }
   return n;
@@ -309,7 +309,7 @@ export function updateHistory(hist, launches, nowISO) {
     let seq = seqOf(e);
     const prec = l.prec ?? null, status = l.status ?? null;
     if (!last || last[1] !== l.net || last[2] !== prec || last[3] !== status) {
-      if (last && (last[1] !== l.net || last[3] !== status)) seq += 1;
+      if (last) seq += 1;
       e.seen.push([nowISO, l.net, prec, status]);
     }
     if (e.seen.length > 40) e.seen = [e.seen[0], ...e.seen.slice(-39)];

@@ -1,6 +1,6 @@
 // Calendar feeds: a wrong time here puts a launch in thousands of calendars at the wrong hour.
 import { describe, it, expect } from 'vitest';
-import { eventTimes, eventTitle, eventSummary, vevent, calendar, feedFor, shortRocket } from '../src/launch/ics.mjs';
+import { eventTimes, eventTitle, eventSummary, vevent, calendar, feedFor, googleEvent, shortRocket } from '../src/launch/ics.mjs';
 
 const base = { id: 'abc-123', name: 'Falcon 9 | Starlink', mission: 'Starlink Group 15-21', rocket: 'Falcon 9 Block 5', provider: 'SpaceX', providerAbbr: 'SpX', lat: 28.56, lon: -80.58, site: 'Cape Canaveral', pad: 'SLC-40' };
 const at = (net, prec, status, extra = {}) => ({ ...base, net, prec, status, ...extra });
@@ -152,5 +152,167 @@ describe('vevent and calendar', () => {
     const merged = mergeHistory(older, h);
     expect(seqOf(merged['abc-123'])).toBe(49);
     expect(feedFor('x', 'y', [at('2026-12-07T06:00:00Z', 'MIN', 'TBC')], merged, baseMs + 50 * 3600e3)).toMatch(/SEQUENCE:49/);
+  });
+});
+
+describe('Findings 6, 18 & 19: vague precisions, firm T-0 start/alarm, and precision SEQUENCE bumps', () => {
+  it('Finding 6: AM/PM count as a day, and every vague or unknown precision keeps one event after a scrub', () => {
+    // AM and PM count as all-day tentative events directly (upper or lower case)
+    for (const p of ['AM', 'PM', 'am', 'pm']) {
+      expect(eventTimes(at('2026-12-20T00:00:00Z', p, 'TBC'))).toMatchObject({ allDay: true, firm: false, tentative: true });
+    }
+
+    const now = Date.parse('2026-12-20T21:20:00Z');
+    const later = Date.parse('2026-12-24T12:00:00Z');
+    const vaguePrecs = ['WK', 'wk', 'H1', 'h1', 'H2', 'h2', 'Y', 'y', 'YEAR', 'year', 'FY', 'fy', 'DEC', 'dec', 'M', 'MON', 'Q', 'Q1', 'QTR', 'SPRING', 'UNKNOWN_CODE'];
+
+    for (const p of vaguePrecs) {
+      const target = at('2027-06-01T00:00:00Z', p, 'TBD');
+      // Fresh vague/unknown precision still stays out of a calendar
+      expect(eventTimes(target), `fresh ${p} should be null`).toBeNull();
+
+      // After a scrub from MIN/Go (or AM/TBC), it keeps one tentative all-day event (and still keeps it after 18 h)
+      const h = {
+        v: 1,
+        updated: '2026-12-20T21:07:00Z',
+        'abc-123': {
+          first: '2026-12-20T21:00:00Z',
+          seen: [
+            ['2026-12-20T20:47:00Z', '2026-12-20T21:00:00Z', 'MIN', 'Go'],
+            ['2026-12-20T21:07:00Z', '2027-06-01T00:00:00Z', p, 'TBD'],
+          ],
+          seq: 1,
+        },
+      };
+      const cal = feedFor('x', 'y', [target], h, now);
+      expect(cal.match(/BEGIN:VEVENT/g), `scrubbed ${p} should emit 1 VEVENT`).toHaveLength(1);
+      expect(cal).toContain('DTSTART;VALUE=DATE:20270601');
+      expect(cal).toContain('STATUS:TENTATIVE');
+
+      const calLater = feedFor('x', 'y', [target], h, later);
+      expect(calLater.match(/BEGIN:VEVENT/g), `settled ${p} should still emit 1 VEVENT`).toHaveLength(1);
+      expect(calLater).toContain('STATUS:TENTATIVE');
+
+      const g = googleEvent(target, 1, { history: h, now });
+      expect(g, `googleEvent for ${p}`).not.toBeNull();
+      expect(g.start.date).toBe('2027-06-01');
+    }
+
+    // AM/PM after a scrub also keeps one event
+    for (const p of ['AM', 'PM']) {
+      const target = at('2026-12-22T00:00:00Z', p, 'TBD');
+      const h = {
+        v: 1,
+        updated: '2026-12-20T21:07:00Z',
+        'abc-123': {
+          first: '2026-12-20T21:00:00Z',
+          seen: [
+            ['2026-12-20T20:47:00Z', '2026-12-20T21:00:00Z', 'MIN', 'Go'],
+            ['2026-12-20T21:07:00Z', '2026-12-22T00:00:00Z', p, 'TBD'],
+          ],
+          seq: 1,
+        },
+      };
+      const cal = feedFor('x', 'y', [target], h, now);
+      expect(cal.match(/BEGIN:VEVENT/g)).toHaveLength(1);
+      expect(cal).toContain('DTSTART;VALUE=DATE:20261222');
+    }
+  });
+
+  it('Finding 18: firm (SEC/MIN) 14:00 T-0 in a 12:00-16:00 window starts at 14:00 with alarm at 13:50; HR still starts at 12:00', () => {
+    for (const p of ['MIN', 'SEC']) {
+      const l = at('2026-12-20T14:00:00Z', p, 'Go', {
+        winStart: '2026-12-20T12:00:00Z',
+        winEnd: '2026-12-20T16:00:00Z',
+      });
+      const tm = eventTimes(l);
+      expect(new Date(tm.start).toISOString()).toBe('2026-12-20T14:00:00.000Z');
+      expect(new Date(tm.end).toISOString()).toBe('2026-12-20T16:00:00.000Z');
+      // 10-minute alarm relative to DTSTART (14:00) lands at 13:50
+      expect(new Date(tm.start - 10 * 60e3).toISOString()).toBe('2026-12-20T13:50:00.000Z');
+
+      const ev = vevent(l, { stamp: Date.UTC(2026, 11, 19) });
+      expect(ev).toContain('DTSTART:20261220T140000Z');
+      expect(ev).toContain('DTEND:20261220T160000Z');
+      expect(ev).toContain('TRIGGER:-PT10M');
+
+      const g = googleEvent(l, 0);
+      expect(g.start.dateTime).toBe('2026-12-20T14:00:00.000Z');
+      expect(g.end.dateTime).toBe('2026-12-20T16:00:00.000Z');
+      expect(g.reminders.overrides).toContainEqual({ method: 'popup', minutes: 10 });
+
+      // Window ending less than 30 min after T-0 still extends to T-0 + 30 min
+      const shortWin = eventTimes(at('2026-12-20T14:00:00Z', p, 'Go', {
+        winStart: '2026-12-20T12:00:00Z',
+        winEnd: '2026-12-20T14:15:00Z',
+      }));
+      expect(new Date(shortWin.start).toISOString()).toBe('2026-12-20T14:00:00.000Z');
+      expect(new Date(shortWin.end).toISOString()).toBe('2026-12-20T14:30:00.000Z');
+    }
+
+    // HR keeps starting at the launch window
+    const hr = eventTimes(at('2026-12-20T14:00:00Z', 'HR', 'TBC', {
+      winStart: '2026-12-20T12:00:00Z',
+      winEnd: '2026-12-20T16:00:00Z',
+    }));
+    expect(new Date(hr.start).toISOString()).toBe('2026-12-20T12:00:00.000Z');
+    expect(new Date(hr.end).toISOString()).toBe('2026-12-20T16:00:00.000Z');
+  });
+
+  it('Finding 19: DAY to MIN at the same time raises SEQUENCE by one, and SEQUENCE never falls for stored history', async () => {
+    const { updateHistory, mergeHistory, seqOf } = await import('../src/launch/pack.mjs');
+    const net = '2026-12-20T14:00:00Z';
+
+    // DAY -> MIN at the exact same NET and status raises SEQUENCE by 1
+    let h = updateHistory({}, [at(net, 'DAY', 'TBC')], '2026-12-18T00:00:00Z');
+    expect(seqOf(h['abc-123'])).toBe(0);
+    h = updateHistory(h, [at(net, 'MIN', 'TBC')], '2026-12-19T00:00:00Z');
+    expect(seqOf(h['abc-123'])).toBe(1);
+    expect(feedFor('x', 'y', [at(net, 'MIN', 'TBC')], h, Date.parse('2026-12-19T01:00:00Z'))).toMatch(/SEQUENCE:1/);
+
+    // Repeat unchanged observation does not bump SEQUENCE again
+    h = updateHistory(h, [at(net, 'MIN', 'TBC')], '2026-12-19T02:00:00Z');
+    expect(seqOf(h['abc-123'])).toBe(1);
+
+    // History written by the previous version (seq: 0 despite a DAY -> MIN row) jumps up once to 1 and never falls
+    const legacyPrec = {
+      v: 1,
+      updated: '2026-12-19T00:00:00Z',
+      'abc-123': {
+        first: net,
+        seen: [
+          ['2026-12-18T00:00:00Z', net, 'DAY', 'TBC'],
+          ['2026-12-19T00:00:00Z', net, 'MIN', 'TBC'],
+        ],
+        lastSeen: '2026-12-19T00:00:00Z',
+        seq: 0,
+      },
+    };
+    const upgraded = updateHistory(legacyPrec, [at(net, 'MIN', 'TBC')], '2026-12-19T03:00:00Z');
+    expect(seqOf(upgraded['abc-123'])).toBe(1);
+    const stable = updateHistory(upgraded, [at(net, 'MIN', 'TBC')], '2026-12-19T04:00:00Z');
+    expect(seqOf(stable['abc-123'])).toBe(1);
+
+    // History written by the current version with a higher stored seq (e.g. after 40-row trim) never falls
+    const trimmedLegacy = {
+      v: 1,
+      updated: '2026-12-19T00:00:00Z',
+      'abc-123': {
+        first: net,
+        seen: [
+          ['2026-12-18T00:00:00Z', net, 'DAY', 'TBC'],
+          ['2026-12-19T00:00:00Z', net, 'MIN', 'TBC'],
+        ],
+        lastSeen: '2026-12-19T00:00:00Z',
+        seq: 45,
+      },
+    };
+    expect(seqOf(trimmedLegacy['abc-123'])).toBe(45);
+    const nextTrimmed = updateHistory(trimmedLegacy, [at(net, 'MIN', 'TBC')], '2026-12-19T05:00:00Z');
+    expect(seqOf(nextTrimmed['abc-123'])).toBe(45);
+    const mergedTrimmed = mergeHistory(trimmedLegacy, upgraded);
+    expect(seqOf(mergedTrimmed['abc-123'])).toBe(45);
+    const bumpedTrimmed = updateHistory(nextTrimmed, [at(net, 'SEC', 'TBC')], '2026-12-19T06:00:00Z');
+    expect(seqOf(bumpedTrimmed['abc-123'])).toBe(46);
   });
 });
