@@ -483,4 +483,167 @@ describe('sound engine, cues, and sand (#48 G4)', () => {
     ctx.bufStarts[1].triggerEnded();
     expect(eng.listening()).toBeNull();
   });
+
+  it('Listen after reschedule: arms and plays for an already-recycled launch, stops on a new recycle/scrub, and behaves as before when unmoved', async () => {
+    const origT0 = Date.parse('2026-12-20T21:00:00Z');
+    const recycledT0 = origT0 + 3 * 3600e3; // 2026-12-21T00:00:00Z (+3 h)
+    const nextDayT0 = origT0 + 24 * 3600e3; // 2026-12-21T21:00:00Z (+24 h)
+    const baseLaunch = {
+      id: 'f16', name: 'Starship | Flight 16', prec: 'MIN', status: 'Go', tz: 'America/Chicago',
+      updates: [], rocket: 'Starship', mission: 'Flight 16', site: 'Starbase', lat: 26, lon: -97,
+    };
+
+    const makeHarness = async (initialNet: number, initialSeen: any[], startNow: number) => {
+      vi.resetModules();
+      FakeAudioContext.instances = [];
+      vi.setSystemTime(startNow);
+      let launchesPayload = {
+        at: new Date(startNow).toISOString(),
+        source: 'll2',
+        launches: [{ ...baseLaunch, net: new Date(initialNet).toISOString() }],
+        recent: [],
+      };
+      let historyPayload: Record<string, any> = {
+        f16: { first: new Date(origT0).toISOString(), lastSeen: new Date(startNow).toISOString(), seen: initialSeen },
+      };
+      (globalThis as any).fetch = vi.fn(async (u: string) => {
+        if (/history/.test(u)) return { ok: true, status: 200, json: async () => historyPayload };
+        if (/cal\//.test(u)) return { ok: true, status: 200, json: async () => ({ feeds: [] }) };
+        if (/launches\.json/.test(u)) return { ok: true, status: 200, json: async () => launchesPayload };
+        return { ok: true, status: 200, arrayBuffer: async () => new ArrayBuffer(16) };
+      });
+      const launches = await import('../src/sky/launches');
+      await launches.loadLaunches();
+      const eng = await import('../src/sound/engine');
+      eng.setSettings({ on: true, launch: true, launchMode: 'score' });
+      const look = () => {
+        const x = launches.launchById('f16');
+        return x ? { t0: Date.parse(x.net), status: x.status, scrub: !!launches.scrubOf(x) } : null;
+      };
+      const update = async (net: number, status: string, seen: any[], atMs: number) => {
+        launchesPayload = {
+          at: new Date(atMs).toISOString(),
+          source: 'll2',
+          launches: [{ ...baseLaunch, net: new Date(net).toISOString(), status }],
+          recent: [],
+        };
+        historyPayload = {
+          f16: { first: new Date(origT0).toISOString(), lastSeen: new Date(atMs).toISOString(), seen },
+        };
+        await launches.reload();
+      };
+      return { launches, eng, look, update };
+    };
+
+    // 1. Recycled by 3 h, then Listen is pressed -> arms and starts playback at the new time
+    {
+      const recycledSeen = [
+        ['2026-12-20T20:40:00Z', new Date(origT0).toISOString(), 'MIN', 'Go'],
+        ['2026-12-20T20:55:00Z', new Date(recycledT0).toISOString(), 'MIN', 'Go'],
+      ];
+      const startNow = recycledT0 - 20 * 60e3; // T-20m before new time (still within 18 h of 20:55 recycle)
+      const { launches, eng, look } = await makeHarness(recycledT0, recycledSeen, startNow);
+      expect(launches.scrubOf(launches.launchById('f16')!)?.kind).toBe('recycle');
+      expect(eng.listenStart('f16', look)).toBe(true);
+      expect(eng.listening()).toMatchObject({ id: 'f16', t0: recycledT0, playing: false });
+
+      // Advance to T-12.5s before recycledT0 -> downloads at T-10m and starts at the new time
+      await vi.advanceTimersByTimeAsync(20 * 60e3 - 12500);
+      expect(eng.listening()?.playing).toBe(true);
+      const ctx = FakeAudioContext.instances[0];
+      expect(ctx.bufStarts).toHaveLength(1);
+      ctx.bufStarts[0].triggerEnded();
+      expect(eng.listening()).toBeNull();
+    }
+
+    // 2. Armed on unmoved launch, then recycled by 2 h (within MAX_RETIME_MS) -> stops because scrubOf() found a new recycle
+    {
+      const startNow = origT0 - 15 * 60e3;
+      const twoHrT0 = origT0 + 2 * 3600e3;
+      const { launches, eng, look, update } = await makeHarness(
+        origT0,
+        [['2026-12-20T20:40:00Z', new Date(origT0).toISOString(), 'MIN', 'Go']],
+        startNow,
+      );
+      expect(launches.scrubOf(launches.launchById('f16')!)).toBeNull();
+      expect(eng.listenStart('f16', look)).toBe(true);
+      expect(eng.listening()?.id).toBe('f16');
+
+      const recycleAt = origT0 - 5 * 60e3;
+      vi.setSystemTime(recycleAt);
+      await update(twoHrT0, 'Go', [
+        ['2026-12-20T20:40:00Z', new Date(origT0).toISOString(), 'MIN', 'Go'],
+        [new Date(recycleAt).toISOString(), new Date(twoHrT0).toISOString(), 'MIN', 'Go'],
+      ], recycleAt);
+      expect(eng.listening()).toBeNull();
+    }
+
+    // 3. Recycled by 3 h, armed, then scrubbed again to the next day -> stops (and a second 2 h recycle within MAX_RETIME_MS also stops)
+    {
+      const recycledSeen = [
+        ['2026-12-20T20:40:00Z', new Date(origT0).toISOString(), 'MIN', 'Go'],
+        ['2026-12-20T20:55:00Z', new Date(recycledT0).toISOString(), 'MIN', 'Go'],
+      ];
+      const startNow = recycledT0 - 15 * 60e3;
+      const { eng, look, update } = await makeHarness(recycledT0, recycledSeen, startNow);
+      expect(eng.listenStart('f16', look)).toBe(true);
+      expect(eng.listening()?.id).toBe('f16');
+
+      const scrubAt = recycledT0 - 5 * 60e3;
+      await vi.advanceTimersByTimeAsync(scrubAt - startNow);
+      await update(nextDayT0, 'TBC', [
+        ...recycledSeen,
+        [new Date(scrubAt).toISOString(), new Date(nextDayT0).toISOString(), 'MIN', 'TBC'],
+      ], scrubAt);
+      expect(eng.listening()).toBeNull();
+    }
+
+    // 4. Armed on a launch that was never moved: small move re-times, Hold pauses, Go resumes and plays; invalid/done/past-end refused
+    {
+      const startNow = origT0 - 15 * 60e3;
+      const shiftedT0 = origT0 + 5 * 60e3;
+      const { eng, look, update } = await makeHarness(
+        origT0,
+        [['2026-12-20T20:40:00Z', new Date(origT0).toISOString(), 'MIN', 'Go']],
+        startNow,
+      );
+      expect(eng.listenStart('bad-t0', () => ({ t0: NaN, status: 'Go' }))).toBe(false);
+      expect(eng.listenStart('done-l', () => ({ t0: origT0, status: 'Success' }))).toBe(false);
+      expect(eng.listenStart('over-l', () => ({ t0: startNow - 60e3, status: 'Go' }))).toBe(false);
+
+      expect(eng.listenStart('f16', look)).toBe(true);
+      expect(eng.listening()).toMatchObject({ id: 'f16', t0: origT0, playing: false });
+
+      // Small +5 min move re-times Listen without stopping
+      const moveAt = origT0 - 12 * 60e3;
+      await vi.advanceTimersByTimeAsync(moveAt - startNow);
+      await update(shiftedT0, 'Go', [
+        ['2026-12-20T20:40:00Z', new Date(origT0).toISOString(), 'MIN', 'Go'],
+        [new Date(moveAt).toISOString(), new Date(shiftedT0).toISOString(), 'MIN', 'Go'],
+      ], moveAt);
+      expect(eng.listening()).toMatchObject({ id: 'f16', t0: shiftedT0, playing: false });
+
+      // Advance past T-10m wake to T-5m, enter Hold (pauses), then resume Go at T-1m and play at T-12.5s
+      const holdAt = shiftedT0 - 5 * 60e3;
+      await vi.advanceTimersByTimeAsync(holdAt - moveAt);
+      await update(shiftedT0, 'Hold', [
+        ['2026-12-20T20:40:00Z', new Date(origT0).toISOString(), 'MIN', 'Go'],
+        [new Date(moveAt).toISOString(), new Date(shiftedT0).toISOString(), 'MIN', 'Go'],
+        [new Date(holdAt).toISOString(), new Date(shiftedT0).toISOString(), 'MIN', 'Hold'],
+      ], holdAt);
+      expect(eng.listening()).toMatchObject({ id: 'f16', playing: false });
+
+      const resumeAt = shiftedT0 - 60e3;
+      await vi.advanceTimersByTimeAsync(resumeAt - holdAt);
+      await update(shiftedT0, 'Go', [
+        ['2026-12-20T20:40:00Z', new Date(origT0).toISOString(), 'MIN', 'Go'],
+        [new Date(moveAt).toISOString(), new Date(shiftedT0).toISOString(), 'MIN', 'Go'],
+        [new Date(holdAt).toISOString(), new Date(shiftedT0).toISOString(), 'MIN', 'Hold'],
+        [new Date(resumeAt).toISOString(), new Date(shiftedT0).toISOString(), 'MIN', 'Go'],
+      ], resumeAt);
+      await vi.advanceTimersByTimeAsync(60e3 - 12500);
+      expect(eng.listening()?.playing).toBe(true);
+      eng.listenStop();
+    }
+  });
 });

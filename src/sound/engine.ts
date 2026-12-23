@@ -285,27 +285,35 @@ const WAKE_LEAD_MS = 600e3;
 export type ListenState = { t0: number; status: string | null; scrub?: boolean | object | null };
 interface Listen {
   armed: boolean; awake: boolean; id: string; t0: number; origT0: number; mode: 'score' | 'seq';
+  knownScrub: string | null;
   src: { s: AudioBufferSourceNode; g: GainNode } | null; startedFor: number;
   timer: number; dlTimer: number; wakeTimer: number;
   get?: () => ListenState | null;
 }
-const L: Listen = { armed: false, awake: false, id: '', t0: 0, origT0: 0, mode: 'score', src: null, startedFor: 0, timer: 0, dlTimer: 0, wakeTimer: 0 };
+const L: Listen = { armed: false, awake: false, id: '', t0: 0, origT0: 0, mode: 'score', knownScrub: null, src: null, startedFor: 0, timer: 0, dlTimer: 0, wakeTimer: 0 };
 export const listening = () => (L.armed ? { id: L.id, t0: L.t0, playing: !!L.src } : null);
 function clearListenTimers() {
   if (L.timer) { clearInterval(L.timer); L.timer = 0; }
   if (L.dlTimer) { clearTimeout(L.dlTimer); L.dlTimer = 0; }
   if (L.wakeTimer) { clearTimeout(L.wakeTimer); L.wakeTimer = 0; }
 }
-function isScrubbedState(id: string, cur: ListenState): boolean {
-  if (cur.scrub != null) return !!cur.scrub;
+function scrubKey(id: string, cur?: ListenState | null): string | null {
+  if (cur && cur.scrub === false) return null;
+  if (cur && cur.scrub && typeof cur.scrub === 'object') {
+    const sc = cur.scrub as { was?: number; at?: number };
+    if (sc.was != null || sc.at != null) return `${sc.was ?? ''}:${sc.at ?? ''}`;
+  }
   const x = launchById(id);
-  return !!(x && scrubOf(x));
+  const sc = x ? scrubOf(x) : null;
+  if (sc) return `${sc.was}:${sc.at}`;
+  return cur && cur.scrub ? '1' : null;
 }
 function checkListen(): 'ok' | 'retimed' | 'hold' | 'stopped' {
   if (!L.armed) return 'stopped';
   const cur = L.get && L.get();
   if (!cur || !isFinite(cur.t0)) { listenStop(); return 'stopped'; }
-  if (isScrubbedState(L.id, cur)) { listenStop(); return 'stopped'; }
+  const sc = scrubKey(L.id, cur);
+  if (sc && sc !== L.knownScrub) { listenStop(); return 'stopped'; }
   if (cur.status && DONE_STATUS.has(cur.status)) { listenStop(); return 'stopped'; }
   if (Math.abs(cur.t0 - L.t0) > MAX_RETIME_MS || Math.abs(cur.t0 - L.origT0) > MAX_RETIME_MS) { listenStop(); return 'stopped'; }
   if (cur.status === 'Hold') {
@@ -366,12 +374,12 @@ function scheduleListen() {
 export function listenStart(id: string, look: () => ListenState | null) {
   wake(); if (!ac) return false;
   const now = look();
-  if (!now || !isFinite(now.t0) || isScrubbedState(id, now) || (now.status && DONE_STATUS.has(now.status))) { sleepSoon(); return false; }
+  if (!now || !isFinite(now.t0) || (now.status && DONE_STATUS.has(now.status))) { sleepSoon(); return false; }
   const lead = LAUNCH_T0[S.launchMode], len = 46 - lead;
   if (Date.now() > now.t0 + len * 1000) { sleepSoon(); return false; }
   listenStop(true);
   failInfo.delete('launch/' + S.launchMode + '.mp3');
-  Object.assign(L, { armed: true, awake: false, id, t0: now.t0, origT0: now.t0, mode: S.launchMode, src: null, startedFor: 0, timer: 0, dlTimer: 0, wakeTimer: 0, get: look });
+  Object.assign(L, { armed: true, awake: false, id, t0: now.t0, origT0: now.t0, mode: S.launchMode, knownScrub: scrubKey(id, now), src: null, startedFor: 0, timer: 0, dlTimer: 0, wakeTimer: 0, get: look });
   scheduleListen();
   subs.forEach(f => f());
   return true;
@@ -396,7 +404,7 @@ function stopSrc() { if (!L.src || !ac) return; const { s, g } = L.src; L.src = 
 export function listenStop(quiet = false) {
   if (!L.armed && !L.src) return;
   const mode = L.mode;
-  clearListenTimers(); stopSrc(); L.armed = false; L.awake = false; L.id = ''; L.get = undefined;
+  clearListenTimers(); stopSrc(); L.armed = false; L.awake = false; L.id = ''; L.knownScrub = null; L.get = undefined;
   releaseBuffer('launch/' + mode + '.mp3');
   setSession('ambient'); sleepSoon();
   if (!quiet) subs.forEach(f => f());
