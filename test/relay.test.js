@@ -91,7 +91,7 @@ describe('validate', () => {
     expect(r.fp).toBe(r2.fp);
     expect(stripQuoted('Can’t read “curly” or ‘single’')).toBe('Can’t read “” or ‘’');
 
-    // JSON parse error with nested quotes leaves no word of the data in message or first line of stack
+    // JSON parse error with nested quotes leaves no word of the data in message or stack
     const rJson = validate(makeBug({
       message: 'Unexpected token \'"\', "{"home": "Schweinfurt" is not valid JSON',
       stack: 'SyntaxError: Unexpected token \'"\', "{"home": "Schweinfurt" is not valid JSON\n    at JSON.parse (<anonymous>)\n    at load (https://ixora-studios.github.io/Apogee/assets/index-AbC.js:12:34)',
@@ -99,8 +99,32 @@ describe('validate', () => {
     expect(rJson.message).not.toMatch(/home|Schweinfurt/i);
     expect(rJson.stack).not.toMatch(/home|Schweinfurt/i);
     expect(rJson.message).toContain('is not valid JSON');
-    expect(rJson.stack).toContain('is not valid JSON');
-    expect(rJson.stack).toContain('assets/index-AbC.js:12:34');
+    expect(rJson.stack).toBe('    at JSON.parse (<anonymous>)\n    at load (assets/index-AbC.js:12:34)');
+
+    // Multi-line JSON parse error quoting three lines of data: drops every line before the first code frame (V8 and Firefox/Safari)
+    const multiMsg = 'Unexpected token \'}\', "{\n  "home": "Schweinfurt",\n  "note": "Wuerzburg",\n  "user": "Bamberg"\n}" is not valid JSON';
+    const rMultiV8 = validate(makeBug({
+      message: multiMsg,
+      stack: `SyntaxError: ${multiMsg}\n    at JSON.parse (<anonymous>)\n    at load (https://ixora-studios.github.io/Apogee/assets/index-V8.js:12:34)`,
+    }));
+    expect(rMultiV8.message).not.toMatch(/home|Schweinfurt|note|Wuerzburg|user|Bamberg/i);
+    expect(rMultiV8.stack).not.toMatch(/home|Schweinfurt|note|Wuerzburg|user|Bamberg/i);
+    expect(rMultiV8.stack).toBe('    at JSON.parse (<anonymous>)\n    at load (assets/index-V8.js:12:34)');
+
+    const rMultiFF = validate(makeBug({
+      message: multiMsg,
+      stack: `SyntaxError: ${multiMsg}\nparseData@https://ixora-studios.github.io/Apogee/assets/index-FF.js:56:78\ninit@https://ixora-studios.github.io/Apogee/assets/index-FF.js:90:12`,
+    }));
+    expect(rMultiFF.message).not.toMatch(/home|Schweinfurt|note|Wuerzburg|user|Bamberg/i);
+    expect(rMultiFF.stack).not.toMatch(/home|Schweinfurt|note|Wuerzburg|user|Bamberg/i);
+    expect(rMultiFF.stack).toBe('parseData@\u200bassets/index-FF.js:56:78\ninit@\u200bassets/index-FF.js:90:12');
+
+    // Normal stacks (not a JSON parse error) remain unchanged
+    const rNorm = validate(makeBug({
+      message: 'Cannot read properties of undefined',
+      stack: 'TypeError: Cannot read properties of undefined\n    at draw (https://ixora-studios.github.io/Apogee/assets/index-Norm.js:9:10)',
+    }));
+    expect(rNorm.stack).toBe('TypeError: Cannot read properties of undefined\n    at draw (assets/index-Norm.js:9:10)');
   });
 
   it('refuses odd shapes and invalid env enums', () => {

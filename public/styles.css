@@ -93,7 +93,7 @@ body{margin:0}
 
 .ostage{position:relative;flex:0 0 auto;height:clamp(380px,60vh,600px);overflow:hidden}
 .oglobe,.oover{position:absolute;inset:0;width:100%;height:100%;display:block}.oover{cursor:grab;touch-action:pan-y}.oover:active{cursor:grabbing}
-.ohud{position:absolute;left:20px;top:14px;pointer-events:none}.ohint{position:absolute;left:20px;top:34px;pointer-events:none;transition:opacity .6s cubic-bezier(.45,.05,.35,1)}
+.ohud{position:absolute;left:20px;top:14px;pointer-events:none}.ohint{position:absolute;left:20px;right:180px;top:34px;pointer-events:none;transition:opacity .6s cubic-bezier(.45,.05,.35,1)}
 .okeys{position:absolute;right:16px;top:8px;display:flex;gap:10px}.ofollow{position:absolute;left:50%;bottom:-7px;width:14px;height:3px;margin-left:-7px;border-radius:2px;background:transparent;transition:background .2s,box-shadow .2s}.ofollow.on{background:#3fe08a;box-shadow:0 0 8px rgba(63,224,138,.8)}
 .olegend{position:absolute;left:20px;bottom:12px;display:flex;gap:14px;pointer-events:none;text-transform:none;letter-spacing:.04em}.olegend span{display:flex;align-items:center;gap:6px}
 .lg{display:inline-block;width:16px;height:3px;border-radius:2px}.lg.dots{height:3px;background:radial-gradient(circle,var(--ink2) 1.2px,transparent 1.6px) 0 50%/5px 3px repeat-x}.lg.pearl{height:1.5px;background:linear-gradient(90deg,#d9d3e6,#f3efe6,#cfe6de)}
@@ -103,7 +103,7 @@ body{margin:0}
 .opass{display:flex;align-items:center;gap:12px;margin-top:14px;padding-top:12px;border-top:1px solid rgba(36,48,44,.1)}.dk .opass{border-top-color:rgba(255,255,255,.07)}
 .odotw{width:40px;height:40px;flex:0 0 auto;display:grid;place-items:center}.odot.s{background:#e8e4dc;box-shadow:0 0 0 1.5px #b8c0c4}.odot.h{background:#fff;box-shadow:0 0 0 1.5px #f0d38e}.odot.x{background:transparent;box-shadow:0 0 0 1.5px var(--q)}
 .ap .row.sunk{cursor:default}
-@container (min-width:900px){.ostage{flex:1 1 auto;height:auto}.ohud{left:48px;top:18px}.ohint{left:48px;top:40px}.olegend{left:48px;bottom:18px}.okeys{right:24px;top:12px}}
+@container (min-width:900px){.ostage{flex:1 1 auto;height:auto}.ohud{left:48px;top:18px}.ohint{left:48px;right:188px;top:40px}.olegend{left:48px;bottom:18px}.okeys{right:24px;top:12px}}
 @container (max-width:520px){.olegend{display:none}}
 .body,.side,.hero{scrollbar-width:none}.body::-webkit-scrollbar,.side::-webkit-scrollbar,.hero::-webkit-scrollbar{display:none}
 .fglow{-webkit-mask-image:linear-gradient(90deg,transparent,#000 25%,#000 calc(100% - 50px),transparent);mask-image:linear-gradient(90deg,transparent,#000 25%,#000 calc(100% - 50px),transparent)}
@@ -335,6 +335,7 @@ body{margin:0}
   .ap:not(.ambient) .hero .edge{margin-right:calc(-48px - var(--pw))!important;--G:calc(96px + var(--pw))}
   .ap:not(.ambient) .hero .skybig{right:var(--pw)}
   .ap:not(.ambient):not(.rpm) .okeys{right:calc(var(--pw) + 24px)}
+  .ap:not(.ambient):not(.rpm) .ohint{right:calc(var(--pw) + 188px)}
   .ap:not(.ambient):not(.rpm) .omenu{right:calc(var(--pw) + 24px)}
   .ap:not(.ambient) .gcprompt{left:calc((100% - var(--pw)) / 2)}
 }
@@ -468,7 +469,7 @@ body{margin:0}
   .side.nside .nstx,.side.nside .nsc{margin-right:0}
   .side.nside .nsof{display:none}   /* the tab has the number; the keys alone fit beside it */
   .side.nside .nsc{margin-top:0;padding:16px 14px 20px 18px}
-  .side.nside .nscd{font-size:28px}
+  .side.nside .nscd{font-size:23px}
 }
 
 /* how old the data on a page is: quiet when fresh, amber and spelled out when it may be out of date or is sample data */
