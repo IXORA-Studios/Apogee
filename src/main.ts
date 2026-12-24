@@ -1,7 +1,7 @@
 import { render, h, Component } from 'preact';
 import { Main } from './Main.js';
 import { DEFAULTS, OPTIONS } from './proto/logic.js';
-import { loadCatalog } from './sky/catalog';
+import { needCatalog } from './sky/catalog';
 import { loadLaunches } from './sky/launches';
 import { loadStations } from './sky/stations';
 import { startUpdates } from './app-update';
@@ -37,10 +37,11 @@ function readProps(): Props {
 
 loadLaunches();
 loadStations();
-// every satellite's orbit (about 1 MB) is only needed for the globe, search and passes: fetch it once Now has painted,
-// or at once when the app opens on the globe
-if (location.hash.startsWith('#orbit')) loadCatalog();
-else (window.requestIdleCallback || ((f: () => void) => setTimeout(f, 1200)))(() => loadCatalog(), { timeout: 2500 });
+// every satellite's orbit (about 1 MB) is only needed for the globe, search, passes and Explore's constellation pages:
+// fetch it at once on In orbit, once Now has painted on Now, and wait until needed on Launches and Explore
+const initialTab = readProps().tab;
+if (initialTab === 'In orbit' || location.hash.startsWith('#orbit')) needCatalog();
+else if (initialTab === 'Now') (window.requestIdleCallback || ((f: () => void) => setTimeout(f, 1200)))(() => needCatalog(), { timeout: 2500 });
 startUpdates();
 installSound();
 installReports();

@@ -2,12 +2,12 @@
 // Logic is split by surface: each mixed-in module (routes, settings, light, planet, globe, globe-shaders, render) says
 // what it holds; this file keeps the lifecycle (mount, update, unmount) and the constants live in shared.js.
 import { Component } from 'preact';
-import { onCatalog } from '../sky/catalog';
+import { catalog, needCatalog, onCatalog } from '../sky/catalog';
 import { onLaunches, onWatch } from '../sky/launches';
 import { onHome } from '../sky/passes';
 import { onStations } from '../sky/stations';
 import { onInstallable } from '../app-update';
-import { onSound, onFirstSound } from '../sound/engine';
+import { onSound, onFirstSound, isUnmetered } from '../sound/engine';
 import { checkWatchAlerts } from '../launch/alerts.js';
 import { setNavHandler, setPaletteHandler, tabFromHash } from '../nav.js';
 import { installTips } from '../tips.js';
@@ -84,7 +84,7 @@ export class Logic extends Component {
     this.onPalPress = e => { const el = e.target && e.target.closest && e.target.closest('[data-pal]'); this.palPress = el ? { el, t: performance.now() } : null; };
     window.addEventListener('pointerdown', this.onPalPress, true);
     // the browser's Back and Forward move between tabs too
-    this.onHist = () => { const t = tabFromHash() || 'now'; if (t !== this.state.tab) this.setState({ tab: t, ret: this.state.ret && this.state.ret.tab === t ? null : this.state.ret }); };
+    this.onHist = () => { const t = tabFromHash() || 'now'; if (t !== this.state.tab) { if (t === 'now' || t === 'orbit') { needCatalog(); this.needTex(); } this.setState({ tab: t, ret: this.state.ret && this.state.ret.tab === t ? null : this.state.ret }); } };
     window.addEventListener('popstate', this.onHist); window.addEventListener('hashchange', this.onHist);
     this.offTips = installTips(this.rootEl);
     // Explore and search load after first paint, when the app is idle (or at once when asked for), so startup stays light
@@ -97,9 +97,23 @@ export class Logic extends Component {
     try { this.ro = new ResizeObserver(() => { this.mDirty = true; this.queueLimb(); }); if (this.rootEl) this.ro.observe(this.rootEl); if (this.limbEl) this.ro.observe(this.limbEl); } catch (e) {}
     this.vis = true;
     try { this.io = new IntersectionObserver(es => { this.vis = es[es.length - 1].isIntersecting; }, { rootMargin: '80px' }); if (this.rootEl) this.io.observe(this.rootEl); } catch (e) {}
-    const img = new Image();
-    img.onload = () => { try { this.texImg = img; const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0); this.tex = x.getImageData(0, 0, img.width, img.height).data; this.TW = img.width; this.TH = img.height; this.limbSig = ''; this.queueLimb(); } catch (e) {} };
-    img.src = 'tex/elevation.png';
+    const t0 = this.state.tab || 'now';
+    if (t0 === 'now' || t0 === 'orbit' || this.state.amb || this.props.ambient) this.needTex();
+    if (t0 === 'orbit') needCatalog();
+    // after 10 s idle on an unmetered connection without data saver, warm both so a later move is instant
+    const armPre = () => {
+      clearTimeout(this._preT); this._preT = 0;
+      if (this._unmounted || (catalog() && (this.tex || this.texImg || this._texLoading))) return;
+      this._preT = setTimeout(() => {
+        this._preT = 0;
+        if (this._unmounted || document.hidden || !isUnmetered()) return;
+        needCatalog(); this.needTex();
+      }, 10000);
+    };
+    this._onPreAct = () => { if (this._preT) armPre(); };
+    window.addEventListener('pointerdown', this._onPreAct, { capture: true, passive: true });
+    window.addEventListener('keydown', this._onPreAct, { capture: true, passive: true });
+    armPre();
     this.last = performance.now(); this.lastDraw = 0;
     try { navigator.getBattery && navigator.getBattery().then(b => { const f = () => { const low = !b.charging && b.level <= .2; if (low !== this.ecoBat) { this.ecoBat = low; this.forceUpdate(); } }; f(); b.addEventListener('levelchange', f); b.addEventListener('chargingchange', f); }); } catch (e) {}
     // the light only runs as fast as it has to: full rate while something moves under the hand (a mouse resting still is not moving), a slow breath otherwise, asleep when still
@@ -111,10 +125,13 @@ export class Logic extends Component {
     };
     this.lloop = loop; this.raf = requestAnimationFrame(loop);
   }
-  componentWillUnmount() { this.cleanupMotion && this.cleanupMotion(); setNavHandler(null); setPaletteHandler(null); window.removeEventListener('keydown', this.onPalKey, true); window.removeEventListener('pointerdown', this.onPalPress, true); window.removeEventListener('popstate', this.onHist); window.removeEventListener('hashchange', this.onHist); this.offTips && this.offTips(); this.offSnd && this.offSnd(); this.offFirst && this.offFirst(); this.offWW && this.offWW(); clearTimeout(this.lto); clearTimeout(this.gTo); clearTimeout(this.zhT); window.removeEventListener('resize', this.onDoorResize); this.offIn && this.offIn(); this.offHome && this.offHome(); this.offSt && this.offSt(); this.offLL && this.offLL(); this.offCat && this.offCat(); clearInterval(this.iv); clearTimeout(this.nt); cancelAnimationFrame(this.raf); cancelAnimationFrame(this.lr); cancelAnimationFrame(this.lq); this.fx && this.fx.remove(); this.fx = null; this.gStop(); clearTimeout(this.idT); this.limbTok = -1; window.removeEventListener('keydown', this.onKey); document.removeEventListener('fullscreenchange', this.onFs); if (this.bodyEl) this.bodyEl.removeEventListener('scroll', this.onScroll); if (this.sideEl) { this.sideEl.removeEventListener('scroll', this.onScroll); this.sideEl = null; } try { this.ro && this.ro.disconnect(); this.io && this.io.disconnect(); this.fzRO && this.fzRO.disconnect(); } catch (e) {} this.fzRO = null; this.releaseWake(); document.removeEventListener("scroll", this.onScFrost, { capture: true }); }
-  componentDidUpdate(pp) {
+  componentWillUnmount() { this._unmounted = true; clearTimeout(this._preT); this._preT = 0; if (this._onPreAct) { window.removeEventListener('pointerdown', this._onPreAct, true); window.removeEventListener('keydown', this._onPreAct, true); } this.cleanupMotion && this.cleanupMotion(); setNavHandler(null); setPaletteHandler(null); window.removeEventListener('keydown', this.onPalKey, true); window.removeEventListener('pointerdown', this.onPalPress, true); window.removeEventListener('popstate', this.onHist); window.removeEventListener('hashchange', this.onHist); this.offTips && this.offTips(); this.offSnd && this.offSnd(); this.offFirst && this.offFirst(); this.offWW && this.offWW(); clearTimeout(this.lto); clearTimeout(this.gTo); clearTimeout(this.zhT); window.removeEventListener('resize', this.onDoorResize); this.offIn && this.offIn(); this.offHome && this.offHome(); this.offSt && this.offSt(); this.offLL && this.offLL(); this.offCat && this.offCat(); clearInterval(this.iv); clearTimeout(this.nt); cancelAnimationFrame(this.raf); cancelAnimationFrame(this.lr); cancelAnimationFrame(this.lq); this.fx && this.fx.remove(); this.fx = null; this.gStop(); clearTimeout(this.idT); this.limbTok = -1; window.removeEventListener('keydown', this.onKey); document.removeEventListener('fullscreenchange', this.onFs); if (this.bodyEl) this.bodyEl.removeEventListener('scroll', this.onScroll); if (this.sideEl) { this.sideEl.removeEventListener('scroll', this.onScroll); this.sideEl = null; } try { this.ro && this.ro.disconnect(); this.io && this.io.disconnect(); this.fzRO && this.fzRO.disconnect(); } catch (e) {} this.fzRO = null; this.releaseWake(); document.removeEventListener("scroll", this.onScFrost, { capture: true }); }
+  componentDidUpdate(pp, ps) {
     if (this.state.rpm && ((this.state.tab || 'now') !== 'orbit' || !String(this.state.osel || '').startsWith('L:'))) this.exitRp();
     if (pp.tab !== this.props.tab && this.props.tab && TAB_OF_PROP(this.props.tab) !== this.state.tab) this.setState({ tab: TAB_OF_PROP(this.props.tab) });
+    const tab = this.state.tab || 'now';
+    if (ps && ps.tab !== this.state.tab && (tab === 'now' || tab === 'orbit')) { needCatalog(); this.needTex(); }
+    if ((this.state.amb && !(ps && ps.amb)) || (this.props.ambient && !pp.ambient)) this.needTex();
     if (pp.scenario !== this.props.scenario) { this.setState({ start: Date.now(), now: Date.now(), sel: null, skyPreview: false, skyLeft: false, movedSeen: false, skyStart: Date.now() }); return; }
     this.mDirty = true; this.kick(); this.queueLimb(); this.paintSky(); this.placeDoor(); this.setTitle();
     // the frost at the stack's foot only where something runs under it
@@ -124,6 +141,24 @@ export class Logic extends Component {
     const prev = this.prevDigits ? this.prevDigits.split('|') : null; this.prevDigits = cur;
     if (!prev || !this.motionOn()) return;
     el.querySelectorAll('[data-k]').forEach((s, i) => { if (s.className === 'dg' && prev[i] !== undefined && prev[i] !== s.textContent && s.animate) s.animate([{ transform: 'translateY(-55%) scaleY(1.18)', opacity: 0 }, { transform: 'translateY(4%) scaleY(.96)', opacity: 1, offset: .6 }, { transform: 'none', opacity: 1 }], { duration: 380, easing: 'cubic-bezier(.45,.05,.35,1)' }); });
+  }
+  needTex() {
+    if (this.tex || this.texImg || this._texLoading || this._unmounted) return;
+    this._texLoading = true;
+    const img = new Image();
+    img.onload = () => {
+      this._texLoading = false;
+      if (this._unmounted) return;
+      try {
+        this.texImg = img;
+        const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+        const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0);
+        this.tex = x.getImageData(0, 0, img.width, img.height).data; this.TW = img.width; this.TH = img.height;
+        this.limbSig = ''; this.orbSig = ''; this.topoSig = ''; this.gK = ''; this.queueLimb(); this.gKick();
+      } catch (e) {}
+    };
+    img.onerror = () => { this._texLoading = false; };
+    img.src = 'tex/elevation.png';
   }
   motionOn() { const r = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); return (this.props.motion ?? true) && !this.reduce && !r; }
   lowPower() { return !!(this.eco || this.ecoBat); }

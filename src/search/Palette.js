@@ -7,6 +7,7 @@ import { html } from '../proto/html.js';
 import { search, marks, warm, recents, remember, forgetRecents, GROUPS } from './engine.js';
 import { go } from '../nav.js';
 import { allLaunches } from '../sky/launches';
+import { needCatalog, onCatalog } from '../sky/catalog';
 // @ts-ignore plain JS shared with the data job
 import { shortRocket, plainMission } from '../launch/ics.mjs';
 
@@ -20,7 +21,9 @@ const EASE = 'cubic-bezier(.45,.05,.35,1)';
 export class Palette extends Component {
   constructor(p) { super(p); this.state = { q: '', scope: p.scope || 'all', act: 0 }; }
   componentDidMount() {
+    needCatalog();
     warm();
+    this.offCat = onCatalog(() => this.forceUpdate());
     requestAnimationFrame(() => { if (this.inp) { this.inp.focus({ preventScroll: true }); this.inp.select(); } });
     this.prevFocus = document.activeElement;
     this.onExt = () => this.close();
@@ -61,7 +64,7 @@ export class Palette extends Component {
     if (k) p.querySelectorAll('.pal-list, .pal-scopes, .pal-foot').forEach(el => el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, fill: 'forwards' }));
     a.onfinish = done; setTimeout(() => { if (this.closing) done(); }, 700);
   }
-  componentWillUnmount() { this.closing = false; removeEventListener('apogee:palclose', this.onExt); try { this.prevFocus && this.prevFocus.focus && this.prevFocus.focus({ preventScroll: true }); } catch (e) { /* fine */ } }
+  componentWillUnmount() { this.offCat && this.offCat(); this.closing = false; removeEventListener('apogee:palclose', this.onExt); try { this.prevFocus && this.prevFocus.focus && this.prevFocus.focus({ preventScroll: true }); } catch (e) { /* fine */ } }
   componentDidUpdate(pp) { if (pp.scope !== this.props.scope && this.props.scope) this.setState({ scope: this.props.scope, act: 0 }); }
 
   pick(r) {

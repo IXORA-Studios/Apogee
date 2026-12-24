@@ -36,6 +36,7 @@ export interface Catalog {
 }
 
 let cat: Catalog | null = null;
+let inflight: Promise<Catalog | null> | null = null;
 const listeners = new Set<() => void>();
 
 export function catalog() { return cat; }
@@ -43,20 +44,33 @@ export function onCatalog(fn: () => void) { listeners.add(fn); if (cat) fn(); re
 
 let timer = 0;
 export async function loadCatalog(url = 'data/sats.json'): Promise<Catalog | null> {
+  if (inflight) return inflight;
   // fresh elements every 2 hours while the app stays open (CelesTrak's own cycle)
   if (!timer) timer = window.setInterval(() => loadCatalog(url), 2 * 3600e3);
-  try {
-    const res = await fetch(url, { cache: 'no-cache' });
-    if (!res.ok) throw new Error(String(res.status));
-    const d = checkSats(await res.json());
-    if (!d) throw new Error('sats.json is not in the shape the app expects');
-    cat = build(d);
-    listeners.forEach(fn => fn());
-    return cat;
-  } catch (e) {
-    console.warn('Apogee: no satellite data', e);
-    return null;
-  }
+  const run = async (): Promise<Catalog | null> => {
+    try {
+      const res = await fetch(url, { cache: 'no-cache' });
+      if (!res.ok) throw new Error(String(res.status));
+      const d = checkSats(await res.json());
+      if (!d) throw new Error('sats.json is not in the shape the app expects');
+      cat = build(d);
+      listeners.forEach(fn => fn());
+      return cat;
+    } catch (e) {
+      console.warn('Apogee: no satellite data', e);
+      return null;
+    } finally {
+      inflight = null;
+    }
+  };
+  return (inflight = run());
+}
+
+/** Load the satellite list on first need; later calls do nothing while loading or loaded, and a failed load may be retried. */
+export function needCatalog(url = 'data/sats.json'): Promise<Catalog | null> {
+  if (cat) return Promise.resolve(cat);
+  if (inflight) return inflight;
+  return loadCatalog(url);
 }
 
 // The packed columns this file must have, in this order (scripts/fetch-data.mjs packSats). A changed layout is refused

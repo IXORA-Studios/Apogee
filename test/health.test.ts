@@ -40,6 +40,7 @@ const LOGIC_OWN = [
   'componentDidMount',
   'componentWillUnmount',
   'componentDidUpdate',
+  'needTex',
   'motionOn',
   'lowPower',
   'lowFrost',

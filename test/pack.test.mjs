@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { dur, familiesOf, packLaunch, updateHistory, mergeHistory, sanitizeHistory, slips, seqOf, HISTORY_VERSION, isValidHistory, isValidHistoryRow } from '../src/launch/pack.mjs';
-import { restoreHistory, saveHistory, archive, buildFeedPool, attachMeasuredOrbits, writeLaunches } from '../scripts/fetch-data.mjs';
+import { restoreHistory, saveHistory, archive, buildFeedPool, attachMeasuredOrbits, writeLaunches, writeSatCounts } from '../scripts/fetch-data.mjs';
 
 describe('dur (ISO 8601 durations)', () => {
   it('reads days, hours, minutes and seconds', () => {
@@ -443,6 +443,80 @@ describe('Findings 2, 38 & 39: restore semantics, overlap dedupe, and history va
       expect(() => writeLaunches('2026-12-20T14:00:00Z', [], [], 'Launch Library 2', null, { outDir })).toThrow(/999/);
       expect(readFileSync(join(dir, 'launch-history.json'), 'utf8')).toBe(raw);
       expect(existsSync(join(dir, 'launches.json'))).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('writeSatCounts (data/sat-counts.json)', () => {
+  it('writes group counts from sats.json on disk without any network request and sums to the satellite count', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'apogee-sat-counts-'));
+    const outDir = pathToFileURL(dir + '/');
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    try {
+      const cols = ['norad', 'name', 'cospar', 'epoch', 'mm', 'ecc', 'inc', 'raan', 'argp', 'ma', 'bstar', 'ndot', 'nddot', 'group'];
+      const row = (id, g) => [id, `SAT-${id}`, '2026-001A', 1766150000, 15.0, 0.0001, 53, 0, 0, 0, 0, 0, 0, g];
+      const satsFile = {
+        v: 1,
+        at: '2026-12-24T08:00:00Z',
+        src: 'CelesTrak GP (active)',
+        groups: ['stations', 'starlink', 'oneweb', 'kuiper', 'other'],
+        cols,
+        sats: [row(1, 0), row(2, 1), row(3, 1), row(4, 1), row(5, 2), row(6, 3), row(7, 3), row(8, 4)],
+      };
+      writeFileSync(join(dir, 'sats.json'), JSON.stringify(satsFile));
+
+      const res = writeSatCounts({ outDir });
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(res).toEqual({
+        v: 1,
+        at: '2026-12-24T08:00:00Z',
+        src: 'CelesTrak GP (active)',
+        counts: { stations: 1, starlink: 3, oneweb: 1, kuiper: 2, other: 1 },
+      });
+      const onDisk = JSON.parse(readFileSync(join(dir, 'sat-counts.json'), 'utf8'));
+      expect(onDisk).toEqual(res);
+      const total = Object.values(onDisk.counts).reduce((a, b) => a + b, 0);
+      expect(total).toBe(satsFile.sats.length);
+
+      // Omits src when sats.json has none
+      const noSrcDir = mkdtempSync(join(tmpdir(), 'apogee-sat-counts-nosrc-'));
+      try {
+        const { src: _s, ...withoutSrc } = satsFile;
+        writeFileSync(join(noSrcDir, 'sats.json'), JSON.stringify(withoutSrc));
+        const res2 = writeSatCounts({ outDir: pathToFileURL(noSrcDir + '/') });
+        expect(res2).not.toBeNull();
+        expect('src' in res2).toBe(false);
+        expect(Object.values(res2.counts).reduce((a, b) => a + b, 0)).toBe(satsFile.sats.length);
+      } finally {
+        rmSync(noSrcDir, { recursive: true, force: true });
+      }
+    } finally {
+      fetchSpy.mockRestore();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('writes nothing and does not throw when sats.json is missing or invalid', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'apogee-sat-counts-bad-'));
+    const outDir = pathToFileURL(dir + '/');
+    try {
+      // Missing sats.json
+      expect(writeSatCounts({ outDir })).toBeNull();
+      expect(existsSync(join(dir, 'sat-counts.json'))).toBe(false);
+
+      // Corrupt JSON
+      writeFileSync(join(dir, 'sats.json'), '{not json');
+      expect(writeSatCounts({ outDir })).toBeNull();
+      expect(existsSync(join(dir, 'sat-counts.json'))).toBe(false);
+
+      // Invalid group index
+      writeFileSync(join(dir, 'sats.json'), JSON.stringify({
+        v: 1, at: '2026-12-24T08:00:00Z', groups: ['stations'], sats: [[1, 'X', '', 0, 15, 0, 50, 0, 0, 0, 0, 0, 0, 9]],
+      }));
+      expect(writeSatCounts({ outDir })).toBeNull();
+      expect(existsSync(join(dir, 'sat-counts.json'))).toBe(false);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
