@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { familyOfRocket, orderFamilies } from '../src/explore/families.mjs';
-import { writeRockets } from '../scripts/fetch-data.mjs';
+import { writeRockets, fetchFleet, fetchRocketSizes } from '../scripts/fetch-data.mjs';
 
 const tmpDir = () => {
   const p = mkdtempSync(join(tmpdir(), 'apogee-rockets-'));
@@ -314,5 +314,219 @@ describe('orderFamilies', () => {
 
     // Input was not mutated
     expect(sampleFamilies.find(f => f.id === 'long-march').members).toHaveLength(2);
+  });
+
+  it('keeps a Go/TBC/TBD launch within 2 hours past T-0 in first place, drops it after 2 hours, and leaves Hold/In Flight/finished unchanged', () => {
+    const launches5m = [
+      { id: '1', rocket: 'Ariane 62', net: iso(-5 / 60), status: 'Go' },
+      { id: '2', rocket: 'Falcon 9 Block 5', net: iso(24), status: 'Go' },
+    ];
+    const res5m = orderFamilies(sampleFamilies, launches5m, NOW);
+    expect(res5m.map(f => f.id)).toEqual(['ariane', 'falcon', 'long-march', 'electron']);
+    expect(res5m[0].openOn).toBe('ariane-6');
+
+    const launches3h = [
+      { id: '1', rocket: 'Ariane 62', net: iso(-3), status: 'Go' },
+      { id: '2', rocket: 'Falcon 9 Block 5', net: iso(24), status: 'Go' },
+    ];
+    const res3h = orderFamilies(sampleFamilies, launches3h, NOW);
+    expect(res3h.map(f => f.id)).toEqual(['falcon', 'long-march', 'electron', 'ariane']);
+
+    // TBC and TBD also stay within 2 h past T-0; finished (Success) 5 min past does not; Hold 3 h past still keeps its place
+    const mixed = [
+      { id: 'a', rocket: 'Electron', net: iso(-1), status: 'TBC' },
+      { id: 'b', rocket: 'Long March 4B', net: iso(-3), status: 'Hold' },
+      { id: 'c', rocket: 'Ariane 62', net: iso(-5 / 60), status: 'Success' },
+      { id: 'd', rocket: 'Falcon 9 Block 5', net: iso(24), status: 'Go' },
+    ];
+    const resMixed = orderFamilies(sampleFamilies, mixed, NOW);
+    expect(resMixed.map(f => f.id)).toEqual(['long-march', 'electron', 'falcon', 'ariane']);
+    expect(resMixed[0].openOn).toBe('long-march-4b');
+    expect(resMixed[1].openOn).toBe('electron');
+  });
+});
+
+describe('fetchFleet, fetchRocketSizes, and retired heights in writeRockets', () => {
+  const mkCfg = (name, length, diameter = 3.7, active = true) => ({
+    name, full_name: name, length, diameter, active, total_launch_count: 10, successful_launches: 10,
+  });
+  const row = (id, iso, rocket) => [id, Math.round(Date.parse(iso) / 1000), 'Mission', rocket, 'Pad', 28.5, -80.5, 'LEO', 'S', -1, '', '', 'Site'];
+
+  it('fetches 161 active rockets across two pages into fleet.json, warns if count > 200 without looping', async () => {
+    const { p, url } = tmpDir();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const page1 = Array.from({ length: 100 }, (_, i) => mkCfg(`Active-${String(i).padStart(3, '0')}`, 40 + (i % 20)));
+      const page2 = Array.from({ length: 61 }, (_, i) => mkCfg(`Active-${String(100 + i).padStart(3, '0')}`, 50 + (i % 15)));
+      const seen = [];
+      const fetchJSON = async u => {
+        seen.push(u);
+        if (u.includes('/launchers/')) return { results: [{ serial_number: 'B1067', flights: 20, launcher_config: { name: 'Falcon 9' } }] };
+        if (u.includes('offset=100')) return { count: 161, next: null, results: page2 };
+        return { count: 161, next: 'https://ll.thespacedevs.com/2.3.0/launcher_configurations/?active=true&limit=100&offset=100', results: page1 };
+      };
+      const out = await fetchFleet({ outDir: url, fetchJSON });
+      expect(seen).toHaveLength(3);
+      expect(out.configs).toHaveLength(161);
+      const disk = JSON.parse(readFileSync(join(p, 'fleet.json'), 'utf8'));
+      expect(disk.configs).toHaveLength(161);
+      expect(disk.configs[160].name).toBe('Active-160');
+      expect(warn).not.toHaveBeenCalled();
+
+      // Count > 200: warns and still only makes 3 calls (never loops)
+      const seen2 = [];
+      const fetchOver = async u => {
+        seen2.push(u);
+        if (u.includes('/launchers/')) return { results: [] };
+        if (u.includes('offset=100')) return { count: 215, next: 'page3', results: page2 };
+        return { count: 215, next: 'page2', results: page1 };
+      };
+      await fetchFleet({ outDir: url, fetchJSON: fetchOver });
+      expect(seen2).toHaveLength(3);
+      expect(warn).toHaveBeenCalledWith(expect.stringMatching(/215.*200/));
+    } finally {
+      warn.mockRestore();
+      rmSync(p, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps the previous fleet.json when the second page fails (never writes half a list)', async () => {
+    const { p, url } = tmpDir();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const prev = JSON.stringify({ v: 1, at: '2026-01-01T00:00:00Z', boosters: [], configs: [{ name: 'Old Rocket', height: 55 }] });
+      writeFileSync(join(p, 'fleet.json'), prev);
+      const fetchJSON = async u => {
+        if (u.includes('/launchers/')) return { results: [] };
+        if (u.includes('offset=100')) throw new Error('503 Service Unavailable');
+        return { count: 161, results: [mkCfg('Half List Rocket', 60)] };
+      };
+      const out = await fetchFleet({ outDir: url, fetchJSON });
+      expect(out).toBeNull();
+      expect(readFileSync(join(p, 'fleet.json'), 'utf8')).toBe(prev);
+      expect(warn).toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+      rmSync(p, { recursive: true, force: true });
+    }
+  });
+
+  it('grows rocket-sizes.json by one page an hour, omits rockets without length, preserves pages on failure, stops when complete, and skips when fleet or stations ran', async () => {
+    const { p, url } = tmpDir();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const T0 = Date.parse('2026-05-01T00:00:00Z');
+      const pages = {
+        0: Array.from({ length: 100 }, (_, i) => mkCfg(`RetA-${i}`, i === 0 ? null : 30 + (i % 10), 3.0, false)),
+        100: Array.from({ length: 100 }, (_, i) => mkCfg(`RetB-${i}`, 40 + (i % 10), i === 0 ? null : 4.2, false)),
+        200: Array.from({ length: 100 }, (_, i) => mkCfg(`RetC-${i}`, 50 + (i % 10), 5.0, false)),
+        300: Array.from({ length: 71 }, (_, i) => mkCfg(`RetD-${i}`, 60 + (i % 10), 6.0, false)),
+      };
+      const calls = [];
+      let failOffset200 = true;
+      const fetchJSON = async u => {
+        calls.push(u);
+        const m = u.match(/offset=(\d+)/);
+        const off = m ? Number(m[1]) : 0;
+        if (off === 200 && failOffset200) throw new Error('503 upstream');
+        return { count: 371, next: off + pages[off].length < 371 ? 'more' : null, results: pages[off] };
+      };
+
+      // Runs that fetch stations.json or fleet.json must fetch no sizes
+      expect(await fetchRocketSizes({ outDir: url, fetchJSON, now: T0, fetchedStations: true })).toBeNull();
+      expect(await fetchRocketSizes({ outDir: url, fetchJSON, now: T0, fetchedFleet: true })).toBeNull();
+      expect(calls).toHaveLength(0);
+
+      // Hour 0: page 1 (offset 0 -> next 100); RetA-0 has null length and is omitted
+      const r1 = await fetchRocketSizes({ outDir: url, fetchJSON, now: T0 });
+      expect(calls).toHaveLength(1);
+      expect(r1.v).toBe(1);
+      expect(r1.next).toBe(100);
+      expect(Object.keys(r1.sizes)).toHaveLength(99);
+      expect(r1.sizes['RetA-0']).toBeUndefined();
+      expect(r1.sizes['RetA-1']).toEqual({ h: 31, d: 3 });
+
+      // 30 minutes later: within 1 hour, must not fetch
+      await fetchRocketSizes({ outDir: url, fetchJSON, now: T0 + 30 * 60e3 });
+      expect(calls).toHaveLength(1);
+
+      // Hour 1: page 2 (offset 100 -> next 200)
+      const r2 = await fetchRocketSizes({ outDir: url, fetchJSON, now: T0 + 60 * 60e3 });
+      expect(calls).toHaveLength(2);
+      expect(r2.next).toBe(200);
+      expect(Object.keys(r2.sizes)).toHaveLength(199);
+      expect(r2.sizes['RetB-0']).toEqual({ h: 40 }); // diameter omitted when null
+
+      // Hour 2: page 3 fails -> keeps pages 1 & 2 intact, next stays 200
+      const rFail = await fetchRocketSizes({ outDir: url, fetchJSON, now: T0 + 120 * 60e3 });
+      expect(calls).toHaveLength(3);
+      expect(rFail.next).toBe(200);
+      expect(Object.keys(rFail.sizes)).toHaveLength(199);
+      expect(warn).toHaveBeenCalled();
+
+      // Hour 3: page 3 succeeds (offset 200 -> next 300)
+      failOffset200 = false;
+      const r3 = await fetchRocketSizes({ outDir: url, fetchJSON, now: T0 + 180 * 60e3 });
+      expect(calls).toHaveLength(4);
+      expect(r3.next).toBe(300);
+      expect(Object.keys(r3.sizes)).toHaveLength(299);
+
+      // Hour 4: page 4 (71 items -> complete, next: null)
+      const r4 = await fetchRocketSizes({ outDir: url, fetchJSON, now: T0 + 240 * 60e3 });
+      expect(calls).toHaveLength(5);
+      expect(r4.next).toBeNull();
+      expect(Object.keys(r4.sizes)).toHaveLength(370);
+
+      // Hour 5 and day 29: complete -> no more calls
+      await fetchRocketSizes({ outDir: url, fetchJSON, now: T0 + 300 * 60e3 });
+      await fetchRocketSizes({ outDir: url, fetchJSON, now: T0 + 240 * 60e3 + 29 * 86400e3 });
+      expect(calls).toHaveLength(5);
+
+      // After 30 days: starts refreshing again from offset 0
+      const rRefresh = await fetchRocketSizes({ outDir: url, fetchJSON, now: T0 + 240 * 60e3 + 31 * 86400e3 });
+      expect(calls).toHaveLength(6);
+      expect(calls[5]).toContain('offset=0');
+      expect(rRefresh.next).toBe(100);
+    } finally {
+      warn.mockRestore();
+      rmSync(p, { recursive: true, force: true });
+    }
+  });
+
+  it('gives a retired rocket its height in rockets.json (fleet.json first, then rocket-sizes.json), omits unknown heights, and never puts retired rockets into fleet.json', () => {
+    const { p, url } = tmpDir();
+    try {
+      mkdirSync(join(p, 'archive'), { recursive: true });
+      writeFileSync(join(p, 'archive', 'index.json'), JSON.stringify({
+        v: 1, at: '2026-05-01T00:00:00Z', cos: { spacex: { n: 1 }, usa: { n: 1 }, other: { n: 1 } },
+      }));
+      writeFileSync(join(p, 'archive', 'spacex.json'), JSON.stringify({ v: 1, co: 'spacex', tl: [], L: [row('1', '2026-01-01T00:00:00Z', 'Falcon 9')] }));
+      writeFileSync(join(p, 'archive', 'usa.json'), JSON.stringify({ v: 1, co: 'usa', tl: [], L: [row('2', '2011-07-08T15:29:00Z', 'Space Shuttle')] }));
+      writeFileSync(join(p, 'archive', 'other.json'), JSON.stringify({ v: 1, co: 'other', tl: [], L: [row('3', '2024-01-01T00:00:00Z', 'Mystery Booster')] }));
+
+      const fleetObj = { v: 1, at: '2026-05-01T00:00:00Z', boosters: [], configs: [{ name: 'Falcon 9', height: 70, launches: 400 }] };
+      writeFileSync(join(p, 'fleet.json'), JSON.stringify(fleetObj));
+      writeFileSync(join(p, 'rocket-sizes.json'), JSON.stringify({
+        v: 1, at: '2026-05-01T00:00:00Z', next: null,
+        sizes: {
+          'Falcon 9 v1.0': { h: 47.8, d: 3.66 },   // must lose to fleet.json's 70 m
+          'Space Shuttle': { h: 56.1, d: 8.7 },    // retired: fills rockets.json only
+        },
+      }));
+
+      const out = writeRockets({ outDir: url });
+      const f9 = out.families.find(f => f.id === 'falcon').members[0];
+      const shuttle = out.families.find(f => f.id === 'space-shuttle').members[0];
+      const mystery = out.families.find(f => f.id === 'mystery-booster').members[0];
+      expect(f9.h).toBe(70);
+      expect(shuttle.h).toBe(56.1);
+      expect('h' in mystery).toBe(false);
+
+      // Retired rocket is not in fleet.json
+      const fleetAfter = JSON.parse(readFileSync(join(p, 'fleet.json'), 'utf8'));
+      expect(fleetAfter.configs.some(c => /Space Shuttle/i.test(c.name))).toBe(false);
+    } finally {
+      rmSync(p, { recursive: true, force: true });
+    }
   });
 });

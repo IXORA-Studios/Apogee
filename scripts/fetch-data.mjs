@@ -5,7 +5,9 @@
 //   launch-history.json  how each launch's T-0 has moved, observed hour by hour (kept between runs by the Actions cache)
 //   ../cal/*.ics   subscription calendars (every launch, SpaceX, Starship, China, crewed …) that move when launches move
 //   stations.json  who is aboard each crewed station and what is docked (Launch Library 2)
-//   fleet.json     every booster's flights and landings, and every active rocket's record (Launch Library 2, twice a day)
+//   fleet.json     every booster's flights and landings, and every active rocket's record (Launch Library 2, twice a day, 3 calls)
+//   rocket-sizes.json  heights and diameters of retired rockets (Launch Library 2, 1 page/h until complete, then every 30 days)
+//   rockets.json   rocket families and members derived from archive/ + heights from fleet.json and rocket-sizes.json (no network)
 //   archive/       every finished launch since 2000, one file per company, for flight replays (one call an hour until complete)
 // CelesTrak asks for at most one download per update cycle (about 2 hours), and Launch Library
 // allows 15 calls an hour without a key, so this runs only in the scheduled deploy, never in a browser.
@@ -76,21 +78,101 @@ const LL = 'https://ll.thespacedevs.com/2.3.0';
 const num = x => (x == null || x === '' || isNaN(Number(x)) ? null : Number(x));
 const name = x => (x && typeof x === 'object' ? x.name ?? null : x ?? null);
 
-// Explore's fleet: boosters (most-flown first) and the record of every active rocket. Two calls, twice a day.
+// Explore's fleet: boosters (most-flown first) and the record of every active rocket. Three calls, twice a day.
 // The launchers list names each booster's rocket only in detailed mode (launcher_config).
-function packFleet([ln, cf]) {
+function packFleet([ln, ...cfs]) {
+  const configs = cfs.flatMap(cf => (cf && Array.isArray(cf.results) ? cf.results : []));
   return { v: 1, at: new Date().toISOString(), src: 'Launch Library 2 (The Space Devs)',
     boosters: (ln.results || []).filter(b => b.serial_number).map(b => ({
       serial: b.serial_number, config: b.launcher_config?.name ?? b.launcher_config?.full_name ?? null, status: name(b.status),
       flights: num(b.flights), landings: num(b.successful_landings), landAttempts: num(b.attempted_landings),
       first: b.first_launch_date ?? null, last: b.last_launch_date ?? null, fastest: dur(b.fastest_turnaround), proven: b.flight_proven ?? null,
       details: b.details ? String(b.details).slice(0, 240) : null })),
-    configs: (cf.results || []).map(c => ({
+    configs: configs.map(c => ({
       name: c.name ?? null, full: c.full_name ?? null, family: (c.families || []).map(f => f.name)[0] ?? null, maker: c.manufacturer?.name ?? null,
       maiden: c.maiden_flight ?? null, launches: num(c.total_launch_count), ok: num(c.successful_launches), failed: num(c.failed_launches), streak: num(c.consecutive_successful_launches),
       pending: num(c.pending_launches), landings: num(c.successful_landings), landAttempts: num(c.attempted_landings), leo: num(c.leo_capacity), gto: num(c.gto_capacity),
       height: num(c.length), diameter: num(c.diameter), reusable: c.reusable ?? null, active: c.active ?? null,
       info: c.info_url || null, wiki: c.wiki_url || null })).filter(c => c.name) };
+}
+
+/**
+ * Fetch boosters plus both pages of active launcher configurations (up to 200) for fleet.json.
+ * Never writes half a list: if any page fails, keeps the last good fleet.json. Warns if count > 200 without looping.
+ */
+export async function fetchFleet({ outDir = OUT, fetchJSON = getJSON, llUrl = LL, restoreFile } = {}) {
+  const urls = [
+    `${llUrl}/launchers/?is_placeholder=false&ordering=-flights&limit=100&mode=detailed`,
+    `${llUrl}/launcher_configurations/?active=true&limit=100&mode=detailed`,
+    `${llUrl}/launcher_configurations/?active=true&limit=100&offset=100&mode=detailed`,
+  ];
+  try {
+    const [ln, cf1, cf2] = await Promise.all(urls.map(u => fetchJSON(u)));
+    const total = Math.max(num(cf1?.count) ?? 0, num(cf2?.count) ?? 0);
+    if (total > 200) console.warn(`fleet.json: ${total} active launcher configurations (over 200); only the first 200 are fetched`);
+    const data = packFleet([ln, cf1, cf2]);
+    mkdirSync(outDir, { recursive: true });
+    writeFileSync(new URL('fleet.json', outDir), JSON.stringify(data));
+    console.log(`fleet.json: ok (${data.configs.length} active configs)`);
+    return data;
+  } catch (e) {
+    console.warn(`fleet.json: ${e.message}${existsSync(new URL('fleet.json', outDir)) ? ' (kept the last file)' : ''}`);
+    if (!existsSync(new URL('fleet.json', outDir)) && restoreFile) await restoreFile('fleet.json');
+    return null;
+  }
+}
+
+const SIZES_PAGE_MS = 55 * 60e3;
+const SIZES_REFRESH_MS = 30 * 86400e3;
+const isValidRocketSizes = d => !!(d && typeof d === 'object' && !Array.isArray(d) && d.sizes && typeof d.sizes === 'object' && !Array.isArray(d.sizes));
+
+/**
+ * Fetch at most one page (100 entries) an hour of retired rockets (active=false) into data/rocket-sizes.json.
+ * Runs only when skip is false (neither stations.json nor fleet.json fetched), until all pages are in (next: null),
+ * then refreshes again after 30 days. Keeps previously fetched pages on failure and omits rockets without a length.
+ */
+export async function fetchRocketSizes({ outDir = OUT, fetchJSON = getJSON, llUrl = LL, now = Date.now(), fetchedStations = false, fetchedFleet = false, skip = false } = {}) {
+  const local = readJSON('rocket-sizes.json', null, outDir);
+  const existing = isValidRocketSizes(local) ? local : null;
+  if (skip || fetchedStations || fetchedFleet) return existing;
+
+  let offset = 0;
+  if (existing) {
+    const atMs = Date.parse(existing.at || '');
+    if (existing.next === null) {
+      if (Number.isFinite(atMs) && now - atMs < SIZES_REFRESH_MS) return existing;
+      offset = 0;
+    } else if (typeof existing.next === 'number' && Number.isInteger(existing.next) && existing.next >= 0) {
+      if (Number.isFinite(atMs) && now - atMs < SIZES_PAGE_MS) return existing;
+      offset = existing.next;
+    }
+  }
+
+  try {
+    const pg = await fetchJSON(`${llUrl}/launcher_configurations/?active=false&limit=100&offset=${offset}&mode=detailed`);
+    const results = Array.isArray(pg?.results) ? pg.results : [];
+    const sizes = existing ? { ...existing.sizes } : {};
+    for (const c of results) {
+      const nm = typeof c?.name === 'string' ? c.name.trim() : '';
+      const h = num(c?.length);
+      if (!nm || !(typeof h === 'number' && Number.isFinite(h) && h > 0)) continue;
+      const d = num(c?.diameter);
+      const entry = { h };
+      if (typeof d === 'number' && Number.isFinite(d) && d > 0) entry.d = d;
+      sizes[nm] = entry;
+    }
+    const count = num(pg?.count);
+    const done = pg?.next === null || results.length < 100 || (count != null && offset + results.length >= count);
+    const next = done ? null : offset + results.length;
+    const out = { v: 1, at: new Date(now).toISOString(), next, sizes };
+    mkdirSync(outDir, { recursive: true });
+    writeFileSync(new URL('rocket-sizes.json', outDir), JSON.stringify(out));
+    console.log(`rocket-sizes.json: ${Object.keys(sizes).length} rockets (${next === null ? 'complete' : 'next offset ' + next})`);
+    return out;
+  } catch (e) {
+    console.warn(`rocket-sizes.json: ${e.message} (kept what was there)`);
+    return existing;
+  }
 }
 const readJSON = (file, dflt, dir = OUT) => { try { return JSON.parse(readFileSync(new URL(file, dir))); } catch { return dflt; } };
 
@@ -323,7 +405,7 @@ export function writeSatCounts({ outDir = OUT } = {}) {
   return out;
 }
 
-/** Write data/rockets.json from the archive files already on disk (and heights from fleet.json if present). No network; never throws. */
+/** Write data/rockets.json from the archive files already on disk (heights from fleet.json first, then rocket-sizes.json). No network; never throws. */
 export function writeRockets({ outDir = OUT } = {}) {
   let idx;
   try {
@@ -354,7 +436,7 @@ export function writeRockets({ outDir = OUT } = {}) {
     coFiles.push([co, f]);
   }
 
-  // Optional heights (in metres) from data/fleet.json
+  // Optional heights (in metres): fleet.json first, then rocket-sizes.json as fallback
   const heightBest = new Map();
   const fleet = readJSON('fleet.json', null, outDir);
   for (const c of Array.isArray(fleet?.configs) ? fleet.configs : []) {
@@ -366,6 +448,19 @@ export function writeRockets({ outDir = OUT } = {}) {
     const prev = heightBest.get(info.member);
     if (!prev || launches > prev.launches || (launches === prev.launches && (exact > prev.exact || (exact === prev.exact && c.height > prev.h)))) {
       heightBest.set(info.member, { h: c.height, launches, exact });
+    }
+  }
+  const retiredByMember = new Map();
+  const sizesDoc = readJSON('rocket-sizes.json', null, outDir);
+  if (isValidRocketSizes(sizesDoc)) {
+    for (const [rkName, rec] of Object.entries(sizesDoc.sizes)) {
+      const h = rec && typeof rec.h === 'number' && Number.isFinite(rec.h) && rec.h > 0 ? rec.h : null;
+      if (h == null) continue;
+      const info = familyOfRocket(rkName);
+      if (!info) continue;
+      let list = retiredByMember.get(info.member);
+      if (!list) { list = []; retiredByMember.set(info.member, list); }
+      list.push({ name: rkName, h });
     }
   }
 
@@ -418,6 +513,19 @@ export function writeRockets({ outDir = OUT } = {}) {
           };
           const hb = heightBest.get(m.id);
           if (hb) out.h = hb.h;
+          else {
+            const cands = retiredByMember.get(m.id);
+            if (cands && cands.length) {
+              const sorted = cands.slice().sort((a, b) => {
+                const aIn = m.names.has(a.name) ? 1 : 0, bIn = m.names.has(b.name) ? 1 : 0;
+                if (bIn !== aIn) return bIn - aIn;
+                const aEx = a.name === m.name ? 1 : 0, bEx = b.name === m.name ? 1 : 0;
+                if (bEx !== aEx) return bEx - aEx;
+                return b.h - a.h || a.name.localeCompare(b.name);
+              });
+              out.h = sorted[0].h;
+            }
+          }
           return out;
         });
       return {
@@ -483,8 +591,8 @@ function feeds() {
   console.log(`cal: ${index.length} feeds`);
 }
 
-const fresh = (file, minutes) => {
-  try { return Date.now() - Date.parse(JSON.parse(readFileSync(new URL(file, OUT))).at) < minutes * 60e3; } catch { return false; }
+const fresh = (file, minutes, dir = OUT, now = Date.now()) => {
+  try { return now - Date.parse(JSON.parse(readFileSync(new URL(file, dir))).at) < minutes * 60e3; } catch { return false; }
 };
 
 async function getJSON(url) {
@@ -644,12 +752,18 @@ if (isMain) {
     // CelesTrak updates about every 2 hours and refuses a second download inside that window
     if (fresh('sats.json', 115)) console.log('sats.json: still fresh, skipped');
     else await build('sats.json', 'https://celestrak.org/NORAD/elements/gp.php?GROUP=active&FORMAT=json', packSats);
-    // launches every run (three an hour: 3 calls each); crews change rarely, so stations once an hour (2 calls)
+    // Launch Library hourly budget (cap 15/h; never over 14/h):
+    //   launches      3 calls x 3 runs/h = 9/h
+    //   stations      2 calls once an hour = 2/h (11/h normal)
+    //   fleet         3 calls twice a day (boosters + 2 active config pages) -> 14/h in the busiest hour
+    //   rocket-sizes  at most 1 call/h (retired configs), ONLY in a run that fetches neither stations nor fleet
+    //                 and outside the twice-a-day fleet hour -> 12/h while backfilling, never over 14/h
+    let fetchedStations = false, fetchedFleet = false;
     if (fresh('stations.json', 55)) console.log('stations.json: still fresh, skipped');
-    else await build('stations.json', ['https://ll.thespacedevs.com/2.3.0/space_stations/?status=1&mode=detailed', 'https://ll.thespacedevs.com/2.3.0/expeditions/?is_active=true&mode=detailed&limit=20'], packStations);
-    // boosters and rocket records change slowly: twice a day (2 calls), keeping the hour's total under Launch Library's 15
+    else { fetchedStations = true; await build('stations.json', ['https://ll.thespacedevs.com/2.3.0/space_stations/?status=1&mode=detailed', 'https://ll.thespacedevs.com/2.3.0/expeditions/?is_active=true&mode=detailed&limit=20'], packStations); }
     if (fresh('fleet.json', 715)) console.log('fleet.json: still fresh, skipped');
-    else await build('fleet.json', [`${LL}/launchers/?is_placeholder=false&ordering=-flights&limit=100&mode=detailed`, `${LL}/launcher_configurations/?active=true&limit=100&mode=detailed`], packFleet);
+    else { fetchedFleet = true; await fetchFleet({ restoreFile: restore }); }
+    await fetchRocketSizes({ fetchedStations, fetchedFleet, skip: fresh('fleet.json', 55) });
     const recent = await launches();
     await archive(Array.isArray(recent) ? recent : []);
     // a deploy with no launches or no orbits, or with sample data in them, must not happen: fail the run, and the site keeps

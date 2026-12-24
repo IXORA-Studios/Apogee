@@ -324,6 +324,7 @@ export function familyOfRocket(name) {
 
 const DONE_STATUS = new Set(['Success', 'Failure', 'Partial Failure']);
 const ACTIVE_PAST_STATUS = new Set(['Hold', 'In Flight', 'Deployed']);
+const PAST_GRACE_MS = 2 * 3600e3;
 
 function toMs(t) {
   if (typeof t === 'number') {
@@ -376,7 +377,9 @@ export function orderFamilies(families, launches, now = Date.now()) {
     if (l.status && DONE_STATUS.has(l.status)) continue;
     const t = toMs(l.net);
     if (!Number.isFinite(t)) continue;
-    if (t < nowMs && !(l.status && ACTIVE_PAST_STATUS.has(l.status))) continue;
+    const isPastActive = !!(l.status && ACTIVE_PAST_STATUS.has(l.status));
+    const isRecentPast = nowMs - t < PAST_GRACE_MS;
+    if (t < nowMs && !isPastActive && !isRecentPast) continue;
     const info = familyOfRocket(l.rocket);
     if (!info) continue;
 
