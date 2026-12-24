@@ -294,6 +294,34 @@ export function attachMeasuredOrbits(recent, satsData) {
   return recent;
 }
 
+/** Write data/sat-counts.json from the sats.json on disk (no network). Returns null without writing if missing or invalid. */
+export function writeSatCounts({ outDir = OUT } = {}) {
+  const d = readJSON('sats.json', null, outDir);
+  if (!d || typeof d !== 'object' || Array.isArray(d) || typeof d.at !== 'string' || !d.at || !Array.isArray(d.groups) || !d.groups.length || !Array.isArray(d.sats)) {
+    return null;
+  }
+  const gi = Array.isArray(d.cols) ? d.cols.indexOf('group') : 13;
+  if (gi < 0) return null;
+  const counts = {};
+  for (const g of d.groups) {
+    if (typeof g !== 'string' || !g) return null;
+    counts[g] = 0;
+  }
+  for (const row of d.sats) {
+    if (!Array.isArray(row) || row.length <= gi) return null;
+    const g = row[gi];
+    if (!Number.isInteger(g) || g < 0 || g >= d.groups.length) return null;
+    counts[d.groups[g]]++;
+  }
+  const out = { v: 1, at: d.at };
+  if (typeof d.src === 'string' && d.src) out.src = d.src;
+  out.counts = counts;
+  mkdirSync(outDir, { recursive: true });
+  writeFileSync(new URL('sat-counts.json', outDir), JSON.stringify(out));
+  console.log(`sat-counts.json: ${d.sats.length} satellites across ${d.groups.length} groups`);
+  return out;
+}
+
 export function writeLaunches(at, upcoming, recent, src, baseHist, { outDir = OUT } = {}) {
   const seen = new Set(), list = upcoming.filter(l => !seen.has(l.id) && seen.add(l.id)).sort((a, b) => Date.parse(a.net) - Date.parse(b.net));
   const curHist = baseHist ?? readJSON('launch-history.json', {}, outDir);
@@ -507,5 +535,6 @@ if (isMain) {
     const bad = ['sats.json', 'launches.json'].filter(f => { const d = readJSON(f, null); return !d || d.src === 'fixture'; });
     if (bad.length) { console.error(`No real data for ${bad.join(' and ')}: not deploying.`); process.exitCode = 1; }
   }
+  writeSatCounts();
   feeds();
 }

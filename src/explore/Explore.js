@@ -5,7 +5,7 @@
 import { Component } from 'preact';
 import { html } from '../proto/html.js';
 import { SHELVES } from './catalog.js';
-import { model, get, onModel, loadFleet, launchesOf, fleetOf, variantsOf, statsOf, records, starshipFlights, crewOf, satCount, shellsOf, deep, lifeRows, ladder, stationSpans, companyName, P } from './model.js';
+import { model, get, onModel, loadFleet, loadSatCounts, launchesOf, fleetOf, variantsOf, statsOf, records, starshipFlights, crewOf, satCount, shellsOf, deep, lifeRows, ladder, stationSpans, companyName, P } from './model.js';
 import { go, onRoute, setHash, explorePath, openSearch } from '../nav.js';
 import { statusOf, whenOf, titleOf, subOf } from '../launch/LaunchesTab.js';
 import { launchById } from '../sky/launches';
@@ -42,6 +42,7 @@ export class Explore extends Component {
   constructor(p) { super(p); this.state = { path: parse(), tick: 0 }; }
   componentDidMount() {
     loadFleet();
+    loadSatCounts();
     this.offM = onModel(() => this.setState({ tick: this.state.tick + 1 }));
     this.offA = onArchive(() => this.setState({ tick: this.state.tick + 1 }));
     this.onPop = () => { if (/^#explore/.test(location.hash)) { const p = parse(); if (p !== this.state.path) { this.setState({ path: p }); this.top(); } } };
@@ -99,7 +100,7 @@ export class Explore extends Component {
       if (o.status === 'crewed') { const c = crewOf(o); return { text: (c && c.crew != null ? c.crew : '—') + ' aboard', cut: 'lit' }; }
       return { text: o.status === 'retired' ? (o.from + '–' + o.to) : (o.net || 'Planned'), cut: o.status === 'retired' ? '' : 'pearl' };
     }
-    if (o.group2) { if (this.state.path) needCatalog(); const n = satCount(o.group2); return n ? { text: fmtN(n) + ' up', cut: 'lit' } : null; }
+    if (o.group2) { const n = satCount(o.group2); return n ? { text: fmtN(n) + ' up', cut: 'lit' } : null; }
     if (o.deep) { const d = deep(o.deep); return { text: lightWords(d.light) + ' away', cut: 'pearl' }; }
     if (o.kind === 'mission' && o.year) return { text: 'Since ' + o.year, cut: 'pearl' };
     const { up } = launchesOf(o), l = up[0];

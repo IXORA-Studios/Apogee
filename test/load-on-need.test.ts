@@ -79,11 +79,19 @@ describe('load on need: data/sats.json and tex/elevation.png', () => {
     location.hash = '';
   });
 
-  function mockNetwork(satsHandler?: () => Promise<Response> | Response) {
+  function mockNetwork(
+    satsHandler?: () => Promise<Response> | Response,
+    satCountsHandler?: () => Promise<Response> | Response,
+  ) {
     const urls: string[] = [];
     (globalThis as any).fetch = vi.fn(async (u: string) => {
       const url = String(u);
       urls.push(url);
+      if (/sat-counts\.json/.test(url)) {
+        return satCountsHandler
+          ? await satCountsHandler()
+          : new Response(JSON.stringify({ v: 1, at: '2026-12-23T12:00:00Z', counts: { starlink: 9498, oneweb: 630, kuiper: 300 } }), { status: 200 });
+      }
       if (/sats\.json/.test(url)) {
         return satsHandler ? await satsHandler() : new Response(JSON.stringify(SAMPLE_SATS), { status: 200 });
       }
@@ -97,6 +105,7 @@ describe('load on need: data/sats.json and tex/elevation.png', () => {
     return {
       urls,
       satCalls: () => urls.filter(u => /sats\.json/.test(u)).length,
+      satCountCalls: () => urls.filter(u => /sat-counts\.json/.test(u)).length,
       texCalls: () => FakeImage.loads.filter(i => /elevation\.png/.test(i.src)).length,
     };
   }
@@ -299,5 +308,70 @@ describe('load on need: data/sats.json and tex/elevation.png', () => {
     instFail.needTex();
     expect(FakeImage.loads).toHaveLength(2);
     void inst1;
+  });
+
+  it('Explore front page shows "9,498 up" from sat-counts.json without requesting sats.json; full catalog wins when loaded; missing file shows no number and no error', async () => {
+    // 1. Explore front page shows "9,498 up" from data/sat-counts.json without loading sats.json or elevation.png
+    const net = mockNetwork();
+    location.hash = '#explore';
+    const inst = await mountLogic('Explore');
+    await inst.loadExplore();
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+
+    expect(net.satCountCalls()).toBe(1);
+    expect(net.satCalls()).toBe(0);
+    expect(net.texCalls()).toBe(0);
+    expect(container!.textContent).toContain('9,498 up');
+    expect(container!.textContent).toContain('300 up');
+    expect(container!.textContent).toContain('630 up');
+
+    // Missions shelf also does NOT request sats.json (needCatalog removed from shelf badge)
+    location.hash = '#explore/missions';
+    window.dispatchEvent(new Event('hashchange'));
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+    expect(net.satCalls()).toBe(0);
+    expect(net.satCountCalls()).toBe(1);
+
+    // 2. When the full satellite catalog loads, its count wins over sat-counts.json
+    const cat = await import('../src/sky/catalog');
+    const model = await import('../src/explore/model.js');
+    expect(model.satCount('starlink')).toBe(9498);
+    await cat.needCatalog();
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+    expect(net.satCalls()).toBe(1);
+    expect(model.satCount('starlink')).toBe(1); // SAMPLE_SATS has 1 starlink
+    expect(container!.textContent).toContain('1 up');
+    expect(container!.textContent).not.toContain('9,498 up');
+
+    // 3. Missing (404) or broken sat-counts.json shows no number and logs no console errors
+    render(null, container!);
+    container!.remove();
+    container = null;
+    vi.resetModules();
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const netMissing = mockNetwork(undefined, () => new Response('not found', { status: 404 }));
+    location.hash = '#explore';
+    const inst2 = await mountLogic('Explore');
+    await inst2.loadExplore();
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+    expect(netMissing.satCountCalls()).toBe(1);
+    expect(netMissing.satCalls()).toBe(0);
+    expect(container!.textContent).not.toContain('9,498 up');
+    expect(errSpy).not.toHaveBeenCalled();
+
+    // Broken JSON also shows no number and logs no error
+    render(null, container!);
+    container!.remove();
+    container = null;
+    vi.resetModules();
+    const netBroken = mockNetwork(undefined, () => new Response('{not json', { status: 200 }));
+    location.hash = '#explore';
+    const inst3 = await mountLogic('Explore');
+    await inst3.loadExplore();
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+    expect(netBroken.satCountCalls()).toBe(1);
+    expect(netBroken.satCalls()).toBe(0);
+    expect(container!.textContent).not.toContain('9,498 up');
+    expect(errSpy).not.toHaveBeenCalled();
   });
 });

@@ -30,6 +30,28 @@ export function loadFleet() {
 }
 export const fleetData = () => fleet || { boosters: [], configs: [] };
 
+// small group totals written alongside sats.json, so Explore's front page shows constellation counts without loading sats.json
+let satCounts = null, satCountsP = null;
+export function loadSatCounts() {
+  wire();
+  if (satCountsP) return satCountsP;
+  satCountsP = fetch('data/sat-counts.json', { cache: 'no-cache' })
+    .then(r => (r.ok ? r.json() : null))
+    .catch(() => null)
+    .then(d => {
+      if (d && typeof d === 'object' && !Array.isArray(d) && d.counts && typeof d.counts === 'object' && !Array.isArray(d.counts)) {
+        const clean = {};
+        for (const [k, v] of Object.entries(d.counts)) {
+          if (typeof v === 'number' && Number.isFinite(v) && v >= 0) clean[k] = v;
+        }
+        satCounts = clean;
+        bump();
+      }
+      return satCounts;
+    });
+  return satCountsP;
+}
+
 // ---------------------------------------------------------------- matching a launch to its objects (links.js)
 export { slug, shortSite, vehicleIdOf, companyIdOf, padIdOf, boosterIdOf, stationIdOfDest, missionIdOf, P } from './links.js';
 const vehicleRx = rk => { for (const id in VEH) if (VEH[id].rx.test(rk || '')) return { id, ...VEH[id] }; return null; };
@@ -165,8 +187,12 @@ export function starshipFlights() {
 /** who is aboard and what is docked (ISS and Tiangong, from the hourly feed) */
 export function crewOf(o) { return o.live ? liveStation(o.live) : null; }
 
-/** live satellite count for a constellation, from the catalogue */
-export function satCount(group) { const c = catalog(); return c ? c.counts[group] || 0 : null; }
+/** live satellite count for a constellation: uses the full catalogue when loaded, else data/sat-counts.json */
+export function satCount(group) {
+  const c = catalog();
+  if (c) return c.counts[group] || 0;
+  return satCounts && typeof satCounts[group] === 'number' ? satCounts[group] : null;
+}
 export function shellsOf(group) { const c = catalog(); return group === 'starlink' && c ? c.shells : []; }
 
 /** distance (km) and one-way light time (s) to a deep-space craft, now */
