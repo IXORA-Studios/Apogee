@@ -34,7 +34,7 @@ const fmtMonth = (ms, tz) => new Intl.DateTimeFormat('en-GB', { month: 'long', .
 const fmtMonthYear = (ms, tz) => new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', ...tzOpt(tz) }).format(new Date(ms));
 const fmtTime = (ms, tz) => new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', ...tzOpt(tz) }).format(new Date(ms));
 
-function seamFor(st) {
+export function seamFor(st) {
   if (!st) return '';
   if (st.cut === 'lit') return 'live';
   if (st.cut === 'pearl') return 'go';
@@ -42,7 +42,7 @@ function seamFor(st) {
   return '';
 }
 
-function lineFor(member, nextLaunch, st, nowMs, tz) {
+export function lineFor(member, nextLaunch, st, nowMs, tz) {
   const neverFlown = !(member.n > 0);
 
   if (nextLaunch) {

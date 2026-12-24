@@ -6,7 +6,7 @@ import { familyOfRocket, nextLaunchForMember } from './families.mjs';
 import { companyIdOf, P } from './links.js';
 
 /** Take up to the first two sentences of a written catalogue description, word for word. */
-function firstTwoSentences(text) {
+export function firstTwoSentences(text) {
   if (typeof text !== 'string') return '';
   const s = text.trim();
   if (!s) return '';
