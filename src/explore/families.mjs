@@ -336,6 +336,49 @@ function toMs(t) {
 }
 
 /**
+ * Map each member (`family\0member`) to its soonest active/upcoming launch.
+ * Skips finished launches and launches more than 2 hours past T-0 unless Hold, In Flight, or Deployed.
+ */
+export function nextLaunchesByMember(launches, now = Date.now()) {
+  const nowMs = typeof now === 'number' && Number.isFinite(now) ? now : Date.now();
+  const nextByMember = new Map();
+  for (const l of Array.isArray(launches) ? launches : []) {
+    if (!l || typeof l !== 'object') continue;
+    if (l.status && DONE_STATUS.has(l.status)) continue;
+    const t = toMs(l.net);
+    if (!Number.isFinite(t)) continue;
+    const isPastActive = !!(l.status && ACTIVE_PAST_STATUS.has(l.status));
+    const isRecentPast = nowMs - t < PAST_GRACE_MS;
+    if (t < nowMs && !isPastActive && !isRecentPast) continue;
+    const info = familyOfRocket(l.rocket);
+    if (!info) continue;
+    const key = info.family + '\0' + info.member;
+    const prev = nextByMember.get(key);
+    if (!prev || t < prev.t) nextByMember.set(key, { t, launch: l });
+  }
+  return nextByMember;
+}
+
+/** Return the soonest active/upcoming launch for a single member entry, or null. */
+export function nextLaunchForMember(member, launches, now = Date.now()) {
+  if (!member || typeof member !== 'object') return null;
+  const info = familyOfRocket(member.name);
+  const memberId = (typeof member.id === 'string' && member.id.trim()) ? member.id.trim() : (info ? info.member : '');
+  if (!memberId && !info) return null;
+  const byMember = nextLaunchesByMember(launches, now);
+  if (info) {
+    const hit = byMember.get(info.family + '\0' + info.member);
+    if (hit) return hit.launch;
+  }
+  if (memberId) {
+    for (const [k, v] of byMember) {
+      if (k.endsWith('\0' + memberId)) return v.launch;
+    }
+  }
+  return null;
+}
+
+/**
  * Order rocket families for Explore:
  *   1. Families with a firm or planned next launch first, soonest first (held / in-flight launches keep their place).
  *   2. All other families by their last finished launch, newest first.

@@ -1,12 +1,8 @@
 // Pure presentation data for the Explore rocket hall: turns rocket families and live launches into
 // ordered stops with one-line status sentences, facts, and seams. Nothing here touches the DOM or network.
 // @ts-ignore plain JS shared with the data job
-import { familyOfRocket, orderFamilies } from './families.mjs';
+import { orderFamilies, nextLaunchesByMember } from './families.mjs';
 import { statusOf } from '../launch/LaunchesTab.js';
-
-const DONE_STATUS = new Set(['Success', 'Failure', 'Partial Failure']);
-const ACTIVE_PAST_STATUS = new Set(['Hold', 'In Flight', 'Deployed']);
-const PAST_GRACE_MS = 2 * 3600e3;
 
 const TIMED = new Set(['SEC', 'MIN', 'HR']);
 const DAYP = new Set(['DAY', 'AM', 'PM']);
@@ -101,21 +97,7 @@ export function hallStops(families, launches, now = Date.now(), opts = {}) {
   const tz = opts && typeof opts.timeZone === 'string' && opts.timeZone ? opts.timeZone : undefined;
 
   // Soonest active/upcoming launch for each member across all its Launch Library names
-  const nextByMember = new Map();
-  for (const l of Array.isArray(launches) ? launches : []) {
-    if (!l || typeof l !== 'object') continue;
-    if (l.status && DONE_STATUS.has(l.status)) continue;
-    const t = toMs(l.net);
-    if (!Number.isFinite(t)) continue;
-    const isPastActive = !!(l.status && ACTIVE_PAST_STATUS.has(l.status));
-    const isRecentPast = nowMs - t < PAST_GRACE_MS;
-    if (t < nowMs && !isPastActive && !isRecentPast) continue;
-    const info = familyOfRocket(l.rocket);
-    if (!info) continue;
-    const key = info.family + '\0' + info.member;
-    const prev = nextByMember.get(key);
-    if (!prev || t < prev.t) nextByMember.set(key, { t, launch: l });
-  }
+  const nextByMember = nextLaunchesByMember(launches, nowMs);
 
   const ordered = orderFamilies(families, launches, nowMs);
 
