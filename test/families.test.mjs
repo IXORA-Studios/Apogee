@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { familyOfRocket, orderFamilies } from '../src/explore/families.mjs';
-import { writeRockets, fetchFleet, fetchStations, fetchRocketSizes, readTried, runScheduled } from '../scripts/fetch-data.mjs';
+import { writeRockets, fetchFleet, fetchStations, fetchRocketSizes, readTried, recentCalls, recordCall, runScheduled } from '../scripts/fetch-data.mjs';
 
 const tmpDir = () => {
   const p = mkdtempSync(join(tmpdir(), 'apogee-rockets-'));
@@ -539,13 +539,18 @@ describe('tried.json cooldowns and 48-hour Launch Library rate budget', () => {
       const T0 = Date.parse('2026-06-01T00:00:00Z');
       // Missing tried.json
       expect(readTried(url)).toEqual({});
-      // Broken tried.json
+      // Broken tried.json and broken calls list count as empty
       writeFileSync(join(p, 'tried.json'), '{not valid json');
       expect(readTried(url)).toEqual({});
-      writeFileSync(join(p, 'tried.json'), JSON.stringify({ stations: 'nope', fleet: null }));
+      expect(recentCalls(url, T0)).toEqual([]);
+      writeFileSync(join(p, 'tried.json'), JSON.stringify({ stations: 'nope', fleet: null, calls: 'broken' }));
       expect(readTried(url)).toEqual({});
+      expect(recentCalls(url, T0)).toEqual([]);
+      writeFileSync(join(p, 'tried.json'), JSON.stringify({ calls: [null, 'bad', new Date(T0 - 61 * 60e3).toISOString(), new Date(T0 - 10 * 60e3).toISOString()] }));
+      expect(recentCalls(url, T0)).toEqual([new Date(T0 - 10 * 60e3).toISOString()]);
 
-      // Verify tried.json is written BEFORE fetchJSON is invoked (even when the request fails)
+      // Verify tried.json (including calls) is written BEFORE fetchJSON is invoked (even when the request fails)
+      writeFileSync(join(p, 'tried.json'), JSON.stringify({}));
       let triedDuringStations = null;
       await fetchStations({
         outDir: url, now: T0,
@@ -555,6 +560,8 @@ describe('tried.json cooldowns and 48-hour Launch Library rate budget', () => {
         },
       });
       expect(triedDuringStations?.stations).toBe(new Date(T0).toISOString());
+      expect(triedDuringStations?.calls?.length).toBeGreaterThanOrEqual(1);
+      expect(recentCalls(url, T0)).toHaveLength(2);
 
       let triedDuringFleet = null;
       await fetchFleet({
@@ -566,13 +573,125 @@ describe('tried.json cooldowns and 48-hour Launch Library rate budget', () => {
       });
       expect(triedDuringFleet?.stations).toBe(new Date(T0).toISOString());
       expect(triedDuringFleet?.fleet).toBe(new Date(T0 + 1000).toISOString());
+      expect(recentCalls(url, T0 + 1000)).toHaveLength(5);
+
+      // Calls older than 60 minutes are dropped when a new call is recorded
+      recordCall(T0 + 61 * 60e3, url);
+      expect(recentCalls(url, T0 + 61 * 60e3)).toHaveLength(1);
     } finally {
       warn.mockRestore();
       rmSync(p, { recursive: true, force: true });
     }
   });
 
-  async function simulate48Hours({ failFleetPage2 = false, failStations = false } = {}) {
+  it('does not count CelesTrak or site-restore calls, enforces priority order, skips without marking tried, and preserves later/recent launches on 1-call fallback', async () => {
+    const { p, url } = tmpDir();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      const T0 = Date.parse('2026-06-01T12:00:00Z');
+      const mkLL = (id, name, net, status = 'Go') => ({
+        id, name, net, net_precision: { abbrev: 'MIN', name: 'Minute' }, status: { abbrev: status, name: status },
+        launch_service_provider: { name: 'SpaceX', abbrev: 'SpX' },
+        rocket: { configuration: { name: 'Falcon 9', full_name: 'Falcon 9 Block 5' } },
+        mission: { name: id, orbit: { abbrev: 'LEO' } },
+        pad: { name: 'SLC-40', latitude: 28.56, longitude: -80.58, location: { name: 'Cape Canaveral', timezone_name: 'America/New_York' } },
+      });
+
+      mkdirSync(join(p, 'archive'), { recursive: true });
+      writeFileSync(join(p, 'archive', 'index.json'), JSON.stringify({ v: 1, at: new Date(T0).toISOString(), cursor: null, done: true, pageAt: null, cos: {} }));
+      writeFileSync(join(p, 'launch-history.json'), JSON.stringify({ v: 1, updated: new Date(T0).toISOString() }));
+
+      let upStatus = 'Go';
+      const fetchedUrls = [];
+      const fetchJSON = async u => {
+        fetchedUrls.push(u);
+        if (u.includes('celestrak.org')) {
+          return [{ OBJECT_NAME: 'ISS (ZARYA)', OBJECT_ID: '1998-067A', NORAD_CAT_ID: 25544, EPOCH: '2026-06-01T11:00:00', MEAN_MOTION: 15.5, ECCENTRICITY: 0.0001, INCLINATION: 51.64, RA_OF_ASC_NODE: 100, ARG_OF_PERICENTER: 0, MEAN_ANOMALY: 0 }];
+        }
+        if (u.includes('ixora-studios.github.io')) {
+          const err = new Error('404 Not Found');
+          err.status = 404;
+          throw err;
+        }
+        if (u.includes('offset=40')) return { results: [mkLL('later-1', 'Falcon 9 | Later 1', '2026-06-05T12:00:00Z'), mkLL('later-2', 'Falcon 9 | Later 2', '2026-06-06T12:00:00Z')] };
+        if (u.includes('/launches/upcoming/')) return { results: [mkLL('up-1', 'Falcon 9 | Up 1', '2026-06-01T15:00:00Z', upStatus)] };
+        if (u.includes('/launches/previous/')) return { results: [mkLL('rec-1', 'Falcon 9 | Recent 1', '2026-05-30T12:00:00Z', 'Success')] };
+        if (u.includes('/space_stations/') || u.includes('/expeditions/')) return { results: [] };
+        if (u.includes('/launchers/') || u.includes('/launcher_configurations/')) return { count: 1, next: null, results: [] };
+        throw new Error('unexpected url: ' + u);
+      };
+
+      // Full run with CelesTrak + launches(3) + stations(2) + fleet(3) = 8 LL calls (CelesTrak does not count)
+      await runScheduled({ outDir: url, fetchJSON, now: T0, retryDelayMs: 0, includeSats: true });
+      expect(fetchedUrls.some(u => u.includes('celestrak.org'))).toBe(true);
+      expect(recentCalls(url, T0)).toHaveLength(8);
+
+      let doc = JSON.parse(readFileSync(join(p, 'launches.json'), 'utf8'));
+      expect(doc.launches.map(l => l.id)).toEqual(['up-1', 'later-1', 'later-2']);
+      expect(doc.recent.map(l => l.id)).toEqual(['rec-1']);
+
+      // Priority order with 7 calls of room (7 used): launches(3) + stations(2) run; fleet(3), archive(1), sizes(1) are left out
+      const Tprio = T0 + 10 * 60e3;
+      writeFileSync(join(p, 'tried.json'), JSON.stringify({
+        calls: Array.from({ length: 7 }, (_, i) => new Date(Tprio - (i + 1) * 60e3).toISOString()),
+      }));
+      writeFileSync(join(p, 'stations.json'), JSON.stringify({ v: 1, at: new Date(T0 - 120 * 60e3).toISOString(), stations: [{ id: 4, name: 'ISS' }] }));
+      writeFileSync(join(p, 'fleet.json'), JSON.stringify({ v: 1, at: new Date(T0 - 800 * 60e3).toISOString(), boosters: [], configs: [{ name: 'Old', height: 50 }] }));
+      writeFileSync(join(p, 'archive', 'index.json'), JSON.stringify({ v: 1, at: new Date(T0).toISOString(), cursor: '2025-01-01T00:00:00Z', done: false, pageAt: null, cos: {} }));
+      fetchedUrls.length = 0;
+      await runScheduled({ outDir: url, fetchJSON, now: Tprio, retryDelayMs: 0, includeSats: false });
+      expect(fetchedUrls.some(u => u.includes('/launches/upcoming/'))).toBe(true);
+      expect(fetchedUrls.some(u => u.includes('/space_stations/'))).toBe(true);
+      expect(fetchedUrls.some(u => u.includes('/launchers/'))).toBe(false);
+      expect(fetchedUrls.some(u => u.includes('net__lt='))).toBe(false);
+      expect(fetchedUrls.some(u => u.includes('active=false'))).toBe(false);
+      expect(readTried(url).stations).toBe(new Date(Tprio).toISOString());
+      expect(readTried(url).fleet).toBeUndefined();
+      expect(JSON.parse(readFileSync(join(p, 'fleet.json'), 'utf8')).configs[0].name).toBe('Old');
+
+      // Seed 13 calls in the last 60 minutes (only 1 call of room left) and expire stations/fleet
+      const T1 = T0 + 20 * 60e3;
+      writeFileSync(join(p, 'tried.json'), JSON.stringify({
+        calls: Array.from({ length: 13 }, (_, i) => new Date(T1 - (i + 1) * 60e3).toISOString()),
+      }));
+      writeFileSync(join(p, 'stations.json'), JSON.stringify({ v: 1, at: new Date(T0 - 120 * 60e3).toISOString(), stations: [{ id: 4, name: 'ISS' }] }));
+      writeFileSync(join(p, 'fleet.json'), JSON.stringify({ v: 1, at: new Date(T0 - 800 * 60e3).toISOString(), boosters: [], configs: [{ name: 'Old', height: 50 }] }));
+
+      upStatus = 'Hold';
+      fetchedUrls.length = 0;
+      await runScheduled({ outDir: url, fetchJSON, now: T1, retryDelayMs: 0, includeSats: false });
+
+      // Only the first launch call went out; stations and fleet were skipped and NOT marked tried
+      expect(fetchedUrls.filter(u => u.includes('thespacedevs.com'))).toHaveLength(1);
+      expect(fetchedUrls.some(u => u.includes('limit=40&mode=detailed'))).toBe(true);
+      expect(readTried(url).stations).toBeUndefined();
+      expect(readTried(url).fleet).toBeUndefined();
+      expect(JSON.parse(readFileSync(join(p, 'stations.json'), 'utf8')).stations).toHaveLength(1);
+      expect(JSON.parse(readFileSync(join(p, 'fleet.json'), 'utf8')).configs[0].name).toBe('Old');
+
+      // Soonest launch updated, and NO launch lost from later or recent
+      doc = JSON.parse(readFileSync(join(p, 'launches.json'), 'utf8'));
+      expect(doc.at).toBe(new Date(T1).toISOString());
+      expect(doc.launches.map(l => l.id)).toEqual(['up-1', 'later-1', 'later-2']);
+      expect(doc.launches.find(l => l.id === 'up-1').status).toBe('Hold');
+      expect(doc.recent.map(l => l.id)).toEqual(['rec-1']);
+
+      // Now 14 calls are used (0 room left): launches.json stays untouched and run finishes normally
+      const T2 = T1 + 5 * 60e3;
+      const beforeT2 = readFileSync(join(p, 'launches.json'), 'utf8');
+      fetchedUrls.length = 0;
+      await runScheduled({ outDir: url, fetchJSON, now: T2, retryDelayMs: 0, includeSats: false });
+      expect(fetchedUrls.filter(u => u.includes('thespacedevs.com'))).toHaveLength(0);
+      expect(readFileSync(join(p, 'launches.json'), 'utf8')).toBe(beforeT2);
+    } finally {
+      warn.mockRestore();
+      log.mockRestore();
+      rmSync(p, { recursive: true, force: true });
+    }
+  });
+
+  async function simulate48Hours({ failFleetPage2 = false, failStations = false, runTimes = null } = {}) {
     const { p, url } = tmpDir();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -584,6 +703,13 @@ describe('tried.json cooldowns and 48-hour Launch Library rate budget', () => {
       writeFileSync(join(p, 'launch-history.json'), JSON.stringify({ v: 1, updated: new Date(T0).toISOString() }));
 
       const mkCfg = (name, length) => ({ name, full_name: name, length, diameter: 3.7, active: true, total_launch_count: 5 });
+      const mkLL = (id, name, net, status = 'Go') => ({
+        id, name, net, net_precision: { abbrev: 'MIN', name: 'Minute' }, status: { abbrev: status, name: status },
+        launch_service_provider: { name: 'SpaceX', abbrev: 'SpX' },
+        rocket: { configuration: { name: 'Falcon 9', full_name: 'Falcon 9 Block 5' } },
+        mission: { name: id, orbit: { abbrev: 'LEO' } },
+        pad: { name: 'SLC-40', latitude: 28.56, longitude: -80.58, location: { name: 'Cape Canaveral', timezone_name: 'America/New_York' } },
+      });
       const retiredPages = {
         0: Array.from({ length: 100 }, (_, i) => ({ name: `Ret0-${i}`, length: 40, diameter: 3 })),
         100: Array.from({ length: 100 }, (_, i) => ({ name: `Ret1-${i}`, length: 45, diameter: 3 })),
@@ -614,17 +740,38 @@ describe('tried.json cooldowns and 48-hour Launch Library rate budget', () => {
             const res = retiredPages[off] || [];
             return { count: 371, next: off + res.length < 371 ? 'more' : null, results: res };
           }
-          if (u.includes('/launches/')) return { results: [] };
+          if (u.includes('offset=40')) {
+            return { results: [mkLL('later-1', 'Falcon 9 | Later 1', '2026-06-10T12:00:00Z'), mkLL('later-2', 'Falcon 9 | Later 2', '2026-06-12T12:00:00Z')] };
+          }
+          if (u.includes('/launches/upcoming/')) {
+            return { results: [mkLL('up-1', 'Falcon 9 | Up 1', '2026-06-04T12:00:00Z')] };
+          }
+          if (u.includes('/launches/previous/')) {
+            return { results: [mkLL('rec-1', 'Falcon 9 | Recent 1', '2026-05-30T12:00:00Z', 'Success')] };
+          }
         }
         const err = new Error('404 Not Found');
         err.status = 404;
         throw err;
       };
 
-      // 48 hours, 3 runs an hour (every 20 minutes = 144 runs)
-      for (let i = 0; i < 48 * 3; i++) {
-        curNow = T0 + i * 20 * 60e3;
+      const times = runTimes || Array.from({ length: 48 * 3 }, (_, i) => T0 + i * 20 * 60e3);
+      let maxLaunchAgeMs = 0;
+      let lostLaterOrRecent = false;
+      let singleCallLaunchRuns = 0;
+
+      for (const t of times) {
+        curNow = t;
+        const callsBefore = llCalls.length;
         await runScheduled({ outDir: url, fetchJSON, now: curNow, retryDelayMs: 0, includeSats: false });
+        const runLaunchCalls = llCalls.slice(callsBefore).filter(c => c.url.includes('/launches/')).length;
+        if (runLaunchCalls === 1) singleCallLaunchRuns++;
+        const doc = JSON.parse(readFileSync(join(p, 'launches.json'), 'utf8'));
+        const ageMs = curNow - Date.parse(doc.at);
+        if (ageMs > maxLaunchAgeMs) maxLaunchAgeMs = ageMs;
+        const ids = new Set(doc.launches.map(l => l.id));
+        const rids = new Set(doc.recent.map(l => l.id));
+        if (!ids.has('later-1') || !ids.has('later-2') || !rids.has('rec-1')) lostLaterOrRecent = true;
       }
 
       // Count Launch Library calls in every sliding 60-minute window [t, t + 60 min)
@@ -643,7 +790,7 @@ describe('tried.json cooldowns and 48-hour Launch Library rate budget', () => {
 
       const stationsTimes = [...new Set(llCalls.filter(c => c.url.includes('/space_stations/')).map(c => c.t))];
       const sizesDoc = existsSync(join(p, 'rocket-sizes.json')) ? JSON.parse(readFileSync(join(p, 'rocket-sizes.json'), 'utf8')) : null;
-      return { maxIn60Min, fleetTimes, stationsTimes, sizeTimes, sizesTooCloseToFleet, sizesDoc };
+      return { maxIn60Min, maxLaunchAgeMs, lostLaterOrRecent, singleCallLaunchRuns, fleetTimes, stationsTimes, sizeTimes, sizesTooCloseToFleet, sizesDoc };
     } finally {
       warn.mockRestore();
       log.mockRestore();
@@ -655,6 +802,8 @@ describe('tried.json cooldowns and 48-hour Launch Library rate budget', () => {
     // 1. Everything works: fleet every 12 h (4 runs), stations every 1 h (48 runs), sizes completes all 4 pages
     const ok = await simulate48Hours();
     expect(ok.maxIn60Min).toBeLessThanOrEqual(14);
+    expect(ok.maxLaunchAgeMs).toBeLessThanOrEqual(60 * 60e3);
+    expect(ok.lostLaterOrRecent).toBe(false);
     expect(ok.fleetTimes).toHaveLength(4);
     expect(ok.stationsTimes).toHaveLength(48);
     expect(ok.sizeTimes).toHaveLength(4);
@@ -664,6 +813,8 @@ describe('tried.json cooldowns and 48-hour Launch Library rate budget', () => {
     // 2. Second fleet page always fails: fleet retries every 3 h (16 runs, 175 min cooldown), sizes stays clear of fleet and completes
     const badFleet = await simulate48Hours({ failFleetPage2: true });
     expect(badFleet.maxIn60Min).toBeLessThanOrEqual(14);
+    expect(badFleet.maxLaunchAgeMs).toBeLessThanOrEqual(60 * 60e3);
+    expect(badFleet.lostLaterOrRecent).toBe(false);
     expect(badFleet.fleetTimes).toHaveLength(16);
     expect(badFleet.stationsTimes).toHaveLength(48);
     expect(badFleet.sizeTimes).toHaveLength(4);
@@ -673,6 +824,8 @@ describe('tried.json cooldowns and 48-hour Launch Library rate budget', () => {
     // 3. Stations always fail: stations retries every 1 h (48 runs, 55 min cooldown)
     const badStations = await simulate48Hours({ failStations: true });
     expect(badStations.maxIn60Min).toBeLessThanOrEqual(14);
+    expect(badStations.maxLaunchAgeMs).toBeLessThanOrEqual(60 * 60e3);
+    expect(badStations.lostLaterOrRecent).toBe(false);
     expect(badStations.stationsTimes).toHaveLength(48);
     expect(badStations.fleetTimes).toHaveLength(4);
     expect(badStations.sizeTimes).toHaveLength(4);
@@ -681,10 +834,42 @@ describe('tried.json cooldowns and 48-hour Launch Library rate budget', () => {
     // 4. Both fail: stations every 1 h, fleet every 3 h, sizes still clear of fleet, never over 14/h
     const badBoth = await simulate48Hours({ failFleetPage2: true, failStations: true });
     expect(badBoth.maxIn60Min).toBeLessThanOrEqual(14);
+    expect(badBoth.maxLaunchAgeMs).toBeLessThanOrEqual(60 * 60e3);
+    expect(badBoth.lostLaterOrRecent).toBe(false);
     expect(badBoth.stationsTimes).toHaveLength(48);
     expect(badBoth.fleetTimes).toHaveLength(16);
     expect(badBoth.sizeTimes).toHaveLength(4);
     expect(badBoth.sizesTooCloseToFleet).toEqual([]);
     expect(badBoth.sizesDoc?.next).toBeNull();
-  });
+  }, 20000);
+
+  it('stays at or below 14 calls/h across 48 hours of jittered 14-26 min runs plus 3 extra runs in one hour, with launches.json never older than 60 min and no lost launches', async () => {
+    const T0 = Date.parse('2026-06-01T00:07:00Z');
+    // Deterministic gaps spanning 14 to 26 minutes over 48 hours
+    const gaps = [14, 26, 15, 25, 16, 24, 18, 22, 14, 15, 26, 25, 17, 23, 19, 21, 14, 16, 15, 26, 24, 20];
+    const runTimes = [T0];
+    let cur = T0;
+    let idx = 0;
+    while (cur < T0 + 48 * 3600e3) {
+      cur += gaps[idx++ % gaps.length] * 60e3;
+      if (cur <= T0 + 48 * 3600e3) runTimes.push(cur);
+    }
+    // Add three extra runs within one hour (e.g. merges to main during hour 6)
+    const burstBase = T0 + 6 * 3600e3;
+    runTimes.push(burstBase + 4 * 60e3, burstBase + 19 * 60e3, burstBase + 38 * 60e3);
+    runTimes.sort((a, b) => a - b);
+
+    for (const opts of [
+      {},
+      { failFleetPage2: true },
+      { failStations: true },
+      { failFleetPage2: true, failStations: true },
+    ]) {
+      const res = await simulate48Hours({ ...opts, runTimes });
+      expect(res.maxIn60Min).toBeLessThanOrEqual(14);
+      expect(res.maxLaunchAgeMs).toBeLessThanOrEqual(60 * 60e3);
+      expect(res.lostLaterOrRecent).toBe(false);
+      expect(res.singleCallLaunchRuns).toBeGreaterThan(0);
+    }
+  }, 20000);
 });

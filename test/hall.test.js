@@ -84,7 +84,7 @@ describe('hallStops', () => {
 
     // In Flight
     expect(berlin.get('starship').members[0].line).toBe('In flight');
-    expect(berlin.get('starship').members[0].seam).toBe('go');
+    expect(berlin.get('starship').members[0].seam).toBe('live');
 
     // Never flown variants
     expect(berlin.get('terran-r').members[0].line).toBe('First flight Monday 28 December, 02:48');
@@ -202,6 +202,26 @@ describe('hallStops', () => {
     } finally {
       globalThis.fetch = origFetch;
     }
+  });
+
+  it('maps seams distinctly: Go next week is go, Go in the final hour and In Flight are live', () => {
+    const families = [
+      mkFam('falcon', 'Falcon', [mkMem('falcon-9', 'Falcon 9')]),
+      mkFam('electron', 'Electron', [mkMem('electron', 'Electron')]),
+      mkFam('starship', 'Starship', [mkMem('starship', 'Starship')]),
+      mkFam('vulcan', 'Vulcan', [mkMem('vulcan', 'Vulcan')]),
+    ];
+    const launches = [
+      mkLaunch('go-next-week', 'Falcon 9 Block 5', '2026-12-31T12:00:00Z', 'MIN', 'Go'),
+      mkLaunch('go-final-hr', 'Electron', '2026-12-24T12:30:00Z', 'MIN', 'Go'),
+      mkLaunch('in-flight', 'Starship', '2026-12-24T11:55:00Z', 'MIN', 'In Flight'),
+      mkLaunch('tbc-later', 'Vulcan VC4S', '2026-12-30T12:00:00Z', 'MIN', 'TBC'),
+    ];
+    const stops = new Map(hallStops(families, launches, NOW, BERLIN).map(s => [s.id, s]));
+    expect(stops.get('falcon').members[0].seam).toBe('go');
+    expect(stops.get('electron').members[0].seam).toBe('live');
+    expect(stops.get('starship').members[0].seam).toBe('live');
+    expect(stops.get('vulcan').members[0].seam).toBe('');
   });
 
   it('handles an empty launch list cleanly', () => {

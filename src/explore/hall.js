@@ -40,7 +40,8 @@ const fmtTime = (ms, tz) => new Intl.DateTimeFormat('en-GB', { hour: '2-digit', 
 
 function seamFor(st) {
   if (!st) return '';
-  if (st.cut === 'lit' || st.cut === 'pearl') return 'go';
+  if (st.cut === 'lit') return 'live';
+  if (st.cut === 'pearl') return 'go';
   if (st.cut === 'amb') return 'hold';
   return '';
 }
