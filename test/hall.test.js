@@ -140,7 +140,7 @@ describe('hallStops', () => {
     ];
     const stops = hallStops(families, launches, NOW, BERLIN);
     expect(stops).toHaveLength(1);
-    expect(stops[0].openOn).toBe('falcon-heavy');
+    expect(stops[0].openOn).toBe('falcon-1');
     expect(stops[0].members.map(m => m.id)).toEqual(['falcon-1', 'falcon-9', 'falcon-heavy']);
 
     // Member without a height: omits Height fact and sets height to null
@@ -239,7 +239,7 @@ describe('hallStops', () => {
     expect(stops[0].openOn).toBe('falcon-9');
     expect(stops[0].members[0].line).toBe('Last flew on 22 December');
     expect(stops[0].members[0].seam).toBe('');
-    expect(stops[1].openOn).toBe('ariane-6');
+    expect(stops[1].openOn).toBe('ariane-5');
     expect(stops[1].members[0].line).toBe('Last flew in July 2023');
     expect(stops[1].members[1].line).toBe('Last flew on 21 December');
   });

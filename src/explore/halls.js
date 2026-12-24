@@ -189,7 +189,7 @@ export function stationStops(stations, now = Date.now()) {
       height: null,
     }));
 
-    const openOn = def.status === 'retired' ? members[members.length - 1].id : members[0].id;
+    const openOn = members[0].id;
     stops.push({ id: def.id, name: def.name, openOn, members });
   }
 
@@ -258,13 +258,7 @@ export function missionStops(missions, now = Date.now()) {
       height: null,
     }));
 
-    let openOn;
-    if (groupName === 'Deep space' && members.some(m => m.id === 'voyager-1')) {
-      openOn = 'voyager-1';
-    } else {
-      const withDate = ranked.filter(r => Number.isFinite(r.t));
-      openOn = withDate.length ? withDate[withDate.length - 1].m.id : members[0].id;
-    }
+    const openOn = members[0].id;
 
     stops.push({ id: slug(groupName) || groupName, name: groupName, openOn, members });
   }
@@ -275,13 +269,20 @@ export function missionStops(missions, now = Date.now()) {
 
 // ---------------------------------------------------------------- Makers
 
-function rocketsOfMaker(companyId, families) {
+function ownerOfRocket(fam, member, vehicles) {
+  const veh = findCatalogueVehicleForMember(member, vehicles);
+  if (veh && typeof veh.co === 'string' && veh.co.trim()) return veh.co.trim();
+  if (Array.isArray(fam?.co) && typeof fam.co[0] === 'string' && fam.co[0].trim()) return fam.co[0].trim();
+  return null;
+}
+
+function rocketsOfMaker(companyId, families, vehicles) {
   const seen = new Map();
   for (const fam of Array.isArray(families) ? families : []) {
     if (!fam || typeof fam !== 'object' || !fam.id) continue;
-    if (!Array.isArray(fam.co) || !fam.co.includes(companyId)) continue;
     for (const m of Array.isArray(fam.members) ? fam.members : []) {
       if (!m || typeof m !== 'object' || !m.id || seen.has(m.id)) continue;
+      if (ownerOfRocket(fam, m, vehicles) !== companyId) continue;
       seen.set(m.id, { famId: fam.id, member: m });
     }
   }
@@ -290,13 +291,14 @@ function rocketsOfMaker(companyId, families) {
 
 /**
  * Build Explore maker-hall stops grouped by region ("United States", "Europe", "Asia", "Russia").
- * Includes only makers with at least one rocket in `families` (rockets.json), ordered by year founded.
- * `openOn` is the maker whose rocket flies next (same rule as hall.js).
+ * Includes only makers that own at least one rocket in `families` (rockets.json), ordered by year founded.
+ * Every stop opens on its first member (`members[0].id`).
  */
 export function makerStops(companies, families, launches, now = Date.now(), opts = {}) {
   if (!Array.isArray(companies) || !Array.isArray(families)) return [];
   const nowMs = typeof now === 'number' && Number.isFinite(now) ? now : Date.now();
   const tz = opts && typeof opts.timeZone === 'string' && opts.timeZone ? opts.timeZone : undefined;
+  const vehicles = resolveList(opts, 'vehicles', VEHICLES);
   const nextByMember = nextLaunchesByMember(launches, nowMs);
 
   const byRegion = new Map(REGION_ORDER.map(r => [r, []]));
@@ -307,7 +309,7 @@ export function makerStops(companies, families, launches, now = Date.now(), opts
     const region = regionOf(c.country);
     if (!region || !byRegion.has(region)) continue;
 
-    const owned = rocketsOfMaker(c.id, families);
+    const owned = rocketsOfMaker(c.id, families, vehicles);
     if (!owned.length) continue;
 
     // Sort maker's rockets with tallest last (unknown heights first, then ascending height)
@@ -326,14 +328,11 @@ export function makerStops(companies, families, launches, now = Date.now(), opts
 
     // Soonest active/upcoming launch among all of this maker's rockets (same rule as hall.js)
     let bestNext = null;
-    let latestPast = -Infinity;
     for (const { famId, member } of sortedRockets) {
       const hit = nextByMember.get(famId + '\0' + member.id);
       if (hit && (!bestNext || hit.t < bestNext.t)) {
         bestNext = { t: hit.t, launch: hit.launch, member };
       }
-      const lm = typeof member.last === 'string' ? Date.parse(member.last) : NaN;
-      if (Number.isFinite(lm) && lm > latestPast) latestPast = lm;
     }
 
     let line = typeof c.base === 'string' ? c.base.trim() : '';
@@ -352,8 +351,6 @@ export function makerStops(companies, families, launches, now = Date.now(), opts
     byRegion.get(region).push({
       founded: typeof c.founded === 'number' && Number.isFinite(c.founded) ? c.founded : Infinity,
       idx,
-      nextT: bestNext ? bestNext.t : Infinity,
-      latestPast,
       entry: {
         id: c.id,
         name: c.name,
@@ -372,21 +369,13 @@ export function makerStops(companies, families, launches, now = Date.now(), opts
     if (!items || !items.length) continue;
 
     items.sort((a, b) => a.founded - b.founded || a.idx - b.idx);
-
-    const flying = items.filter(it => Number.isFinite(it.nextT)).sort((a, b) => a.nextT - b.nextT);
-    let openOn;
-    if (flying.length) {
-      openOn = flying[0].entry.id;
-    } else {
-      const recent = items.filter(it => Number.isFinite(it.latestPast)).sort((a, b) => b.latestPast - a.latestPast);
-      openOn = recent.length ? recent[0].entry.id : items[0].entry.id;
-    }
+    const members = items.map(it => it.entry);
 
     stops.push({
       id: slug(region) || region,
       name: region,
-      openOn,
-      members: items.map(it => it.entry),
+      openOn: members[0].id,
+      members,
     });
   }
 
@@ -494,14 +483,17 @@ const ACTIVE_WINDOW_MS = 3 * 365.25 * 86400e3;
 function rocketState(member, famId, veh, fleet, nextByMember, nowMs) {
   if (veh && (veh.status === 'flying' || veh.status === 'retiring')) return 'flying';
   if (veh && veh.status === 'retired') return 'retired';
-  const cfgs = Array.isArray(fleet?.configs) ? fleet.configs.filter(c => {
-    if (!c || typeof c !== 'object') return false;
-    const ci = familyOfRocket(c.name || c.full);
-    return !!ci && ci.member === member.id;
-  }) : [];
-  if (cfgs.some(c => c.active === true)) return 'flying';
-  if (cfgs.length && cfgs.every(c => c.active === false)) return 'retired';
+  const hasFleet = !!(fleet && typeof fleet === 'object' && Array.isArray(fleet.configs));
+  if (hasFleet) {
+    const cfgs = fleet.configs.filter(c => {
+      if (!c || typeof c !== 'object') return false;
+      const ci = familyOfRocket(c.name || c.full);
+      return !!ci && ci.member === member.id;
+    });
+    if (cfgs.some(c => c.active !== false)) return 'flying';
+  }
   if (nextByMember && nextByMember.has(famId + '\0' + member.id)) return 'flying';
+  if (hasFleet) return 'retired';
   const lastMs = typeof member.last === 'string' ? Date.parse(member.last) : NaN;
   if (Number.isFinite(lastMs) && nowMs - lastMs < ACTIVE_WINDOW_MS) return 'flying';
   return 'retired';
@@ -525,7 +517,7 @@ export function makerDetails(company, opts) {
   }
 
   const nextByMember = nextLaunchesByMember(launches, nowMs);
-  const owned = rocketsOfMaker(company.id, families).map(({ famId, member }) => {
+  const owned = rocketsOfMaker(company.id, families, vehicles).map(({ famId, member }) => {
     const veh = findCatalogueVehicleForMember(member, vehicles);
     const state = rocketState(member, famId, veh, fleet, nextByMember, nowMs);
     const lastMs = typeof member.last === 'string' ? Date.parse(member.last) : -Infinity;

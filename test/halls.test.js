@@ -10,6 +10,7 @@ import {
   makerDetails,
   COUNTRY_TO_REGION,
 } from '../src/explore/halls.js';
+import { hallStops } from '../src/explore/hall.js';
 import { STATIONS, MISSIONS, COMPANIES, VEHICLES } from '../src/explore/catalog.js';
 
 const NOW = Date.parse('2026-12-24T12:00:00Z');
@@ -44,9 +45,9 @@ describe('stationStops', () => {
     expect(coming.members.find(m => m.id === 'orbital-reef').line).toBe('No date yet');
     expect(coming.members.every(m => m.seam === '')).toBe(true);
 
-    // Retired: oldest first, opens on last (Tiangong-2)
+    // Retired: oldest first, opens on first member (Skylab)
     const retired = stops[2];
-    expect(retired.openOn).toBe('tiangong-2');
+    expect(retired.openOn).toBe('skylab');
     expect(retired.members.map(m => m.id)).toEqual(['skylab', 'salyut-7', 'mir', 'tiangong-1', 'tiangong-2']);
     expect(retired.members.find(m => m.id === 'mir').line).toBe('In orbit from 1986 to 2001');
     expect(retired.members.every(m => m.seam === '')).toBe(true);
@@ -66,7 +67,7 @@ describe('stationStops', () => {
 });
 
 describe('missionStops', () => {
-  it('groups missions in catalogue order, sorts by launch date, opens Voyager 1 for Deep space, and formats every line type', () => {
+  it('groups missions in catalogue order, sorts by launch date, opens every stop on its first member, and formats every line type', () => {
     const stops = missionStops(MISSIONS, NOW);
     expect(stops.map(s => s.name)).toEqual([
       'Artemis',
@@ -77,24 +78,24 @@ describe('missionStops', () => {
       'Earth & Sun',
     ]);
 
-    // Deep space opens on Voyager 1 even though Europa Clipper launched later
+    // Deep space opens on first member (Voyager 2)
     const deep = stops.find(s => s.name === 'Deep space');
-    expect(deep.openOn).toBe('voyager-1');
+    expect(deep.openOn).toBe('voyager-2');
     expect(deep.members[0].id).toBe('voyager-2');
     expect(deep.members[1].id).toBe('voyager-1');
     expect(deep.members[deep.members.length - 1].id).toBe('europa-clipper');
     expect(deep.members.find(m => m.id === 'voyager-1').line).toBe('Left in September 1977');
 
-    // Mars: landed fact gives "On Mars since ...", orbiters give "Left in ...", opens on latest (Perseverance)
+    // Mars: landed fact gives "On Mars since ...", orbiters give "Left in ...", opens on first member
     const mars = stops.find(s => s.name === 'Mars');
-    expect(mars.openOn).toBe('perseverance');
+    expect(mars.openOn).toBe('mars-odyssey');
     expect(mars.members.find(m => m.id === 'perseverance').line).toBe('On Mars since February 2021');
     expect(mars.members.find(m => m.id === 'curiosity').line).toBe('On Mars since August 2012');
     expect(mars.members.find(m => m.id === 'mars-odyssey').line).toBe('Left in April 2001');
 
-    // Observatories: Earth-orbiting craft gives "In orbit since April 1990", opens on latest (JWST)
+    // Observatories: Earth-orbiting craft gives "In orbit since April 1990", opens on first member
     const obs = stops.find(s => s.name === 'Observatories');
-    expect(obs.openOn).toBe('jwst');
+    expect(obs.openOn).toBe('hubble');
     expect(obs.members.find(m => m.id === 'hubble').line).toBe('In orbit since April 1990');
     expect(obs.members.find(m => m.id === 'jwst').line).toBe('Left in December 2021');
 
@@ -105,8 +106,9 @@ describe('missionStops', () => {
     expect(cons.openOn).toBe('starlink');
     expect(cons.members.map(m => m.line)).toEqual(['Low Earth orbit', 'Low Earth orbit', 'Low Earth orbit']);
 
-    // Every mission stop has empty seam and at most 3 facts
+    // Every mission stop opens on its first member, has empty seam and at most 3 facts
     for (const st of stops) {
+      expect(st.openOn).toBe(st.members[0].id);
       for (const m of st.members) {
         expect(m.seam).toBe('');
         expect(m.facts.length).toBeLessThanOrEqual(3);
@@ -163,14 +165,13 @@ describe('makerStops', () => {
     },
   ];
 
-  it('groups by region, drops makers without rockets, opens on the maker flying next, and orders rockets tallest last', () => {
+  it('groups by region, drops makers without rockets, opens on the first member, and orders rockets tallest last', () => {
     expect(COUNTRY_TO_REGION['United States']).toBe('United States');
     expect(COUNTRY_TO_REGION['France']).toBe('Europe');
     expect(COUNTRY_TO_REGION['China']).toBe('Asia');
     expect(COUNTRY_TO_REGION['Russia']).toBe('Russia');
 
     const launches = [
-      // Rocket Lab flies sooner than SpaceX -> Rocket Lab opens United States
       { id: 'l-el', name: 'Electron | M', rocket: 'Electron', net: '2026-12-26T12:45:00Z', prec: 'MIN', status: 'Go' },
       { id: 'l-f9', name: 'Falcon 9 | M', rocket: 'Falcon 9 Block 5', net: '2026-12-28T01:48:00Z', prec: 'MIN', status: 'Go' },
     ];
@@ -182,7 +183,7 @@ describe('makerStops', () => {
     const us = stops[0];
     // Vast, Axiom, Voyager, Sierra Space, NASA, ULA, Firefly, Relativity, Northrop have no rockets here -> omitted
     expect(us.members.map(m => m.id)).toEqual(['blue-origin', 'spacex', 'rocket-lab']); // founded 2000, 2002, 2006
-    expect(us.openOn).toBe('rocket-lab');
+    expect(us.openOn).toBe('blue-origin'); // first member
 
     const spx = us.members.find(m => m.id === 'spacex');
     expect(spx.line).toBe('Flies again Monday 28 December, 02:48');
@@ -195,6 +196,82 @@ describe('makerStops', () => {
     const bo = us.members.find(m => m.id === 'blue-origin');
     expect(bo.line).toBe('Kent, Washington');
     expect(bo.seam).toBe('');
+  });
+
+  it('assigns each rocket to one maker only (catalogue co first, else family co[0]): Arianespace, Avio, Roscosmos, and omits ESA', () => {
+    const sharedFamilies = [
+      {
+        id: 'ariane', name: 'Ariane', co: ['arianespace', 'esa', 'lockheed-martin'],
+        members: [
+          { id: 'ariane-4', name: 'Ariane 4', first: 1988, last: '2003-02-15T07:00:00Z', n: 10, h: 58.7 },
+          { id: 'ariane-5', name: 'Ariane 5', first: 1996, last: '2023-07-05T22:00:00Z', n: 113, h: 57.7 },
+          { id: 'ariane-6', name: 'Ariane 6', first: 2024, last: '2026-11-01T12:00:00Z', n: 10, h: 63 },
+        ],
+      },
+      {
+        id: 'vega', name: 'Vega', co: ['arianespace', 'avio', 'esa'],
+        members: [
+          { id: 'vega', name: 'Vega', first: 2012, last: '2024-09-05T01:50:00Z', n: 22, h: 29.9 },
+          { id: 'vega-c', name: 'Vega C', first: 2022, last: '2026-10-01T12:00:00Z', n: 8, h: 34.8 },
+        ],
+      },
+      {
+        id: 'soyuz', name: 'Soyuz', co: ['roscosmos', 'arianespace', 'starsem-sa'],
+        members: [
+          { id: 'soyuz-2-1b', name: 'Soyuz 2.1b', first: 2006, last: '2026-12-03T03:22:00Z', n: 111, h: 46.3 },
+        ],
+      },
+    ];
+    // Only a Soyuz launch ahead
+    const launches = [
+      { id: 'l-soyuz', name: 'Soyuz 2.1b | M', rocket: 'Soyuz 2.1b/Fregat-M', net: '2026-12-28T01:48:00Z', prec: 'MIN', status: 'Go' },
+    ];
+
+    const stops = makerStops(COMPANIES, sharedFamilies, launches, NOW, BERLIN);
+    const eu = stops.find(s => s.name === 'Europe');
+    const ru = stops.find(s => s.name === 'Russia');
+
+    // ESA owns no rocket of its own and is left out
+    expect(eu.members.map(m => m.id)).toEqual(['avio', 'arianespace']);
+    expect(eu.openOn).toBe('avio');
+
+    const avio = eu.members.find(m => m.id === 'avio');
+    expect(avio.rockets).toEqual(['vega-c']);
+    expect(avio.line).toBe('Colleferro');
+    expect(avio.seam).toBe('');
+
+    const arianespace = eu.members.find(m => m.id === 'arianespace');
+    expect(arianespace.rockets).toEqual(['vega', 'ariane-5', 'ariane-4', 'ariane-6']);
+    expect(arianespace.rockets).not.toContain('soyuz-2-1b');
+    expect(arianespace.rockets).not.toContain('vega-c');
+    // With only a Soyuz launch ahead, Arianespace shows its base and no seam
+    expect(arianespace.line).toBe('Évry-Courcouronnes');
+    expect(arianespace.seam).toBe('');
+
+    // Roscosmos owns Soyuz and gets the Soyuz launch line and seam
+    const roscosmos = ru.members.find(m => m.id === 'roscosmos');
+    expect(roscosmos.rockets).toEqual(['soyuz-2-1b']);
+    expect(roscosmos.line).toBe('Flies again Monday 28 December, 02:48');
+    expect(roscosmos.seam).toBe('go');
+  });
+
+  it('every stop in all four halls opens on its first member', () => {
+    const launches = [
+      { id: 'l-f9', name: 'Falcon 9 | M', rocket: 'Falcon 9 Block 5', net: '2026-12-28T01:48:00Z', prec: 'MIN', status: 'Go' },
+      { id: 'l-el', name: 'Electron | M', rocket: 'Electron', net: '2026-12-26T12:45:00Z', prec: 'MIN', status: 'Go' },
+    ];
+    for (const s of hallStops(families, launches, NOW, BERLIN)) {
+      expect(s.openOn).toBe(s.members[0].id);
+    }
+    for (const s of stationStops(STATIONS, NOW)) {
+      expect(s.openOn).toBe(s.members[0].id);
+    }
+    for (const s of missionStops(MISSIONS, NOW)) {
+      expect(s.openOn).toBe(s.members[0].id);
+    }
+    for (const s of makerStops(COMPANIES, families, launches, NOW, BERLIN)) {
+      expect(s.openOn).toBe(s.members[0].id);
+    }
   });
 });
 
@@ -254,6 +331,76 @@ describe('stationDetails, missionDetails, makerDetails', () => {
     expect(d.rows[0]).toEqual({ label: 'Based in', value: 'Starbase, Texas', to: null });
     expect(d.rows.find(r => r.label === 'Falcon 9')).toEqual({ label: 'Falcon 9', value: 'flying', to: 'vehicle/falcon-9' });
     expect(d.rows.find(r => r.label === 'Falcon 1')).toEqual({ label: 'Falcon 1', value: 'retired', to: null });
+  });
+
+  it('marks H-IIA, Vega, and Delta IV Heavy as retired and Atlas V as flying when fleet.json is loaded, and falls back to the 3-year rule without fleet', () => {
+    const families = [
+      {
+        id: 'h-series', name: 'H series', co: ['jaxa'],
+        members: [
+          { id: 'h-iia', name: 'H-IIA', first: 2001, last: '2025-06-28T16:33:00Z', n: 50, h: 53 },
+          { id: 'h3', name: 'H3', first: 2023, last: '2026-10-26T00:00:00Z', n: 10, h: 63 },
+        ],
+      },
+      {
+        id: 'vega', name: 'Vega', co: ['arianespace', 'avio'],
+        members: [
+          { id: 'vega', name: 'Vega', first: 2012, last: '2024-09-05T01:50:00Z', n: 22, h: 29.9 },
+          { id: 'vega-c', name: 'Vega C', first: 2022, last: '2026-10-01T12:00:00Z', n: 8, h: 34.8 },
+        ],
+      },
+      {
+        id: 'delta', name: 'Delta', co: ['ula'],
+        members: [
+          { id: 'delta-iv-heavy', name: 'Delta IV Heavy', first: 2004, last: '2024-04-09T16:53:00Z', n: 16, h: 72 },
+        ],
+      },
+      {
+        id: 'atlas', name: 'Atlas', co: ['ula'],
+        members: [
+          { id: 'atlas-v', name: 'Atlas V', first: 2002, last: '2026-09-01T12:00:00Z', n: 110, h: 58 },
+        ],
+      },
+      {
+        id: 'falcon', name: 'Falcon', co: ['spacex'],
+        members: [
+          { id: 'falcon-1', name: 'Falcon 1', first: 2006, last: '2009-07-14T03:36:00Z', n: 5, h: 22.25 },
+        ],
+      },
+    ];
+    // fleet.json lists active rockets only (H3, Vega C, Atlas V — not H-IIA, Vega, or Delta IV Heavy)
+    const fleet = {
+      boosters: [],
+      configs: [
+        { name: 'H3-22', active: true },
+        { name: 'Vega C', active: true },
+        { name: 'Atlas V', active: true },
+      ],
+    };
+
+    const jaxa = COMPANIES.find(c => c.id === 'jaxa');
+    const arianespace = COMPANIES.find(c => c.id === 'arianespace');
+    const ula = COMPANIES.find(c => c.id === 'ula');
+    const spx = COMPANIES.find(c => c.id === 'spacex');
+
+    // With fleet.json loaded: H-IIA, Vega, Delta IV Heavy are retired; Atlas V is flying (even if Atlas V were omitted from fleet, retiring in catalog -> flying)
+    const dJaxa = makerDetails(jaxa, { families, vehicles: VEHICLES, fleet, now: NOW });
+    expect(dJaxa.rows.find(r => r.label === 'H-IIA')).toEqual({ label: 'H-IIA', value: 'retired', to: null });
+    expect(dJaxa.rows.find(r => r.label === 'H3')).toEqual({ label: 'H3', value: 'flying', to: 'vehicle/h3' });
+
+    const dAria = makerDetails(arianespace, { families, vehicles: VEHICLES, fleet, now: NOW });
+    expect(dAria.rows.find(r => r.label === 'Vega')).toEqual({ label: 'Vega', value: 'retired', to: null });
+    expect(dAria.rows.find(r => r.label === 'Vega C')).toBeUndefined(); // belongs to Avio
+
+    const dUla = makerDetails(ula, { families, vehicles: VEHICLES, fleet: { boosters: [], configs: [] }, now: NOW });
+    expect(dUla.rows.find(r => r.label === 'Delta IV Heavy')).toEqual({ label: 'Delta IV Heavy', value: 'retired', to: null });
+    expect(dUla.rows.find(r => r.label === 'Atlas V')).toEqual({ label: 'Atlas V', value: 'flying', to: 'vehicle/atlas-v' });
+
+    // Without fleet.json: the three-year rule applies (flown in 2024/2025 -> flying; 2009 -> retired)
+    expect(makerDetails(jaxa, { families, vehicles: VEHICLES, now: NOW }).rows.find(r => r.label === 'H-IIA')?.value).toBe('flying');
+    expect(makerDetails(arianespace, { families, vehicles: VEHICLES, now: NOW }).rows.find(r => r.label === 'Vega')?.value).toBe('flying');
+    expect(makerDetails(ula, { families, vehicles: VEHICLES, now: NOW }).rows.find(r => r.label === 'Delta IV Heavy')?.value).toBe('flying');
+    expect(makerDetails(spx, { families, vehicles: VEHICLES, now: NOW }).rows.find(r => r.label === 'Falcon 1')?.value).toBe('retired');
   });
 
   it('every "to" across the whole catalogue points at a page that exists', () => {

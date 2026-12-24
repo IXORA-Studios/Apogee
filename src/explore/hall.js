@@ -126,7 +126,7 @@ export function hallStops(families, launches, now = Date.now(), opts = {}) {
     return {
       id: fam.id,
       name: fam.name,
-      openOn: fam.openOn,
+      openOn: members.length ? members[0].id : null,
       members,
     };
   });
