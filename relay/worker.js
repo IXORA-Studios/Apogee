@@ -63,12 +63,19 @@ export function stripQuoted(s) {
   return String(s ?? '').replace(QUOTED, m => m[0] + m[m.length - 1]);
 }
 
+const STACK_FRAME = /^\s*(?:at\s+(?:.*\([^)]+\)|<url>|[^\s"'`]+:\d+(?::\d+)?)|[^\s"'`]*@(?:<url>|[^\s"'`]+:\d+:\d+))\s*$/;
+
 function stripCrashMessage(s) {
   return stripQuoted(stripJsonQuote(s));
 }
 
-function stripCrashStack(s) {
+function stripCrashStack(s, message = '') {
   const str = String(s ?? '');
+  if (String(message ?? '').includes('is not valid JSON') || str.includes('is not valid JSON')) {
+    const lines = str.split('\n');
+    const i = lines.findIndex(l => STACK_FRAME.test(l));
+    return i === -1 ? '' : stripQuoted(lines.slice(i).join('\n'));
+  }
   const nl = str.indexOf('\n');
   const head = nl === -1 ? str : str.slice(0, nl);
   const rest = nl === -1 ? '' : str.slice(nl);
@@ -173,7 +180,7 @@ export function validate(b, now = Date.now()) {
     const crumbs = [];
     for (const c of b.crumbs) { if (!c || typeof c.t !== 'number' || !CRUMB_KINDS.includes(c.k) || typeof c.w !== 'string' || c.w.length > 60) return null; crumbs.push({ t: Math.round(c.t), k: c.k, w: clean(c.w, 60, 'bug') }); }
     const cleanMessage = clean(stripCrashMessage(message), 300, 'bug');
-    const cleanStack = clean(stripCrashStack(stack), 1800, 'bug');
+    const cleanStack = clean(stripCrashStack(stack, message), 1800, 'bug');
     // ignore caller-supplied fp; compute it here from the cleaned message and stack
     const fp = fingerprint(cleanMessage, cleanStack);
     return { kind: 'bug', fp, message: cleanMessage, stack: cleanStack, where: clean(where, 40, 'bug'), build, page, crumbs, env, at };

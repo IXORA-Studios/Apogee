@@ -54,11 +54,18 @@ function stripQuoted(s: string): string {
   return s.replace(QUOTED, m => m[0] + m[m.length - 1]);
 }
 
+const STACK_FRAME = /^\s*(?:at\s+(?:.*\([^)]+\)|<url>|[^\s"'`]+:\d+(?::\d+)?)|[^\s"'`]*@(?:<url>|[^\s"'`]+:\d+:\d+))\s*$/;
+
 function stripCrashMessage(s: string): string {
   return stripQuoted(stripJsonQuote(s));
 }
 
-function stripCrashStack(s: string): string {
+function stripCrashStack(s: string, message = ''): string {
+  if (message.includes('is not valid JSON') || s.includes('is not valid JSON')) {
+    const lines = s.split('\n');
+    const i = lines.findIndex(l => STACK_FRAME.test(l));
+    return i === -1 ? '' : stripQuoted(lines.slice(i).join('\n'));
+  }
   const nl = s.indexOf('\n');
   const head = nl === -1 ? s : s.slice(0, nl);
   const rest = nl === -1 ? '' : s.slice(nl);
@@ -255,7 +262,8 @@ function enqueue(it: Item) {
 export function reportBug(err: unknown, where = 'window') {
   if (!reportsOn()) return;
   const e = err instanceof Error ? err : new Error(typeof err === 'string' ? err : 'Non-error thrown');
-  const message = scrub(stripCrashMessage(e.message || ''), 300), stack = scrub(stripCrashStack(e.stack || ''), 1800), fp = fingerprint(message, stack);
+  const rawMsg = e.message || '';
+  const message = scrub(stripCrashMessage(rawMsg), 300), stack = scrub(stripCrashStack(e.stack || '', rawMsg), 1800), fp = fingerprint(message, stack);
   const day = new Date().toISOString().slice(0, 10), sent = read<Record<string, string>>(SK, {});
   const key = fp + '@' + build;
   if (sent[key] === day) return;

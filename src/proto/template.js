@@ -366,6 +366,6 @@ ${v.fbOpen ? html`
 </div>
 ` : null}
 ${v.installOn ? html`<button class="raised key" data-lit="1" onClick=${v.doInstall} style="position:absolute;left:50%;top:86px;transform:translateX(-50%);z-index:20;min-height:48px;padding:0 24px;font-weight:600;border-radius:24px">Install Apogee</button>` : null}
-${v.note ? html`<div class="glass" role="status" style="position:absolute;left:50%;${v.noteTop ? 'top:72px' : 'bottom:92px'};transform:translateX(-50%);max-width:320px;width:max-content;padding:10px 16px;border-radius:16px;font-size:13px;z-index:9"><span style="position:relative">${v.note}</span></div>` : null}
+${v.note ? html`<div class="glass" role="status" style="position:absolute;left:50%;${v.noteTop ? 'top:10px' : 'bottom:92px'};transform:translateX(-50%);max-width:min(320px,calc(100% - 24px));width:max-content;padding:10px 16px;border-radius:16px;font-size:13px;z-index:9;pointer-events:none"><span style="position:relative">${v.note}</span></div>` : null}
 </div>`;
 }

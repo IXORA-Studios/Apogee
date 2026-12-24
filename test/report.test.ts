@@ -96,7 +96,7 @@ describe('reportBug', () => {
     expect(q[0].message).toBe('Can’t read “”, ‘’, "", or ``');
     expect(JSON.stringify(q[0])).not.toMatch(/curly secret|single curly|multi|line secret|backtick/);
   });
-  it('strips nested quotes in JSON parse errors from both message and first line of stack', () => {
+  it('strips nested quotes in JSON parse errors and drops pre-frame stack lines', () => {
     const err = new SyntaxError('Unexpected token \'"\', "{"home": "Schweinfurt" is not valid JSON');
     err.stack = 'SyntaxError: Unexpected token \'"\', "{"home": "Schweinfurt" is not valid JSON\n    at JSON.parse (<anonymous>)\n    at load (https://ixora-studios.github.io/Apogee/assets/index-AbC.js:12:34)';
     reportBug(err, 'render');
@@ -104,8 +104,32 @@ describe('reportBug', () => {
     expect(q[0].message).not.toMatch(/home|Schweinfurt/i);
     expect(q[0].stack).not.toMatch(/home|Schweinfurt/i);
     expect(q[0].message).toContain('is not valid JSON');
-    expect(q[0].stack).toContain('is not valid JSON');
+    expect(q[0].stack.startsWith('    at JSON.parse (<anonymous>)')).toBe(true);
     expect(q[0].stack).toContain('assets/index-AbC.js:12:34');
+  });
+  it('strips a multi-line JSON error quoting three lines of data from both message and stack (V8 and Firefox/Safari) while leaving normal stacks intact', () => {
+    const msg = 'Unexpected token \'}\', "{\n  "home": "Schweinfurt",\n  "note": "Wuerzburg",\n  "user": "Bamberg"\n}" is not valid JSON';
+    const v8 = new SyntaxError(msg);
+    v8.stack = `SyntaxError: ${msg}\n    at JSON.parse (<anonymous>)\n    at load (https://ixora-studios.github.io/Apogee/assets/index-V8.js:12:34)`;
+    reportBug(v8, 'render');
+
+    const ff = new SyntaxError(msg);
+    ff.stack = `SyntaxError: ${msg}\nparseData@https://ixora-studios.github.io/Apogee/assets/index-FF.js:56:78\ninit@https://ixora-studios.github.io/Apogee/assets/index-FF.js:90:12`;
+    reportBug(ff, 'render');
+
+    const normal = new TypeError('Cannot read properties of undefined');
+    normal.stack = 'TypeError: Cannot read properties of undefined\n    at draw (https://ixora-studios.github.io/Apogee/assets/index-Norm.js:9:10)';
+    reportBug(normal, 'render');
+
+    const q = queue(); expect(q).toHaveLength(3);
+    for (const item of [q[0], q[1]]) {
+      expect(item.message).not.toMatch(/home|Schweinfurt|note|Wuerzburg|user|Bamberg/i);
+      expect(item.stack).not.toMatch(/home|Schweinfurt|note|Wuerzburg|user|Bamberg/i);
+      expect(item.message).toContain('is not valid JSON');
+    }
+    expect(q[0].stack).toBe('    at JSON.parse (<anonymous>)\n    at load (assets/index-V8.js:12:34)');
+    expect(q[1].stack).toBe('parseData@assets/index-FF.js:56:78\ninit@assets/index-FF.js:90:12');
+    expect(q[2].stack).toBe('TypeError: Cannot read properties of undefined\n    at draw (assets/index-Norm.js:9:10)');
   });
   it('sends each kind of crash once a day', () => {
     reportBug(new Error('same')); reportBug(new Error('same'));
