@@ -645,5 +645,72 @@ describe('sound engine, cues, and sand (#48 G4)', () => {
       expect(eng.listening()?.playing).toBe(true);
       eng.listenStop();
     }
+
+    // 5. Recycled by 3 h, armed, then history gets a row for the same new time noticed 15 min earlier -> still armed
+    {
+      const recycledSeen = [
+        ['2026-12-20T20:20:00Z', new Date(origT0).toISOString(), 'MIN', 'Go'],
+        ['2026-12-20T20:55:00Z', new Date(recycledT0).toISOString(), 'MIN', 'Go'],
+      ];
+      const startNow = origT0 + 5 * 60e3; // 21:05
+      const { launches, eng, look, update } = await makeHarness(recycledT0, recycledSeen, startNow);
+      expect(launches.scrubOf(launches.launchById('f16')!)?.at).toBe(Date.parse('2026-12-20T20:55:00Z'));
+      expect(eng.listenStart('f16', look)).toBe(true);
+      expect(eng.listening()).toMatchObject({ id: 'f16', t0: recycledT0 });
+
+      const reloadAt = origT0 + 10 * 60e3; // 21:10: data file reports same move noticed 15 min earlier (20:40)
+      await vi.advanceTimersByTimeAsync(reloadAt - startNow);
+      await update(recycledT0, 'Go', [
+        ['2026-12-20T20:20:00Z', new Date(origT0).toISOString(), 'MIN', 'Go'],
+        ['2026-12-20T20:40:00Z', new Date(recycledT0).toISOString(), 'MIN', 'Go'],
+        ['2026-12-20T20:55:00Z', new Date(recycledT0).toISOString(), 'MIN', 'Go'],
+      ], reloadAt);
+      expect(launches.scrubOf(launches.launchById('f16')!)?.at).toBe(Date.parse('2026-12-20T20:40:00Z'));
+      expect(eng.listening()).toMatchObject({ id: 'f16', t0: recycledT0 });
+      eng.listenStop();
+    }
+
+    // 6. Recycled by 3 h, armed, then moved by 10 min -> still armed, at the new time
+    {
+      const recycledSeen = [
+        ['2026-12-20T20:40:00Z', new Date(origT0).toISOString(), 'MIN', 'Go'],
+        ['2026-12-20T20:55:00Z', new Date(recycledT0).toISOString(), 'MIN', 'Go'],
+      ];
+      const startNow = origT0 + 5 * 60e3; // 21:05
+      const movedT0 = recycledT0 + 10 * 60e3; // 00:10
+      const { eng, look, update } = await makeHarness(recycledT0, recycledSeen, startNow);
+      expect(eng.listenStart('f16', look)).toBe(true);
+      expect(eng.listening()).toMatchObject({ id: 'f16', t0: recycledT0 });
+
+      const moveAt = origT0 + 15 * 60e3; // 21:15
+      await vi.advanceTimersByTimeAsync(moveAt - startNow);
+      await update(movedT0, 'Go', [
+        ...recycledSeen,
+        [new Date(moveAt).toISOString(), new Date(movedT0).toISOString(), 'MIN', 'Go'],
+      ], moveAt);
+      expect(eng.listening()).toMatchObject({ id: 'f16', t0: movedT0 });
+      eng.listenStop();
+    }
+
+    // 7. Recycled by 3 h, armed 10 min later, then moved to the next day an hour after that -> stopped
+    {
+      const recycleAt = Date.parse('2026-12-20T20:55:00Z');
+      const recycledSeen = [
+        ['2026-12-20T20:40:00Z', new Date(origT0).toISOString(), 'MIN', 'Go'],
+        [new Date(recycleAt).toISOString(), new Date(recycledT0).toISOString(), 'MIN', 'Go'],
+      ];
+      const armAt = recycleAt + 10 * 60e3; // 21:05 (10 min after recycle)
+      const { eng, look, update } = await makeHarness(recycledT0, recycledSeen, armAt);
+      expect(eng.listenStart('f16', look)).toBe(true);
+      expect(eng.listening()).toMatchObject({ id: 'f16', t0: recycledT0 });
+
+      const moveNextDayAt = armAt + 60 * 60e3; // 22:05 (1 h after arming, within 3 h cluster window)
+      await vi.advanceTimersByTimeAsync(moveNextDayAt - armAt);
+      await update(nextDayT0, 'TBC', [
+        ...recycledSeen,
+        [new Date(moveNextDayAt).toISOString(), new Date(nextDayT0).toISOString(), 'MIN', 'TBC'],
+      ], moveNextDayAt);
+      expect(eng.listening()).toBeNull();
+    }
   });
 });
