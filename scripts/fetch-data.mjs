@@ -16,6 +16,7 @@ import { packLaunch, updateHistory, FAMILIES, dur, HISTORY_VERSION, isValidHisto
 import { feedFor, eventTimes, dedupeLaunches } from '../src/launch/ics.mjs';
 import { mergeArchive, summarise, fileJSON } from '../src/launch/archive-pack.mjs';
 import { companyIdOf } from '../src/explore/links.js';
+import { familyOfRocket } from '../src/explore/families.mjs';
 
 const OUT = new URL('../public/data/', import.meta.url);
 const UA = { 'User-Agent': 'Apogee by IXORA (github.com/IXORA-Studios/Apogee)' };
@@ -322,6 +323,127 @@ export function writeSatCounts({ outDir = OUT } = {}) {
   return out;
 }
 
+/** Write data/rockets.json from the archive files already on disk (and heights from fleet.json if present). No network; never throws. */
+export function writeRockets({ outDir = OUT } = {}) {
+  let idx;
+  try {
+    idx = JSON.parse(readFileSync(new URL('archive/index.json', outDir), 'utf8'));
+  } catch (e) {
+    console.warn(`rockets.json: archive/index.json missing or unreadable (${e.message}), kept last file`);
+    return null;
+  }
+  if (!isValidArchiveIdx(idx)) {
+    console.warn('rockets.json: archive/index.json is invalid, kept last file');
+    return null;
+  }
+
+  const cos = Object.keys(idx.cos);
+  const coFiles = [];
+  for (const co of cos) {
+    let f;
+    try {
+      f = JSON.parse(readFileSync(new URL(`archive/${co}.json`, outDir), 'utf8'));
+    } catch (e) {
+      console.warn(`rockets.json: archive/${co}.json missing or unreadable (${e.message}), kept last file`);
+      return null;
+    }
+    if (!isValidArchiveFile(f)) {
+      console.warn(`rockets.json: archive/${co}.json is invalid, kept last file`);
+      return null;
+    }
+    coFiles.push([co, f]);
+  }
+
+  // Optional heights (in metres) from data/fleet.json
+  const heightBest = new Map();
+  const fleet = readJSON('fleet.json', null, outDir);
+  for (const c of Array.isArray(fleet?.configs) ? fleet.configs : []) {
+    if (!c || typeof c.height !== 'number' || !Number.isFinite(c.height) || c.height <= 0) continue;
+    const info = familyOfRocket(c.name || c.full);
+    if (!info) continue;
+    const launches = typeof c.launches === 'number' && Number.isFinite(c.launches) ? c.launches : -1;
+    const exact = c.name === info.memberName ? 1 : 0;
+    const prev = heightBest.get(info.member);
+    if (!prev || launches > prev.launches || (launches === prev.launches && (exact > prev.exact || (exact === prev.exact && c.height > prev.h)))) {
+      heightBest.set(info.member, { h: c.height, launches, exact });
+    }
+  }
+
+  const famMap = new Map();
+  for (const [co, f] of coFiles) {
+    for (const r of f.L) {
+      if (!Array.isArray(r)) continue;
+      const ts = r[1];
+      const rk = typeof r[3] === 'string' ? r[3].trim() : '';
+      if (!rk || typeof ts !== 'number' || !Number.isFinite(ts)) continue;
+      const info = familyOfRocket(rk);
+      if (!info) continue;
+
+      let fam = famMap.get(info.family);
+      if (!fam) {
+        fam = { id: info.family, name: info.familyName, coCounts: new Map(), members: new Map(), lastSec: -Infinity, totalN: 0 };
+        famMap.set(info.family, fam);
+      }
+      fam.coCounts.set(co, (fam.coCounts.get(co) || 0) + 1);
+      fam.totalN++;
+      if (ts > fam.lastSec) fam.lastSec = ts;
+
+      let mem = fam.members.get(info.member);
+      if (!mem) {
+        mem = { id: info.member, name: info.memberName, firstSec: ts, lastSec: ts, n: 0, names: new Set() };
+        fam.members.set(info.member, mem);
+      }
+      mem.n++;
+      if (ts < mem.firstSec) mem.firstSec = ts;
+      if (ts > mem.lastSec) mem.lastSec = ts;
+      mem.names.add(rk);
+    }
+  }
+
+  let memberCount = 0;
+  const families = [...famMap.values()]
+    .sort((a, b) => b.lastSec - a.lastSec || b.totalN - a.totalN || a.id.localeCompare(b.id))
+    .map(fam => {
+      const members = [...fam.members.values()]
+        .sort((a, b) => a.firstSec - b.firstSec || a.id.localeCompare(b.id))
+        .map(m => {
+          memberCount++;
+          const out = {
+            id: m.id,
+            name: m.name,
+            first: new Date(m.firstSec * 1000).getUTCFullYear(),
+            last: new Date(m.lastSec * 1000).toISOString().replace(/\.000Z$/, 'Z'),
+            n: m.n,
+            names: [...m.names].sort((a, b) => a.localeCompare(b)),
+          };
+          const hb = heightBest.get(m.id);
+          if (hb) out.h = hb.h;
+          return out;
+        });
+      return {
+        id: fam.id,
+        name: fam.name,
+        co: [...fam.coCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([c]) => c),
+        members,
+      };
+    });
+
+  const out = {
+    v: 1,
+    at: (typeof idx.at === 'string' && idx.at) ? idx.at : new Date().toISOString(),
+    families,
+  };
+  try {
+    mkdirSync(outDir, { recursive: true });
+    writeFileSync(new URL('rockets.json', outDir), JSON.stringify(out));
+  } catch (e) {
+    console.warn(`rockets.json: failed to write (${e.message}), kept last file`);
+    return null;
+  }
+  console.log(`rockets.json: ${families.length} families, ${memberCount} members`);
+  return out;
+}
+
 export function writeLaunches(at, upcoming, recent, src, baseHist, { outDir = OUT } = {}) {
   const seen = new Set(), list = upcoming.filter(l => !seen.has(l.id) && seen.add(l.id)).sort((a, b) => Date.parse(a.net) - Date.parse(b.net));
   const curHist = baseHist ?? readJSON('launch-history.json', {}, outDir);
@@ -536,5 +658,6 @@ if (isMain) {
     if (bad.length) { console.error(`No real data for ${bad.join(' and ')}: not deploying.`); process.exitCode = 1; }
   }
   writeSatCounts();
+  writeRockets();
   feeds();
 }
