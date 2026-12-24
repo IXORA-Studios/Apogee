@@ -1,0 +1,90 @@
+/* Explore's first page: the Gate and the four halls (src/explore/halls). The scene fills the whole window behind the bars;
+   the words stand in the haze, on nothing. */
+.ap[data-stage] .body{overflow:visible!important}
+.ap[data-stage] .body>canvas,.ap[data-stage] .xcontent>canvas,.ap[data-stage] .dwp{visibility:hidden}
+.xh{--g:#157a47;--floor:#141617;--lip:#fff;--sh:36,48,44;--page:#ece9e2;--key:radial-gradient(120% 140% at 30% 18%,#fff,#ece9e2);--l:44px;--b:28px;
+  position:absolute;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;background:var(--page);color:var(--ink);font-family:'Red Hat Text',sans-serif}
+.dk .xh{--g:#8ff7bf;--floor:#08090a;--lip:rgba(255,255,255,.16);--sh:0,0,0;--page:#15181a;--key:radial-gradient(120% 140% at 30% 18%,#3b4244,#1f2324)}
+.xh button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
+.xh :focus-visible{outline:2px solid var(--g);outline-offset:3px;border-radius:8px}
+.xh p,.xh h1,.xh dl,.xh dd{margin:0}
+.xh>canvas{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity .6s}.xh.ready>canvas{opacity:1}
+.xh.mid{--l:116px}.xh.ph{--l:20px;--b:calc(90px + env(safe-area-inset-bottom))}
+.h-mono{font:500 12px/1.4 'Red Hat Mono',monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--q)}
+.h-load{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;transition:opacity .4s;pointer-events:none}.ready .h-load{opacity:0}
+.h-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+/* a little haze under the bars and behind the words, so both can always be read */
+.h-veil,.h-air{position:absolute;inset:0;pointer-events:none;transition:opacity .4s}
+.h-veil{background:linear-gradient(180deg,rgba(248,246,241,.92),rgba(248,246,241,.35) 70px,transparent 130px)}.dk .h-veil{background:linear-gradient(180deg,rgba(16,19,20,.9),rgba(16,19,20,.35) 70px,transparent 130px)}
+.h-air{background:radial-gradient(60% 62% at 4% 30%,rgba(238,235,228,.78),rgba(238,235,228,.42) 50%,transparent 100%)}.dk .h-air{background:radial-gradient(56% 60% at 4% 28%,rgba(16,19,20,.62),rgba(16,19,20,.3) 55%,transparent 100%)}
+.xh.mid .h-air{background-position:88px 0}.ph .h-air{display:none}.gate .h-air,.moving .h-air,.xh.det :is(.h-veil,.h-air){opacity:0}
+.ph .h-veil{background:linear-gradient(180deg,rgba(244,242,237,.9),rgba(244,242,237,.62) 150px,transparent 240px)}.dk .ph .h-veil,.dk .xh.ph .h-veil{background:linear-gradient(180deg,rgba(16,19,20,.88),rgba(16,19,20,.55) 150px,transparent 240px)}
+
+.h-say{position:absolute;left:var(--l);top:max(12.5%,82px);width:min(44%,560px);z-index:3;pointer-events:none;transition:opacity .16s}.h-say.out{opacity:0}.gate .h-say{top:max(14.5%,82px)}
+.h-say h1{font:300 78px/.98 'Red Hat Display';letter-spacing:-.036em;margin:16px 0 14px;text-wrap:balance;color:var(--ink)}
+.h-say h1.g{font-size:clamp(38px,4.7vw,60px);margin:14px 0 0;white-space:nowrap}
+.h-k{display:flex;align-items:center;gap:10px}.h-k s{width:4px;height:16px;border-radius:2px;background:var(--floor);box-shadow:0 1px 0 var(--lip)}
+.h-k s.h-lit{box-shadow:inset 1.2px 0 1.5px -.3px rgba(160,250,205,.95),inset -1.2px 0 1.5px -.3px rgba(63,224,138,.95),0 0 9px rgba(63,224,138,.6)}
+.h-k s.h-amb{box-shadow:inset 1.2px 0 1.5px -.3px rgba(255,226,170,.95),inset -1.2px 0 1.5px -.3px rgba(240,170,60,.95),0 0 9px rgba(240,170,60,.6)}
+.xh .h-back{pointer-events:auto;display:inline-flex;align-items:center;gap:12px;height:44px;margin:-14px 0 -14px -6px;padding:0 14px 0 6px;letter-spacing:inherit;text-transform:inherit}
+.xh svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.h-back svg{width:14px;height:14px}
+.h-grp{color:var(--ink2);padding-left:12px;border-left:1.5px solid var(--q);margin-left:-6px}
+.h-sub{font-size:16px;line-height:1.45;color:var(--ink2)}
+.h-say dl{display:flex;flex-wrap:wrap;gap:18px 34px;margin-top:28px}.h-say dt{font:500 12px/1 'Red Hat Mono';letter-spacing:.1em;text-transform:uppercase;color:var(--q);margin-bottom:9px}.h-say dd{font:400 22px/1.1 'Red Hat Display';letter-spacing:-.01em}
+.h-stk,.h-more{display:grid}.h-stk>*,.h-more>*{grid-area:1/1;min-width:0}
+.xh .h-nm{pointer-events:auto;text-align:left;letter-spacing:inherit}
+
+.h-key.h-key{height:44px;padding:0 22px;border-radius:22px;background:var(--key);font:600 14px/1 'Red Hat Display';box-shadow:3px 5px 14px -4px rgba(var(--sh),.34),inset 0 1px 0 var(--lip);transition:transform .08s,box-shadow .2s}
+.h-key:active{transform:translateY(2px);box-shadow:1px 2px 5px -2px rgba(var(--sh),.3),inset 0 1px 0 var(--lip)}
+.h-pf{position:relative;display:inline-flex;padding:0 2px 4px;border-radius:26px;background:linear-gradient(180deg,rgba(20,22,23,0) 30%,rgba(20,22,23,.85) 62%,#0f1112 100%)}
+.h-pf::before{content:"";position:absolute;left:8px;right:8px;bottom:0;height:9px;border-radius:0 0 20px 20px;background:radial-gradient(70% 100% at 50% 100%,rgba(130,250,185,.95),rgba(63,224,138,.35) 55%,rgba(63,224,138,0))}.h-pf .h-key{position:relative}
+
+/* the fins: which one of the family stands here, and how far down the hall you are */
+.h-fam{display:flex;align-items:center;gap:14px;margin-top:26px;pointer-events:auto;touch-action:none;cursor:pointer;width:max-content}
+.h-fam span{display:flex;align-items:flex-end;height:44px;padding:0 6px 8px;border-radius:13px;background:#141617;box-shadow:inset 0 3px 8px rgba(0,0,0,.75),0 1px 0 var(--lip)}
+.h-fam i{width:4px;margin:0 6px;border-radius:2px 2px 0 0;background:#8d9294;position:relative;transition:background .25s,box-shadow .25s,height .3s}.h-fam i::after{content:"";position:absolute;left:-7px;right:-7px;bottom:-10px;height:46px}
+:is(.h-fam,.h-way) i.on{background:#fff}:is(.h-fam,.h-way).h-lit i.on{background:#8ff7bf;box-shadow:0 0 9px rgba(80,240,160,.8)}:is(.h-fam,.h-way).h-amb i.on{background:#ffcf7a;box-shadow:0 0 9px rgba(240,170,60,.8)}
+.h-fam em{font:400 14px/1.3 'Red Hat Text';color:var(--ink2)}
+.h-way{position:absolute;right:44px;bottom:28px;width:420px;height:46px;box-sizing:border-box;border-radius:14px;background:#141617;box-shadow:inset 0 3px 9px rgba(0,0,0,.75),0 1px 0 var(--lip);display:flex;align-items:flex-end;justify-content:space-between;padding:0 18px 9px;z-index:4;touch-action:none;cursor:pointer;transition:opacity .3s,transform .5s cubic-bezier(.3,.7,.2,1)}
+.h-way i{width:3px;border-radius:2px;background:#8d9294;transition:background .25s,box-shadow .25s}
+.gate :is(.h-way,.h-fam),.moving .h-way{opacity:0;pointer-events:none;transform:translateY(90px)}.ph .h-way{display:none}
+.xh .h-ask{position:absolute;left:var(--l);bottom:var(--b);width:300px;display:flex;align-items:center;gap:10px;height:46px;border-radius:23px;padding:0 18px;background:var(--well);box-shadow:inset 0 3px 8px rgba(var(--sh),.22),inset 0 -1px 0 var(--lip);font-size:15px;color:var(--q);z-index:4;text-align:left;transition:opacity .3s}.h-ask svg{width:17px;height:17px;flex:none}.moving .h-ask{opacity:0;pointer-events:none}
+.xh.mid .h-way{width:auto;left:436px;right:28px}.xh.mid .h-way i:nth-child(n+13){display:none}
+
+/* names in the picture: over each gate, and over the walkway where the next stop stands */
+.h-tags{position:absolute;inset:0;pointer-events:none;z-index:2;overflow:hidden;visibility:hidden}.ready .h-tags{visibility:visible}
+.xh .h-lb{position:absolute;left:0;top:0;padding:12px 16px;margin:-12px 0;font:500 12px/1.4 'Red Hat Mono';color:var(--ink2);white-space:nowrap;text-align:center}
+.h-lb b{display:block;font:500 16px/1.25 'Red Hat Display';letter-spacing:-.01em;color:var(--ink);text-shadow:0 0 14px rgba(236,233,226,.8);transition:color .2s}.dk .h-lb b{text-shadow:none}.h-lb.on b{color:var(--g)}
+.h-lb small{display:block;font:500 12px/1.3 'Red Hat Mono';color:var(--q);opacity:0;transition:opacity .2s}.h-lb.on small{opacity:1}
+.h-nx{z-index:2}.h-nx b{font-size:15px}.h-nx svg{display:block;width:16px;height:16px;margin:0 auto -1px;color:var(--ink)}
+.xh.onward>*{opacity:0;transition:opacity .28s}
+
+/* what you read after stepping up to it */
+.h-more{margin-top:20px;align-items:start}.h-acts{pointer-events:auto;z-index:1;width:max-content}
+.h-bd{max-width:470px;overflow:hidden;box-sizing:content-box;padding:0 170px;margin:0 -170px;--t:0px;--b:0px;-webkit-mask:linear-gradient(transparent,#000 var(--t),#000 calc(100% - var(--b)),transparent);mask:linear-gradient(transparent,#000 var(--t),#000 calc(100% - var(--b)),transparent)}.open .h-rd>*{pointer-events:auto}.h-rd{padding:3px 0 10px}
+.h-tx{font-size:16px;line-height:1.5;color:var(--ink2);max-width:430px;margin-bottom:14px!important}.h-bd .h-pf{margin-bottom:10px}.h-bd .h-key{min-width:148px}
+.xh .h-ln{display:flex;align-items:center;width:100%;min-height:44px;border-top:1px solid rgba(var(--sh),.16);font-size:15px;text-align:left}.dk .xh .h-ln{border-color:rgba(255,255,255,.12)}.h-ln span{flex:1;color:var(--ink2)}.h-ln b{font-weight:600;text-align:right}.h-ln svg{width:16px;height:16px;margin-left:9px;transform:scaleX(-1);color:var(--q)}div.h-ln{padding-right:25px;box-sizing:border-box}
+.det :is(.h-ask,.h-way){transition:none}
+
+@media (max-width:1100px){.xh:not(.ph) .h-say h1:not(.g){font-size:64px}.xh:not(.ph):not(.mid) .h-way{width:auto;left:368px}.xh:not(.ph) .h-way i:nth-child(n+16){display:none}}
+@media (max-width:900px){.xh.mid .h-say h1:not(.g){font-size:52px}}
+@media (max-height:760px){.xh:not(.ph) .h-say{top:max(11%,78px)}.xh:not(.ph) :is(.h-say dl,.h-fam,.h-more){margin-top:18px}}
+@media (max-height:600px){.h-way{display:none}}
+/* a phone on its side: only what fits, the search is in the header */
+@media (max-height:480px){.xh:not(.ph) .h-say{top:66px}.xh:not(.ph) .h-say h1:not(.g){font-size:38px;margin:10px 0 6px}.xh:not(.ph) .h-say h1.g{font-size:27px}.xh:not(.ph) .h-pn dl{display:none}.xh:not(.ph) .h-ask{display:none}.xh:not(.ph) :is(.h-fam,.h-more){margin-top:12px}}
+
+/* tablets: the words and the thing stand closer together, so the haze behind the words is thicker */
+.xh.mid.open .h-air{opacity:1;background:linear-gradient(90deg,rgba(238,235,228,.94) 0,rgba(238,235,228,.86) 52%,transparent 70%)}.dk .xh.mid.open .h-air{background:linear-gradient(90deg,rgba(16,19,20,.9) 0,rgba(16,19,20,.8) 50%,transparent 70%)}
+
+/* phones: the words at the top, the hands' things near the thumb */
+/* the box of the words is the whole screen here, so that its parts can sit where the thumb is */
+.xh.ph .h-say{inset:0;width:auto;box-sizing:border-box;padding:70px 20px 0}.ph .h-say h1{font-size:44px;margin:10px 0 8px}.ph .h-say h1.g{font-size:40px;white-space:normal}.ph .h-k{line-height:1}
+.ph .h-sub{font-size:15px;max-width:285px}.ph .h-pn .h-sub{max-width:236px}
+.ph .h-say dl{margin-top:16px;gap:14px 20px}.ph .h-say dt{letter-spacing:.02em}.ph .h-say dd{font-size:17px}
+.ph .h-lb b{font-size:15px}.xh.ph .h-ask{left:14px;right:14px;width:auto}
+.ph .h-fam{position:absolute;left:14px;bottom:calc(148px + env(safe-area-inset-bottom));margin:0;gap:11px}.ph .h-fam span{height:40px;padding:0 8px 6px}.ph .h-fam em{padding:5px 11px;border-radius:13px;background:rgba(240,237,230,.86);color:var(--ink)}.dk .ph .h-fam em{background:rgba(30,35,37,.86)}
+.ph .h-more{margin:0}.ph .h-acts{position:absolute;right:14px;bottom:calc(146px + env(safe-area-inset-bottom))}.ph .h-key.h-key{padding:0 17px}
+.ph .h-bd{position:absolute;left:0;right:0;top:50.5%;bottom:calc(142px + env(safe-area-inset-bottom));box-sizing:border-box;max-width:none;padding:0 20px;margin:0}.ph.one .h-bd{bottom:calc(88px + env(safe-area-inset-bottom))}
+.ph .h-rd{display:flex;flex-direction:column}.ph .h-rd>*{flex:none}.ph .h-rd dl{margin:0 0 16px!important}.ph .h-tx{font-size:15px;line-height:1.45}
+@media (prefers-reduced-motion:reduce){.xh *{transition-duration:.01s!important}}
