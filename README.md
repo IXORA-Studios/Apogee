@@ -5,7 +5,7 @@ Launches and everything in orbit, live. A space tracker by IXORA.
 ## What's here
 
 - **Now**: the next launch as a countdown (the fuse), the week ahead and what's overhead tonight.
-- **Launches**: one schedule for every provider, a mission page for each launch, Watch with calendar alerts.
+- **Launches** opens at the ring: every launch that has a day stands on it as a silhouette, in the order they leave (`src/launch/ring/`; `order.js` decides who stands where, `Ring.js` holds the words). The list is one press away: one schedule for every provider, a mission page for each launch, Watch with calendar alerts. A device without WebGL 2 gets the list at once.
 - **In orbit**: every active satellite on the globe, moved on the GPU. Tap one, or search by name or NORAD number, to fly to it and see its orbit.
 - **Explore** opens at the Gate: four halls (Rockets, Stations, Missions, Makers) to walk through, one thing in the light at a time (`src/explore/halls/`; what stands where is in `places.js`, the words come from the live data in `words.js`, the packed scenes are in `public/halls/` and are only fetched when Explore opens). A device without WebGL 2 gets the plain list instead. Behind the halls: vehicles (with the booster fleet and records), stations (crewed now, on the way, retired, on one timeline), missions and science (Artemis, constellations, deep space with live signal delay, Mars, observatories, Earth & Sun) and companies. Every rocket, booster, pad, station, programme and provider named anywhere in the app links to its page. Written content is in `src/explore/catalog.js`; how Launch Library names map to pages is in `src/explore/links.js`.
 

@@ -45,7 +45,7 @@ export default {
     const cur = this.state.tab || 'now';
     if (id === cur) {
       const root = ROOT_HASH[id], here = location.hash;
-      if ((id === 'launches' && /^#launch\//.test(here)) || (id === 'explore' && here !== '#explore' && /^#explore/.test(here))) { setHash(root); try { dispatchEvent(new HashChangeEvent('hashchange')); } catch (e) {} emitRoute(); this.stacks[id] = null; }
+      if ((id === 'launches' && here !== '#launches' && /^#launch/.test(here)) || (id === 'explore' && here !== '#explore' && /^#explore/.test(here))) { setHash(root); try { dispatchEvent(new HashChangeEvent('hashchange')); } catch (e) {} emitRoute(); this.stacks[id] = null; }
       if (id === 'now' && this.state.sel) this.setState({ sel: null });
       this.scrollTop(true); return;
     }

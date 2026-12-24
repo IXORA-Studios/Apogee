@@ -3,7 +3,7 @@
 // so the header can offer a way back ("‹ NROL-53").
 //
 // Routes live in the address bar so links can be shared and the browser's Back button works:
-//   #now · #launches · #launch/<id> · #orbit · #explore · #explore/<shelf> · #explore/<kind>/<id>
+//   #now · #launches (the ring) · #launches/list · #launch/<id> · #orbit · #explore · #explore/hall/<hall>/<thing> · #explore/<shelf> · #explore/<kind>/<id>
 
 let handler = null;
 const routeFns = new Set();

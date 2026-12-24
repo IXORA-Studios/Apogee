@@ -1,0 +1,47 @@
+/* Launches' first page: the ring (src/launch/ring). It fills the whole window behind the bars; the words stand in the haze. */
+.rstage{position:relative;width:100%;height:0}
+.xr{--floor:#141617;--lip:#fff;--sh:36,48,44;--page:#ece9e2;--key:radial-gradient(120% 140% at 30% 18%,#fff,#ece9e2);--l:44px;
+  position:absolute;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;background:var(--page);color:var(--ink);font-family:'Red Hat Text',sans-serif}
+.r-top{--floor:#141617;--lip:#fff;--sh:36,48,44;--key:radial-gradient(120% 140% at 30% 18%,#fff,#ece9e2);position:absolute;left:0;z-index:4;height:0;pointer-events:none}
+.dk :is(.xr,.r-top){--floor:#08090a;--lip:rgba(255,255,255,.16);--sh:0,0,0;--page:#15181a;--key:radial-gradient(120% 140% at 30% 18%,#3b4244,#1f2324)}
+.xr.mid{--l:116px}.xr.ph{--l:20px}
+:is(.xr,.r-top) button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
+.xr :is(p,h1){margin:0}
+:is(.xr,.r-top) :focus-visible{outline:2px solid #157a47;outline-offset:3px;border-radius:8px}.dk :is(.xr,.r-top) :focus-visible{outline-color:#8ff7bf}
+.xr>canvas{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity .5s}.xr.ready>canvas{opacity:1}
+.r-mono{font:500 12px/1.4 'Red Hat Mono',monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--q)}
+
+.r-say{position:absolute;left:var(--l);top:max(12.5%,82px);width:min(44%,560px);z-index:3;pointer-events:none}
+.r-say h1{font:300 clamp(44px,6.1vw,92px)/.98 'Red Hat Display';letter-spacing:-.036em;margin:16px 0 14px!important;text-wrap:balance;overflow-wrap:anywhere;color:var(--ink);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;padding-bottom:.08em}
+.wide .r-say h1{font-size:clamp(38px,4.4vw,64px)}
+.r-k{display:flex;align-items:center;gap:10px}:is(.r-k,.r-note) s{flex:none;width:4px;height:16px;border-radius:2px;background:var(--floor);box-shadow:0 1px 0 var(--lip)}
+s.r-lit.r-lit{box-shadow:inset 1.2px 0 1.5px -.3px rgba(160,250,205,.95),inset -1.2px 0 1.5px -.3px rgba(63,224,138,.95),0 0 9px rgba(63,224,138,.6)}
+s.r-amb.r-amb{box-shadow:inset 1.2px 0 1.5px -.3px rgba(255,226,170,.95),inset -1.2px 0 1.5px -.3px rgba(240,170,60,.95),0 0 9px rgba(240,170,60,.6)}
+s.r-rose.r-rose{box-shadow:inset 1.2px 0 1.5px -.3px rgba(255,205,205,.95),inset -1.2px 0 1.5px -.3px rgba(235,95,105,.95),0 0 9px rgba(235,95,105,.5)}
+.r-sub{font-size:16px;line-height:1.45;color:var(--ink2)}.r-sub a{color:inherit;pointer-events:auto;text-decoration:underline;text-decoration-color:rgba(var(--sh),.35);text-underline-offset:3px;padding:12px 0}.dk .r-sub a{text-decoration-color:rgba(255,255,255,.35)}
+.r-clk{font:300 clamp(34px,3.7vw,54px)/1 'Red Hat Display';letter-spacing:-.02em;margin:30px 0 10px;font-variant-numeric:tabular-nums;display:flex;align-items:baseline;gap:6px}.r-clk u{text-decoration:none;font:400 18px/1 'Red Hat Text';letter-spacing:0;color:var(--q);margin-right:10px}
+.r-acts{display:flex;gap:12px;margin-top:26px;pointer-events:auto;width:max-content}
+:is(.xr,.r-top) .r-key{height:44px;padding:0 22px;border-radius:22px;background:var(--key);font:600 14px/1 'Red Hat Display';box-shadow:3px 5px 14px -4px rgba(var(--sh),.34),inset 0 1px 0 var(--lip);transition:transform .08s,box-shadow .2s}
+.r-key:active{transform:translateY(2px);box-shadow:1px 2px 5px -2px rgba(var(--sh),.3),inset 0 1px 0 var(--lip)}
+.r-pf{position:relative;display:inline-flex;padding:0 2px 4px;border-radius:26px;background:linear-gradient(180deg,rgba(20,22,23,0) 30%,rgba(20,22,23,.85) 62%,#0f1112 100%)}
+.r-pf::before{content:"";position:absolute;left:8px;right:8px;bottom:0;height:9px;border-radius:0 0 20px 20px;background:radial-gradient(70% 100% at 50% 100%,rgba(130,250,185,.95),rgba(63,224,138,.35) 55%,rgba(63,224,138,0))}.r-pf .r-key{position:relative}
+
+.r-tags{position:absolute;inset:0;pointer-events:none;z-index:2;overflow:hidden}
+.r-tag{position:absolute;left:0;top:0;opacity:0;white-space:nowrap;font:500 12px/1.35 'Red Hat Mono';letter-spacing:.03em;color:var(--q)}.r-tag span{display:block;transform:translateX(-50%);width:max-content}.r-tag b{font-weight:700;color:var(--ink2)}.r-tag.on,.r-tag.on b{color:var(--ink)}
+.r-bed{position:absolute;left:44px;right:44px;bottom:24px;height:54px;border-radius:14px;background:var(--floor);box-shadow:inset 0 3px 9px rgba(0,0,0,.75),0 1px 0 var(--lip);z-index:4;cursor:ew-resize;touch-action:none}.r-bed canvas{width:100%;height:100%;display:block}.mid .r-bed{left:104px;right:18px}
+
+/* the way to the list, and what you should know about your calendar */
+.r-top>*{pointer-events:auto;position:absolute;right:44px;top:86px}.r-list{display:inline-flex;align-items:center;gap:9px}.r-top .r-list{padding:0 20px 0 16px}.r-list svg{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round}
+.r-top .r-note{top:144px;display:flex;align-items:center;gap:12px;max-width:300px;min-height:44px;margin:0;font-size:14px;line-height:1.4;text-align:left;color:var(--ink2)}.r-note b{color:var(--ink)}.r-note+.r-note{top:204px}
+.ltor{margin:8px 0 4px}
+
+.low:not(.ph) .r-say{top:max(11%,78px)}.low .r-clk{margin-top:18px}.low .r-acts{margin-top:16px}
+/* a phone on its side */
+.xr.flat .r-say{top:68px;width:50%}.xr.flat .r-say h1{font-size:34px;margin:8px 0 6px!important;-webkit-line-clamp:2}.xr.flat .r-clk{font-size:28px;margin:10px 0 4px}.xr.flat .r-acts{margin-top:10px}.xr.flat .r-bed{display:none}
+/* phones: the picture above, the words below it, the days near the thumb */
+.xr.ph .r-say{right:20px;width:auto;top:calc(var(--by) + 66px)}.xr.ph.wide .r-say{top:74px;right:120px}
+.ph .r-say h1{font-size:clamp(34px,10.4vw,46px);margin:10px 0 8px!important;-webkit-line-clamp:2}.xr.ph.wide .r-say h1{font-size:34px}
+.ph .r-sub{font-size:15px}.ph .r-clk{margin:16px 0 6px;font-size:36px}.ph .r-acts{margin-top:14px;gap:8px}.xr.ph .r-key{padding:0 17px}.ph .r-xt{display:none}.ph .r-k{line-height:1}
+.xr.ph .r-bed{left:14px;right:14px;bottom:calc(90px + env(safe-area-inset-bottom));height:46px}
+.xr.ph.low .r-say{top:calc(var(--by) + 48px)}.xr.ph.low .r-say h1{font-size:30px;margin:6px 0 4px!important}.xr.ph.low .r-clk{margin:8px 0 3px;font-size:28px}.xr.ph.low .r-acts{margin-top:9px}
+@media (max-width:619px){.r-top>*{right:14px;top:70px}.r-top .r-note{top:124px;left:20px;right:14px;max-width:none;font-size:13px}.r-top .r-note+.r-note{display:none}}
