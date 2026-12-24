@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { familyOfRocket, orderFamilies } from '../src/explore/families.mjs';
-import { writeRockets, fetchFleet, fetchRocketSizes } from '../scripts/fetch-data.mjs';
+import { writeRockets, fetchFleet, fetchStations, fetchRocketSizes, readTried, runScheduled } from '../scripts/fetch-data.mjs';
 
 const tmpDir = () => {
   const p = mkdtempSync(join(tmpdir(), 'apogee-rockets-'));
@@ -528,5 +528,163 @@ describe('fetchFleet, fetchRocketSizes, and retired heights in writeRockets', ()
     } finally {
       rmSync(p, { recursive: true, force: true });
     }
+  });
+});
+
+describe('tried.json cooldowns and 48-hour Launch Library rate budget', () => {
+  it('writes tried.json before requests go out and treats missing or broken tried.json as never tried', async () => {
+    const { p, url } = tmpDir();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const T0 = Date.parse('2026-06-01T00:00:00Z');
+      // Missing tried.json
+      expect(readTried(url)).toEqual({});
+      // Broken tried.json
+      writeFileSync(join(p, 'tried.json'), '{not valid json');
+      expect(readTried(url)).toEqual({});
+      writeFileSync(join(p, 'tried.json'), JSON.stringify({ stations: 'nope', fleet: null }));
+      expect(readTried(url)).toEqual({});
+
+      // Verify tried.json is written BEFORE fetchJSON is invoked (even when the request fails)
+      let triedDuringStations = null;
+      await fetchStations({
+        outDir: url, now: T0,
+        fetchJSON: async () => {
+          triedDuringStations = JSON.parse(readFileSync(join(p, 'tried.json'), 'utf8'));
+          throw new Error('503 refused');
+        },
+      });
+      expect(triedDuringStations?.stations).toBe(new Date(T0).toISOString());
+
+      let triedDuringFleet = null;
+      await fetchFleet({
+        outDir: url, now: T0 + 1000,
+        fetchJSON: async () => {
+          triedDuringFleet = JSON.parse(readFileSync(join(p, 'tried.json'), 'utf8'));
+          throw new Error('503 refused');
+        },
+      });
+      expect(triedDuringFleet?.stations).toBe(new Date(T0).toISOString());
+      expect(triedDuringFleet?.fleet).toBe(new Date(T0 + 1000).toISOString());
+    } finally {
+      warn.mockRestore();
+      rmSync(p, { recursive: true, force: true });
+    }
+  });
+
+  async function simulate48Hours({ failFleetPage2 = false, failStations = false } = {}) {
+    const { p, url } = tmpDir();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      const T0 = Date.parse('2026-06-01T00:07:00Z');
+      // Seed completed archive and history (as in production cache)
+      mkdirSync(join(p, 'archive'), { recursive: true });
+      writeFileSync(join(p, 'archive', 'index.json'), JSON.stringify({ v: 1, at: new Date(T0).toISOString(), cursor: null, done: true, pageAt: null, cos: {} }));
+      writeFileSync(join(p, 'launch-history.json'), JSON.stringify({ v: 1, updated: new Date(T0).toISOString() }));
+
+      const mkCfg = (name, length) => ({ name, full_name: name, length, diameter: 3.7, active: true, total_launch_count: 5 });
+      const retiredPages = {
+        0: Array.from({ length: 100 }, (_, i) => ({ name: `Ret0-${i}`, length: 40, diameter: 3 })),
+        100: Array.from({ length: 100 }, (_, i) => ({ name: `Ret1-${i}`, length: 45, diameter: 3 })),
+        200: Array.from({ length: 100 }, (_, i) => ({ name: `Ret2-${i}`, length: 50, diameter: 3 })),
+        300: Array.from({ length: 71 }, (_, i) => ({ name: `Ret3-${i}`, length: 55, diameter: 3 })),
+      };
+
+      const llCalls = [];
+      let curNow = T0;
+      const fetchJSON = async u => {
+        if (u.includes('thespacedevs.com')) {
+          llCalls.push({ t: curNow, url: u });
+          if (u.includes('/space_stations/') || u.includes('/expeditions/')) {
+            if (failStations) throw new Error('429 Too Many Requests');
+            return { results: [] };
+          }
+          if (u.includes('/launchers/')) return { results: [] };
+          if (u.includes('/launcher_configurations/') && u.includes('active=true')) {
+            if (u.includes('offset=100')) {
+              if (failFleetPage2) throw new Error('503 Service Unavailable');
+              return { count: 161, next: null, results: [mkCfg('Vulcan', 61.6)] };
+            }
+            return { count: 161, next: 'page2', results: [mkCfg('Falcon 9', 70)] };
+          }
+          if (u.includes('/launcher_configurations/') && u.includes('active=false')) {
+            const m = u.match(/offset=(\d+)/);
+            const off = m ? Number(m[1]) : 0;
+            const res = retiredPages[off] || [];
+            return { count: 371, next: off + res.length < 371 ? 'more' : null, results: res };
+          }
+          if (u.includes('/launches/')) return { results: [] };
+        }
+        const err = new Error('404 Not Found');
+        err.status = 404;
+        throw err;
+      };
+
+      // 48 hours, 3 runs an hour (every 20 minutes = 144 runs)
+      for (let i = 0; i < 48 * 3; i++) {
+        curNow = T0 + i * 20 * 60e3;
+        await runScheduled({ outDir: url, fetchJSON, now: curNow, retryDelayMs: 0, includeSats: false });
+      }
+
+      // Count Launch Library calls in every sliding 60-minute window [t, t + 60 min)
+      let maxIn60Min = 0;
+      for (let i = 0; i < llCalls.length; i++) {
+        const start = llCalls[i].t;
+        let count = 0;
+        for (let j = i; j < llCalls.length && llCalls[j].t < start + 60 * 60e3; j++) count++;
+        if (count > maxIn60Min) maxIn60Min = count;
+      }
+
+      // Check that no rocket-sizes call happened during or within 55 min after any fleet attempt
+      const fleetTimes = [...new Set(llCalls.filter(c => c.url.includes('/launchers/')).map(c => c.t))];
+      const sizeTimes = llCalls.filter(c => c.url.includes('active=false')).map(c => c.t);
+      const sizesTooCloseToFleet = sizeTimes.filter(st => fleetTimes.some(ft => st >= ft && st - ft < 55 * 60e3));
+
+      const stationsTimes = [...new Set(llCalls.filter(c => c.url.includes('/space_stations/')).map(c => c.t))];
+      const sizesDoc = existsSync(join(p, 'rocket-sizes.json')) ? JSON.parse(readFileSync(join(p, 'rocket-sizes.json'), 'utf8')) : null;
+      return { maxIn60Min, fleetTimes, stationsTimes, sizeTimes, sizesTooCloseToFleet, sizesDoc };
+    } finally {
+      warn.mockRestore();
+      log.mockRestore();
+      rmSync(p, { recursive: true, force: true });
+    }
+  }
+
+  it('never exceeds 14 Launch Library calls in any sliding 60 minutes across 48 hours in all 4 scenarios', async () => {
+    // 1. Everything works: fleet every 12 h (4 runs), stations every 1 h (48 runs), sizes completes all 4 pages
+    const ok = await simulate48Hours();
+    expect(ok.maxIn60Min).toBeLessThanOrEqual(14);
+    expect(ok.fleetTimes).toHaveLength(4);
+    expect(ok.stationsTimes).toHaveLength(48);
+    expect(ok.sizeTimes).toHaveLength(4);
+    expect(ok.sizesTooCloseToFleet).toEqual([]);
+    expect(ok.sizesDoc?.next).toBeNull();
+
+    // 2. Second fleet page always fails: fleet retries every 3 h (16 runs, 175 min cooldown), sizes stays clear of fleet and completes
+    const badFleet = await simulate48Hours({ failFleetPage2: true });
+    expect(badFleet.maxIn60Min).toBeLessThanOrEqual(14);
+    expect(badFleet.fleetTimes).toHaveLength(16);
+    expect(badFleet.stationsTimes).toHaveLength(48);
+    expect(badFleet.sizeTimes).toHaveLength(4);
+    expect(badFleet.sizesTooCloseToFleet).toEqual([]);
+    expect(badFleet.sizesDoc?.next).toBeNull();
+
+    // 3. Stations always fail: stations retries every 1 h (48 runs, 55 min cooldown)
+    const badStations = await simulate48Hours({ failStations: true });
+    expect(badStations.maxIn60Min).toBeLessThanOrEqual(14);
+    expect(badStations.stationsTimes).toHaveLength(48);
+    expect(badStations.fleetTimes).toHaveLength(4);
+    expect(badStations.sizeTimes).toHaveLength(4);
+    expect(badStations.sizesTooCloseToFleet).toEqual([]);
+
+    // 4. Both fail: stations every 1 h, fleet every 3 h, sizes still clear of fleet, never over 14/h
+    const badBoth = await simulate48Hours({ failFleetPage2: true, failStations: true });
+    expect(badBoth.maxIn60Min).toBeLessThanOrEqual(14);
+    expect(badBoth.stationsTimes).toHaveLength(48);
+    expect(badBoth.fleetTimes).toHaveLength(16);
+    expect(badBoth.sizeTimes).toHaveLength(4);
+    expect(badBoth.sizesTooCloseToFleet).toEqual([]);
+    expect(badBoth.sizesDoc?.next).toBeNull();
   });
 });

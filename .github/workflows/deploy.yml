@@ -1,7 +1,7 @@
 name: Deploy
 
 # Launches three times an hour (minutes 7, 27, 47), station crews hourly, orbits every 2 hours (CelesTrak's update cycle), and on every change to main.
-# Launch Library allows 15 calls an hour without a key: this uses at most 11.
+# Launch Library allows 15 calls an hour without a key: this uses at most 14.
 on:
   push:
     branches: [main]

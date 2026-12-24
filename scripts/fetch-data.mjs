@@ -41,7 +41,7 @@ const GROUPS = [
 const groupOf = n => GROUPS.findIndex(([, re]) => re.test(n));
 const r = (x, d) => Number(Number(x).toFixed(d));
 
-function packSats(omm) {
+function packSats(omm, now = Date.now()) {
   const rows = [];
   for (const o of omm) {
     const name = String(o.OBJECT_NAME || '').trim();
@@ -56,18 +56,18 @@ function packSats(omm) {
   }
   rows.sort((a, b) => a[13] - b[13] || a[0] - b[0]);
   return {
-    v: 1, at: new Date().toISOString(), src: 'CelesTrak GP (active)',
+    v: 1, at: new Date(now).toISOString(), src: 'CelesTrak GP (active)',
     groups: GROUPS.map(g => g[0]),
     cols: ['norad', 'name', 'cospar', 'epoch', 'mm', 'ecc', 'inc', 'raan', 'argp', 'ma', 'bstar', 'ndot', 'nddot', 'group'],
     sats: rows,
   };
 }
 
-function packStations([st, ex]) {
+function packStations([st, ex], now = Date.now()) {
   const crewOf = name => (ex.results || []).filter(e => e.spacestation?.name === name)
     .flatMap(e => (e.crew || []).map(c => ({ name: c.astronaut?.name, role: c.role?.role ?? null, agency: c.astronaut?.agency?.abbrev ?? c.astronaut?.agency?.name ?? null, expedition: e.name })));
   const craftOf = d => { const c = d.currently_docked; if (!c) return null; const sc = c.flight_vehicle_chaser?.spacecraft || c.flight_vehicle_target?.spacecraft || c.spacecraft; return sc ? { name: sc.name, kind: sc.spacecraft_config?.name ?? null } : (c.name ? { name: c.name, kind: null } : null); };
-  return { v: 1, at: new Date().toISOString(), src: 'Launch Library 2 (The Space Devs)', stations: (st.results || []).map(s => ({
+  return { v: 1, at: new Date(now).toISOString(), src: 'Launch Library 2 (The Space Devs)', stations: (st.results || []).map(s => ({
     id: s.id, name: s.name, crew: s.onboard_crew ?? null, expeditions: (s.active_expeditions || []).map(e => e.name),
     docked: (s.docking_location || []).map(d => ({ port: d.name, craft: craftOf(d) })).filter(d => d.craft),
     people: crewOf(s.name),
@@ -80,9 +80,9 @@ const name = x => (x && typeof x === 'object' ? x.name ?? null : x ?? null);
 
 // Explore's fleet: boosters (most-flown first) and the record of every active rocket. Three calls, twice a day.
 // The launchers list names each booster's rocket only in detailed mode (launcher_config).
-function packFleet([ln, ...cfs]) {
+function packFleet([ln, ...cfs], now = Date.now()) {
   const configs = cfs.flatMap(cf => (cf && Array.isArray(cf.results) ? cf.results : []));
-  return { v: 1, at: new Date().toISOString(), src: 'Launch Library 2 (The Space Devs)',
+  return { v: 1, at: new Date(now).toISOString(), src: 'Launch Library 2 (The Space Devs)',
     boosters: (ln.results || []).filter(b => b.serial_number).map(b => ({
       serial: b.serial_number, config: b.launcher_config?.name ?? b.launcher_config?.full_name ?? null, status: name(b.status),
       flights: num(b.flights), landings: num(b.successful_landings), landAttempts: num(b.attempted_landings),
@@ -96,11 +96,62 @@ function packFleet([ln, ...cfs]) {
       info: c.info_url || null, wiki: c.wiki_url || null })).filter(c => c.name) };
 }
 
+const triedMs = v => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' ? Date.parse(v) : NaN);
+
+/** Read data/tried.json ({ stations, fleet }). Missing or broken files count as never tried. */
+export function readTried(outDir = OUT) {
+  const raw = readJSON('tried.json', null, outDir);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out = {};
+  for (const k of ['stations', 'fleet']) {
+    if (Number.isFinite(triedMs(raw[k]))) out[k] = raw[k];
+  }
+  return out;
+}
+
+/** Record when stations or fleet was last tried, written before the network request goes out. */
+export function markTried(key, now = Date.now(), outDir = OUT) {
+  const cur = readTried(outDir);
+  cur[key] = new Date(now).toISOString();
+  mkdirSync(outDir, { recursive: true });
+  writeFileSync(new URL('tried.json', outDir), JSON.stringify(cur));
+  return cur;
+}
+
+export function triedWithin(key, minutes, outDir = OUT, now = Date.now()) {
+  const cur = readTried(outDir);
+  const ts = triedMs(cur[key]);
+  return Number.isFinite(ts) && now - ts < minutes * 60e3;
+}
+
+/** Fetch stations and active expeditions into stations.json, recording tried.stations before requesting. */
+export async function fetchStations({ outDir = OUT, fetchJSON = getJSON, llUrl = LL, restoreFile, now = Date.now() } = {}) {
+  markTried('stations', now, outDir);
+  const urls = [
+    `${llUrl}/space_stations/?status=1&mode=detailed`,
+    `${llUrl}/expeditions/?is_active=true&mode=detailed&limit=20`,
+  ];
+  try {
+    const res = await Promise.all(urls.map(u => fetchJSON(u)));
+    const data = packStations(res, now);
+    mkdirSync(outDir, { recursive: true });
+    writeFileSync(new URL('stations.json', outDir), JSON.stringify(data));
+    console.log('stations.json: ok');
+    return data;
+  } catch (e) {
+    console.warn(`stations.json: ${e.message}${existsSync(new URL('stations.json', outDir)) ? ' (kept the last file)' : ''}`);
+    if (!existsSync(new URL('stations.json', outDir)) && restoreFile) await restoreFile('stations.json');
+    return null;
+  }
+}
+
 /**
  * Fetch boosters plus both pages of active launcher configurations (up to 200) for fleet.json.
- * Never writes half a list: if any page fails, keeps the last good fleet.json. Warns if count > 200 without looping.
+ * Records tried.fleet before requesting. Never writes half a list: if any page fails, keeps the last good fleet.json.
+ * Warns if count > 200 without looping.
  */
-export async function fetchFleet({ outDir = OUT, fetchJSON = getJSON, llUrl = LL, restoreFile } = {}) {
+export async function fetchFleet({ outDir = OUT, fetchJSON = getJSON, llUrl = LL, restoreFile, now = Date.now() } = {}) {
+  markTried('fleet', now, outDir);
   const urls = [
     `${llUrl}/launchers/?is_placeholder=false&ordering=-flights&limit=100&mode=detailed`,
     `${llUrl}/launcher_configurations/?active=true&limit=100&mode=detailed`,
@@ -110,7 +161,7 @@ export async function fetchFleet({ outDir = OUT, fetchJSON = getJSON, llUrl = LL
     const [ln, cf1, cf2] = await Promise.all(urls.map(u => fetchJSON(u)));
     const total = Math.max(num(cf1?.count) ?? 0, num(cf2?.count) ?? 0);
     if (total > 200) console.warn(`fleet.json: ${total} active launcher configurations (over 200); only the first 200 are fetched`);
-    const data = packFleet([ln, cf1, cf2]);
+    const data = packFleet([ln, cf1, cf2], now);
     mkdirSync(outDir, { recursive: true });
     writeFileSync(new URL('fleet.json', outDir), JSON.stringify(data));
     console.log(`fleet.json: ok (${data.configs.length} active configs)`);
@@ -269,20 +320,20 @@ export async function restoreHistory({ outDir = OUT, fetchJSON = getJSON, siteUr
   return sanitizeHistory(local);
 }
 
-// Four calls an hour (soonest 40 in full, the next 100 in brief, the last 30 in full), well inside the 15 Launch Library allows.
-async function launches() {
-  const at = new Date().toISOString();
-  const baseHist = await restoreHistory();
+// Three calls per run (9/h across 3 runs: soonest 40 in full, next 100 in brief, last 30 in full).
+async function launches({ outDir = OUT, fetchJSON = getJSON, llUrl = LL, siteUrl = DATA_SITE, restoreFile = restore, now = Date.now(), retryDelayMs = 1000 } = {}) {
+  const at = new Date(now).toISOString();
+  const baseHist = await restoreHistory({ outDir, fetchJSON, siteUrl, retryDelayMs });
   let up, more = { results: [] }, prev = { results: [] };
-  try { up = await getJSON(`${LL}/launches/upcoming/?limit=40&mode=detailed`); } catch (e) {
-    console.warn(`launches.json: ${e.message}${existsSync(new URL('launches.json', OUT)) ? ' (kept the last file)' : ''}`);
-    if (!existsSync(new URL('launches.json', OUT))) await restore('launches.json');
+  try { up = await fetchJSON(`${llUrl}/launches/upcoming/?limit=40&mode=detailed`); } catch (e) {
+    console.warn(`launches.json: ${e.message}${existsSync(new URL('launches.json', outDir)) ? ' (kept the last file)' : ''}`);
+    if (!existsSync(new URL('launches.json', outDir)) && restoreFile) await restoreFile('launches.json');
     return false;
   }
-  try { more = await getJSON(`${LL}/launches/upcoming/?limit=100&offset=40&mode=normal`); } catch (e) { console.warn(`launches (later): ${e.message}`); }
-  try { prev = await getJSON(`${LL}/launches/previous/?limit=30&mode=detailed`); } catch (e) { console.warn(`launches (recent): ${e.message}`); }
+  try { more = await fetchJSON(`${llUrl}/launches/upcoming/?limit=100&offset=40&mode=normal`); } catch (e) { console.warn(`launches (later): ${e.message}`); }
+  try { prev = await fetchJSON(`${llUrl}/launches/previous/?limit=30&mode=detailed`); } catch (e) { console.warn(`launches (recent): ${e.message}`); }
   const recent = (prev.results || []).map(packLaunch);
-  writeLaunches(at, [...(up.results || []), ...(more.results || [])].map(packLaunch), recent, 'Launch Library 2 (The Space Devs)', baseHist);
+  writeLaunches(at, [...(up.results || []), ...(more.results || [])].map(packLaunch), recent, 'Launch Library 2 (The Space Devs)', baseHist, { outDir });
   return recent;
 }
 
@@ -293,7 +344,7 @@ const ARCHIVE_FROM = '2000-01-01T00:00:00Z', SITE = 'https://ixora-studios.githu
 const isValidArchiveIdx = d => !!(d && typeof d === 'object' && !Array.isArray(d) && d.cos && typeof d.cos === 'object' && !Array.isArray(d.cos));
 const isValidArchiveFile = d => !!(d && typeof d === 'object' && !Array.isArray(d) && Array.isArray(d.L));
 
-export async function archive(recent, fixture = false, { outDir = OUT, fetchJSON = getJSON, siteUrl = SITE, llUrl = LL, retryDelayMs = 1000 } = {}) {
+export async function archive(recent, fixture = false, { outDir = OUT, fetchJSON = getJSON, siteUrl = SITE, llUrl = LL, retryDelayMs = 1000, now = Date.now() } = {}) {
   let idx = readJSON('archive/index.json', null, outDir);
   if (!isValidArchiveIdx(idx)) idx = null;
   const files = {};
@@ -327,13 +378,13 @@ export async function archive(recent, fixture = false, { outDir = OUT, fetchJSON
   if (restoredCos.size) console.log(`archive: restored ${restoredCos.size} files from the site`);
 
   const touched = mergeArchive(files, recent || [], companyIdOf);
-  if (!fixture && !idx.done && !(idx.pageAt && Date.now() - Date.parse(idx.pageAt) < 55 * 60e3)) {
-    const before = idx.cursor || new Date().toISOString();
+  if (!fixture && !idx.done && !(idx.pageAt && now - Date.parse(idx.pageAt) < 55 * 60e3)) {
+    const before = idx.cursor || new Date(now).toISOString();
     try {
       const pg = await fetchJSON(`${llUrl}/launches/previous/?mode=detailed&limit=100&ordering=-net&net__lt=${encodeURIComponent(before)}&net__gte=${ARCHIVE_FROM}`);
       const packed = (pg.results || []).map(packLaunch);
       mergeArchive(files, packed, companyIdOf).forEach(c => touched.add(c));
-      idx.pageAt = new Date().toISOString();
+      idx.pageAt = new Date(now).toISOString();
       if (packed.length) idx.cursor = packed.reduce((m, l) => (Date.parse(l.net) < Date.parse(m) ? l.net : m), before);
       if (packed.length < 100) idx.done = true;
       console.log(`archive: page of ${packed.length} back to ${idx.cursor}${idx.done ? ' (complete)' : ''}`);
@@ -346,7 +397,7 @@ export async function archive(recent, fixture = false, { outDir = OUT, fetchJSON
     writeFileSync(new URL(`${co}.json`, dir), fileJSON(files[co]));
     if (touched.has(co)) idx.cos[co] = summarise(files[co]);
   }
-  idx.at = new Date().toISOString();
+  idx.at = new Date(now).toISOString();
   writeFileSync(new URL('index.json', dir), JSON.stringify(idx));
   console.log(`archive: ${Object.values(idx.cos).reduce((n, c) => n + c.n, 0)} launches in ${Object.keys(idx.cos).length} files (${touched.size} updated)`);
 }
@@ -606,22 +657,23 @@ async function getJSON(url) {
 }
 
 // Keep the last good file when a source refuses or fails, so a deploy never ships empty data.
-async function build(file, url, pack) {
+async function build(file, url, pack, { outDir = OUT, fetchJSON = getJSON, restoreFile = restore, now = Date.now() } = {}) {
   try {
-    const data = pack(Array.isArray(url) ? await Promise.all(url.map(getJSON)) : await getJSON(url));
-    writeFileSync(new URL(file, OUT), JSON.stringify(data));
+    const data = pack(Array.isArray(url) ? await Promise.all(url.map(u => fetchJSON(u))) : await fetchJSON(url), now);
+    mkdirSync(outDir, { recursive: true });
+    writeFileSync(new URL(file, outDir), JSON.stringify(data));
     console.log(`${file}: ok`);
   } catch (e) {
-    console.warn(`${file}: ${e.message}${existsSync(new URL(file, OUT)) ? ' (kept the last file)' : ''}`);
-    if (!existsSync(new URL(file, OUT))) await restore(file);
+    console.warn(`${file}: ${e.message}${existsSync(new URL(file, outDir)) ? ' (kept the last file)' : ''}`);
+    if (!existsSync(new URL(file, outDir)) && restoreFile) await restoreFile(file);
   }
 }
 
 // No file of our own (the Actions cache was lost) and the source refused: take the copy the live site is serving, which
 // is real data, a little old. Never sample data: that is only ever written by --fixture, for pull requests and local work.
 const DATA_SITE = 'https://ixora-studios.github.io/Apogee/data/';
-async function restore(file) {
-  try { const d = await getJSON(DATA_SITE + file); writeFileSync(new URL(file, OUT), JSON.stringify(d)); console.log(`${file}: restored the live site's copy (from ${d.at || 'unknown time'})`); return true; }
+async function restore(file, { outDir = OUT, fetchJSON = getJSON, siteUrl = DATA_SITE } = {}) {
+  try { const d = await fetchJSON(siteUrl + file); mkdirSync(outDir, { recursive: true }); writeFileSync(new URL(file, outDir), JSON.stringify(d)); console.log(`${file}: restored the live site's copy (from ${d.at || 'unknown time'})`); return true; }
   catch (e) { console.warn(`${file}: no copy on the site either (${e.message})`); return false; }
 }
 
@@ -744,28 +796,49 @@ function launchFixture() {
   return [...prev, ...older].map(packLaunch);
 }
 
+/**
+ * One scheduled data run (called 3 times an hour by Actions).
+ * Launch Library hourly budget (cap 15/h; never over 14/h, failures included):
+ *   launches      3 calls x 3 runs/h = 9/h
+ *   stations      2 calls once an hour (55 min after success or failure via data/tried.json) = 2/h
+ *   fleet         3 calls twice a day (715 min after success, 175 min after failure via data/tried.json) -> 14/h in the busiest hour
+ *   rocket-sizes  at most 1 call/h (retired configs), ONLY in a run that tried neither stations nor fleet,
+ *                 neither within 55 min after a fleet attempt (success or failure) nor within 55 min before one -> 12/h while backfilling, never over 14/h
+ */
+export async function runScheduled({ outDir = OUT, fetchJSON = getJSON, now = Date.now(), llUrl = LL, siteUrl = DATA_SITE, archiveSiteUrl = SITE, retryDelayMs = 1000, includeSats = true } = {}) {
+  mkdirSync(outDir, { recursive: true });
+  const restoreFile = file => restore(file, { outDir, fetchJSON, siteUrl });
+  if (includeSats) {
+    // CelesTrak updates about every 2 hours and refuses a second download inside that window
+    if (fresh('sats.json', 115, outDir, now)) console.log('sats.json: still fresh, skipped');
+    else await build('sats.json', 'https://celestrak.org/NORAD/elements/gp.php?GROUP=active&FORMAT=json', packSats, { outDir, fetchJSON, restoreFile, now });
+  }
+  let triedStations = false, triedFleet = false;
+  if (fresh('stations.json', 55, outDir, now) || triedWithin('stations', 55, outDir, now)) {
+    console.log('stations.json: still fresh or tried recently, skipped');
+  } else {
+    triedStations = true;
+    await fetchStations({ outDir, fetchJSON, llUrl, restoreFile, now });
+  }
+  if (fresh('fleet.json', 715, outDir, now) || triedWithin('fleet', 175, outDir, now)) {
+    console.log('fleet.json: still fresh or tried recently, skipped');
+  } else {
+    triedFleet = true;
+    await fetchFleet({ outDir, fetchJSON, llUrl, restoreFile, now });
+  }
+  const fleetTriedRecently = fresh('fleet.json', 55, outDir, now) || triedWithin('fleet', 55, outDir, now);
+  const fleetDueSoon = !fresh('fleet.json', 715 - 55, outDir, now) && !triedWithin('fleet', 175 - 55, outDir, now);
+  await fetchRocketSizes({ outDir, fetchJSON, llUrl, now, fetchedStations: triedStations, fetchedFleet: triedFleet, skip: fleetTriedRecently || fleetDueSoon });
+  const recent = await launches({ outDir, fetchJSON, llUrl, siteUrl, restoreFile, now, retryDelayMs });
+  await archive(Array.isArray(recent) ? recent : [], false, { outDir, fetchJSON, siteUrl: archiveSiteUrl, llUrl, retryDelayMs, now });
+}
+
 const isMain = process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url;
 if (isMain) {
   mkdirSync(OUT, { recursive: true });
   if (process.argv.includes('--fixture')) await fixture();
   else {
-    // CelesTrak updates about every 2 hours and refuses a second download inside that window
-    if (fresh('sats.json', 115)) console.log('sats.json: still fresh, skipped');
-    else await build('sats.json', 'https://celestrak.org/NORAD/elements/gp.php?GROUP=active&FORMAT=json', packSats);
-    // Launch Library hourly budget (cap 15/h; never over 14/h):
-    //   launches      3 calls x 3 runs/h = 9/h
-    //   stations      2 calls once an hour = 2/h (11/h normal)
-    //   fleet         3 calls twice a day (boosters + 2 active config pages) -> 14/h in the busiest hour
-    //   rocket-sizes  at most 1 call/h (retired configs), ONLY in a run that fetches neither stations nor fleet
-    //                 and outside the twice-a-day fleet hour -> 12/h while backfilling, never over 14/h
-    let fetchedStations = false, fetchedFleet = false;
-    if (fresh('stations.json', 55)) console.log('stations.json: still fresh, skipped');
-    else { fetchedStations = true; await build('stations.json', ['https://ll.thespacedevs.com/2.3.0/space_stations/?status=1&mode=detailed', 'https://ll.thespacedevs.com/2.3.0/expeditions/?is_active=true&mode=detailed&limit=20'], packStations); }
-    if (fresh('fleet.json', 715)) console.log('fleet.json: still fresh, skipped');
-    else { fetchedFleet = true; await fetchFleet({ restoreFile: restore }); }
-    await fetchRocketSizes({ fetchedStations, fetchedFleet, skip: fresh('fleet.json', 55) });
-    const recent = await launches();
-    await archive(Array.isArray(recent) ? recent : []);
+    await runScheduled();
     // a deploy with no launches or no orbits, or with sample data in them, must not happen: fail the run, and the site keeps
     // serving the last good deploy (the scheduled job tries again in 20 minutes)
     const bad = ['sats.json', 'launches.json'].filter(f => { const d = readJSON(f, null); return !d || d.src === 'fixture'; });
