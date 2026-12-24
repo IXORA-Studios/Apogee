@@ -99,6 +99,7 @@ export function pageOf(hash: string): string {
   if (!h) return 'now';
   const [a, b] = h.split('/');
   if (a === 'launch') return 'launch';
+  if (a === 'explore' && b === 'hall') return 'explore';   // the halls are Explore's first page; which thing you looked at is nobody's business
   const cand = b && a === 'explore' ? `explore/${b}` : a;
   return PAGES.has(cand) ? cand : 'other';
 }
