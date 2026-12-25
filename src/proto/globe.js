@@ -136,6 +136,15 @@ export default {
     const phi0 = Math.acos(Math.max(-1, Math.min(1, Y / rho))) - gam, la = phi0 * 180 / Math.PI; if (la < -80 || la > 80) { v.lat = Math.max(-80, Math.min(80, la)); return false; }
     v.lat = la; v.lon = (lam - d) * 180 / Math.PI; return true;
   },
+  // the middle of the globe on its stage: the middle of what the floating panel leaves free (Wv) on a wide window, high up over a replay's panel on a narrow one
+  gMid(W0, H0, Wv) { const wide = (this.rootEl ? this.rw || this.rootEl.clientWidth : W0) >= 900; return [wide ? Wv / 2 : W0 / 2, this.state.rpm && !wide ? H0 * .2 : H0 * .53]; },
+  // one step of the zoom towards its target; the point it was asked at stays where it is. Aimed at the same middle the globe is drawn round:
+  // with any other one (the stage's own, before) every notch of a wheel turned the globe
+  gZoomStep(dt, baseR, mid) {
+    const v = this.gv; if (Math.abs(v.zt - v.zoom) <= .0005) return false;
+    v.zoom = Math.exp(Math.log(v.zoom) + (Math.log(v.zt) - Math.log(v.zoom)) * (1 - Math.exp(-dt * 14))); if (Math.abs(v.zt - v.zoom) < .002) v.zoom = v.zt;
+    if (v.za && v.za.p) this.gAim(v.za.p, v.za.x, v.za.y, baseR * v.zoom, mid[0], mid[1]); return true;
+  },
   gZoomTo(z, x, y) {
     const v = this.gv; if (!v) return; if (this.closeOn && this.closeV) { this.closeV.zoomStep(z > (v.zt || 1) ? 1 : -1); return; }   // one globe: the keys keep zooming the near view
     if (z > 6 && (v.zt || 1) >= 5.99 && !this.closeOn) { this.openClose({}); return; }
@@ -266,9 +275,7 @@ export default {
     // zoom eases toward its target, keeping the point under the cursor (or the fingers) where it is
     const pR = this.panelR(), Wv = W0 - pR;   // the side panel floats over the globe on a wide window: centre and size the globe in what it leaves
     const wideZ = Wv >= 640, baseR = Math.min(Wv * (wideZ ? .36 : .42), H0 * .4); v.zoom = v.zoom || 1; v.zt = v.zt || 1;
-    let zooming = false;
-    if (Math.abs(v.zt - v.zoom) > .0005) { const kz = 1 - Math.exp(-dt * 14); v.zoom = Math.exp(Math.log(v.zoom) + (Math.log(v.zt) - Math.log(v.zoom)) * kz); if (Math.abs(v.zt - v.zoom) < .002) v.zoom = v.zt; zooming = true;
-      if (v.za && v.za.p) this.gAim(v.za.p, v.za.x, v.za.y, baseR * v.zoom, W0 / 2, H0 * .53); }
+    const mid = this.gMid(W0, H0, Wv), zooming = this.gZoomStep(dt, baseR, mid);
     // arrival: one scan across the face (2.1 s), then the craft fade in
     if (v.rev < 1) v.rev = 1;
     // follow the chosen craft, fly to a newly chosen one, or turn slowly eastward when left alone
@@ -302,7 +309,7 @@ export default {
     if (busy && !ga && !hand && this.lpS == null && now - (this.gLast || 0) < passive - 4) return passive - (now - (this.gLast || 0)); this.gK = key; this.gLast = now;
     // in a replay the globe is centred in what the replay panel leaves free
     const br = ga && ga.kind === 4 ? .02 * Math.sin(Math.PI * Math.min(1, Math.max(0, (tt - (ga.spread + .22 + ga.dur - .15)) / .6))) : 0;
-    const W = Math.round(W0 * dpr), H = Math.round(H0 * dpr), R0 = baseR * v.zoom * (1 + br), wide = (this.rootEl ? this.rw || this.rootEl.clientWidth : W0) >= 900, cx0 = wide ? Wv / 2 : W0 / 2, cy0 = this.state.rpm && !wide ? H0 * .2 : H0 * .53, R = R0 * dpr; this.gR = R0; this.gBase = baseR; this.gC = [cx0, cy0];
+    const W = Math.round(W0 * dpr), H = Math.round(H0 * dpr), R0 = baseR * v.zoom * (1 + br), [cx0, cy0] = mid, R = R0 * dpr; this.gR = R0; this.gBase = baseR; this.gC = mid;
     const B = this.gBasis(), dark = gm.cur !== 'ixora';
     const Lv = [-.55, .62, .56], ll = Math.hypot(...Lv), Lw = [0, 1, 2].map(i => (Lv[0] * B.E[i] + Lv[1] * B.N[i] + Lv[2] * B.C[i]) / ll);
     const dd = new Date(t), doy = (t - Date.UTC(dd.getUTCFullYear(), 0, 0)) / 864e5, rr = Math.PI / 180, dec = 23.44 * Math.sin(2 * Math.PI * (284 + doy) / 365) * rr, sLon = -((dd.getUTCHours() + dd.getUTCMinutes() / 60) - 12) * 15 * rr, S = [Math.cos(dec) * Math.cos(sLon), Math.cos(dec) * Math.sin(sLon), Math.sin(dec)];
