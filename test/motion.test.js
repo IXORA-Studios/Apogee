@@ -1,12 +1,15 @@
 // @vitest-environment happy-dom
-// Cadence motion: Pearl drop for the "…" menu and slide + swipe-to-close for the About and Feedback sheets.
+// The "…" menu and the windows: one glass that comes out of its key, turns into the window of a row, and goes back into the key.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { h, render as preactRender } from 'preact';
-import motion, { buildPearlFrames, MORE_SQUASH_FRAMES, canStartSheetDrag, shouldCloseOnRelease, attachSheetDrag } from '../src/proto/motion.js';
+import { buildPearlFrames, MORE_SQUASH_FRAMES, spring, place, lastPressed } from '../src/proto/plate.js';
+import motion, { canStartDrag, shouldCloseOnRelease, attachDrag } from '../src/proto/motion.js';
+import { Pane } from '../src/proto/Pane.js';
 import { Logic } from '../src/proto/logic.js';
 import template from '../src/proto/template.js';
+import { html } from '../src/proto/html.js';
 import { Palette } from '../src/search/Palette.js';
 import routes from '../src/proto/routes.js';
 import globe from '../src/proto/globe.js';
@@ -16,815 +19,154 @@ import planet from '../src/proto/planet.js';
 import globeShaders from '../src/proto/globe-shaders.js';
 import render from '../src/proto/render.js';
 
-describe('Cadence Pearl drop keyframes', () => {
-  it('computes the exact 6 Pearl drop frames from trigger T to menu F', () => {
-    const F = { left: 990, top: 62, width: 270, height: 420 };
-    const T = { left: 1216, top: 8, width: 44, height: 44, bottom: 52 };
-    const frames = buildPearlFrames(F, T);
-    expect(frames).toHaveLength(6);
-    expect(frames.map(f => f.offset)).toEqual([0, .22, .42, .64, .82, 1]);
-    expect(frames[0]).toEqual({
-      offset: 0,
-      transform: `translate(${T.left - F.left}px, ${T.top - F.top}px) scale(${T.width / F.width}, ${T.height / F.height})`,
-      borderRadius: '34%',
-      opacity: 0,
-    });
-    expect(frames[1].borderRadius).toBe('45% 45% 50% 50% / 30% 30% 70% 70%');
-    expect(frames[1].opacity).toBe(1);
-    const cx = T.left + T.width / 2;
-    expect(frames[2].transform).toBe(`translate(${cx - 16 - F.left}px, ${T.bottom + 30 - F.top}px) scale(${32 / F.width}, ${36 / F.height})`);
-    expect(frames[2].borderRadius).toBe('50% 50% 50% 50% / 45% 45% 55% 55%');
-    expect(frames[3].transform).toBe(`translate(-6px, 8px) scale(${(F.width + 12) / F.width}, ${F.height * .86 / F.height})`);
-    expect(frames[3].borderRadius).toBe('12%');
-    expect(frames[4].transform).toBe(`translate(3px, -2px) scale(${(F.width - 6) / F.width}, ${F.height * 1.02 / F.height})`);
-    expect(frames[4].borderRadius).toBe('7%');
-    expect(frames[5]).toEqual({ offset: 1, transform: 'none', borderRadius: '18px', opacity: 1 });
-  });
+const F = { left: 974, top: 62, width: 286, height: 420 }, T = { left: 1216, top: 8, width: 44, height: 44, bottom: 52 };
 
-  it('defines the exact More button squash frames', () => {
-    expect(MORE_SQUASH_FRAMES).toEqual([
-      { offset: 0, transform: 'scaleY(1)' },
-      { offset: .25, transform: 'scaleY(.84) translateY(2px)' },
-      { offset: .55, transform: 'scaleY(1.05)' },
-      { offset: 1, transform: 'scaleY(1)' },
-    ]);
+describe('the Pearl drop', () => {
+  it('goes through six exact frames from the key to the menu', () => {
+    const f = buildPearlFrames(F, T), cx = T.left + T.width / 2;
+    expect(f.map(x => x.offset)).toEqual([0, .22, .42, .64, .82, 1]);
+    expect(f[0]).toEqual({ offset: 0, transform: `translate(${T.left - F.left}px, ${T.top - F.top}px) scale(${T.width / F.width}, ${T.height / F.height})`, borderRadius: '34%', opacity: 0 });
+    expect(f[1].borderRadius).toBe('45% 45% 50% 50% / 30% 30% 70% 70%');
+    expect(f[2].transform).toBe(`translate(${cx - 16 - F.left}px, ${T.bottom + 30 - F.top}px) scale(${32 / F.width}, ${36 / F.height})`);
+    expect(f[3].transform).toBe(`translate(-6px, 8px) scale(${(F.width + 12) / F.width}, ${F.height * .86 / F.height})`);
+    expect(f[4].transform).toBe(`translate(3px, -2px) scale(${(F.width - 6) / F.width}, ${F.height * 1.02 / F.height})`);
+    expect(f[5]).toEqual({ offset: 1, transform: 'none', borderRadius: '18px', opacity: 1 });
   });
-
-  it('adds no duplicate method keys across Logic mixins', () => {
-    const seen = new Set();
-    for (const m of [routes, globe, settings, light, planet, globeShaders, render, motion]) {
-      for (const k of Object.keys(m)) {
-        expect(seen.has(k), `duplicate mixin key: ${k}`).toBe(false);
-        seen.add(k);
-      }
-    }
+  it('rises when the window opens above its key', () => {
+    const key = { left: 40, top: 700, width: 200, height: 44, bottom: 744 }, win = { left: 12, top: 90, width: 366, height: 560 }, f = buildPearlFrames(win, key, '24px'), y = i => +/translate\([^,]+, ([-\d.]+)px/.exec(f[i].transform)[1] + win.top;
+    expect(y(1)).toBeLessThan(key.top); expect(y(2)).toBeLessThan(key.top - 40); expect(f[5]).toMatchObject({ transform: 'none', borderRadius: '24px' });
+  });
+  it('squashes the key', () => { expect(MORE_SQUASH_FRAMES.map(x => x.transform)).toEqual(['scaleY(1)', 'scaleY(.84) translateY(2px)', 'scaleY(1.05)', 'scaleY(1)']); });
+  it('adds no duplicate method keys across the app\'s mixins', () => {
+    const seen = new Set(); for (const m of [routes, globe, settings, light, planet, globeShaders, render, motion]) for (const k of Object.keys(m)) { expect(seen.has(k), `duplicate mixin key: ${k}`).toBe(false); seen.add(k); }
   });
 });
 
-describe('Sheet swipe-to-close rules', () => {
-  it('enforces release thresholds (>120 px or >0.6 px/ms past 40 px)', () => {
-    expect(shouldCloseOnRelease(121, 500)).toBe(true);
-    expect(shouldCloseOnRelease(120, 500)).toBe(false);
-    expect(shouldCloseOnRelease(50, 50)).toBe(true);   // 1.0 px/ms > 0.6 and > 40
-    expect(shouldCloseOnRelease(40, 20)).toBe(false);  // not > 40
-    expect(shouldCloseOnRelease(60, 200)).toBe(false); // 0.3 px/ms <= 0.6
-  });
-
-  it('allows drag start only from handle/title (any pointer) or sheet top (touch), never interactive controls', () => {
-    document.body.innerHTML = `
-      <div class="sh-panel">
-        <div class="sh-handle"></div>
-        <div class="sh-head">
-          <div class="title">About</div>
-          <button class="close-btn">X</button>
-        </div>
-        <div class="body-copy">Text</div>
-        <input type="checkbox" />
-        <textarea></textarea>
-        <a href="#">link</a>
-        <div role="slider"></div>
-        <canvas></canvas>
-      </div>`;
-    const sheet = document.querySelector('.sh-panel');
-    sheet.scrollTop = 0;
-
-    // Handle & title row: any pointer
-    for (const pt of ['mouse', 'touch', 'pen']) {
-      expect(canStartSheetDrag(sheet.querySelector('.sh-handle'), sheet, pt)).toBe(true);
-      expect(canStartSheetDrag(sheet.querySelector('.title'), sheet, pt)).toBe(true);
-      expect(canStartSheetDrag(sheet.querySelector('.close-btn'), sheet, pt)).toBe(false);
-    }
-
-    // Body: touch only while scrolled to top
-    expect(canStartSheetDrag(sheet.querySelector('.body-copy'), sheet, 'touch')).toBe(true);
-    expect(canStartSheetDrag(sheet.querySelector('.body-copy'), sheet, 'mouse')).toBe(false);
-    sheet.scrollTop = 20;
-    expect(canStartSheetDrag(sheet.querySelector('.body-copy'), sheet, 'touch')).toBe(false);
-    expect(canStartSheetDrag(sheet.querySelector('.sh-handle'), sheet, 'touch')).toBe(true);
-    sheet.scrollTop = 0;
-
-    // Interactive elements never start a drag
-    for (const sel of ['input', 'textarea', 'button', 'a', '[role="slider"]', 'canvas']) {
-      expect(canStartSheetDrag(sheet.querySelector(sel), sheet, 'touch')).toBe(false);
-    }
-  });
-
-  it('requires 8 px down to begin, cancels on 8 px up, updates transform/scrim, and fires tick haptic on dismiss', () => {
-    const vib = vi.fn();
-    Object.defineProperty(navigator, 'vibrate', { value: vib, configurable: true });
-    document.body.innerHTML = `<div class="sh-scrim on"></div><div class="sh-panel on"><div class="sh-handle"></div><div class="body-copy">Hi</div></div>`;
-    const sheet = document.querySelector('.sh-panel');
-    const scrim = document.querySelector('.sh-scrim');
-    Object.defineProperty(sheet, 'offsetHeight', { value: 400, configurable: true });
-    const onClose = vi.fn();
-    const detach = attachSheetDrag(sheet, () => scrim, onClose, () => true);
-
-    const pe = (type, clientY, pointerType = 'mouse', pointerId = 1) =>
-      new PointerEvent(type, { bubbles: true, clientY, pointerType, pointerId, button: 0 });
-    const handle = sheet.querySelector('.sh-handle');
-
-    // 1. Move 8 px UP first cancels the drag
-    handle.dispatchEvent(pe('pointerdown', 200));
-    sheet.dispatchEvent(pe('pointermove', 190)); // -10 px -> cancelled
-    sheet.dispatchEvent(pe('pointermove', 380)); // would be +180 px, ignored
-    sheet.dispatchEvent(pe('pointerup', 380));
-    expect(onClose).not.toHaveBeenCalled();
-    expect(sheet.style.transform).toBe('');
-
-    // 2. Short drag (60 px slow) moves sheet & scrim, then springs back on release
-    let now = 1000;
-    vi.spyOn(performance, 'now').mockImplementation(() => now);
-    handle.dispatchEvent(pe('pointerdown', 100));
-    sheet.dispatchEvent(pe('pointermove', 105)); // < 8 px -> not active yet
-    expect(sheet.style.transform).toBe('');
-    now = 1400;
-    sheet.dispatchEvent(pe('pointermove', 160)); // +60 px -> active
-    expect(sheet.style.transform).toBe('translate(-50%, 60px)');
-    expect(Number(scrim.style.opacity)).toBeCloseTo(1 - 60 / 400, 3);
-    sheet.dispatchEvent(pe('pointerup', 160));
-    expect(onClose).not.toHaveBeenCalled();
-    expect(sheet.style.transform).toBe('');
-    expect(scrim.style.opacity).toBe('');
-
-    // 3. Drag > 120 px closes and fires 'tick' haptic ([8])
-    now = 2000;
-    handle.dispatchEvent(pe('pointerdown', 100));
-    now = 2500;
-    sheet.dispatchEvent(pe('pointermove', 240)); // +140 px
-    expect(sheet.style.transform).toBe('translate(-50%, 140px)');
-    sheet.dispatchEvent(pe('pointerup', 240));
-    expect(onClose).toHaveBeenCalledTimes(1);
-    expect(vib).toHaveBeenCalledWith([8]);
-
-    detach();
-    vi.restoreAllMocks();
-  });
+describe('the spring that turns the menu into a window', () => {
+  let t = 0, q = []; const run = (n = 1) => { for (let i = 0; i < n; i++) { t += 1000 / 60; const f = q; q = []; f.forEach(g => g(t)); } };
+  beforeEach(() => { t = 1000; q = []; vi.spyOn(performance, 'now').mockImplementation(() => t); vi.stubGlobal('requestAnimationFrame', f => q.push(f)); vi.stubGlobal('cancelAnimationFrame', () => { q = []; }); });
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+  it('arrives within half a second, then stops for good', () => { const log = [], done = vi.fn(), s = spring(x => log.push(x)); s.to(1, done); run(40); expect(done).toHaveBeenCalledOnce(); expect(log.at(-1)).toBe(1); expect(Math.max(...log)).toBeLessThan(1.05); expect(q).toHaveLength(0); });
+  it('turns round half way without a jump', () => { const log = [], s = spring(x => log.push(x)), there = vi.fn(), back = vi.fn(); s.to(1, there); run(7); const mid = s.x; expect(mid).toBeGreaterThan(.2); expect(mid).toBeLessThan(.95); s.to(0, back); run(60);
+    expect(there).not.toHaveBeenCalled(); expect(back).toHaveBeenCalledOnce(); expect(log.at(-1)).toBe(0); for (let i = 1; i < log.length; i++) expect(Math.abs(log[i] - log[i - 1])).toBeLessThan(.13); });
 });
 
-describe('Menu and sheet closing lifecycle (no stray pearl body or scrim)', () => {
-  beforeEach(() => { document.body.innerHTML = ''; vi.useFakeTimers(); });
-  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
-
-  it('opening About while menu is closing leaves no stray pearl body or scrim', () => {
-    document.body.innerHTML = `
-      <div class="ap">
-        <header>
-          <button class="xmore"></button>
-          <div class="xmenu-scrim"></div>
-          <div class="xmenu"><button class="xrow">About</button></div>
-        </header>
-      </div>`;
-    const rootEl = document.querySelector('.ap');
-    const menuEl = document.querySelector('.xmenu');
-    const moreBtnEl = document.querySelector('.xmore');
-    menuEl.getBoundingClientRect = () => ({ left: 100, top: 62, width: 270, height: 300, right: 370, bottom: 362 });
-    moreBtnEl.getBoundingClientRect = () => ({ left: 320, top: 8, width: 44, height: 44, right: 364, bottom: 52 });
-
-    const fakeAnim = () => {
-      let resolve;
-      const finished = new Promise(r => { resolve = r; });
-      return { finished, playbackRate: 1, currentTime: 0, cancel: vi.fn(() => resolve()), _done: resolve };
-    };
-    const mockAnimate = vi.fn(() => fakeAnim());
-    HTMLElement.prototype.animate = mockAnimate;
-
-    const host = Object.assign({
-      state: { more: true, moreIn: true, moreClosing: false, about: false, aboutIn: false, aboutClosing: false },
-      rootEl, menuEl, moreBtnEl,
-      motionOn: () => true,
-      setState(patch, cb) { Object.assign(this.state, patch); if (cb) cb(); },
-    }, motion);
-
-    // Start closing menu
-    host.closeMore();
-    expect(host.state.more).toBe(false);
-    expect(host.state.moreClosing).toBe(true);
-    expect(rootEl.querySelectorAll('.xpearl')).toHaveLength(1);
-
-    // Open About while menu is still closing
-    host.openAbout();
-    expect(host.state.about).toBe(true);
-    // Must not spawn a second pearl body
-    expect(rootEl.querySelectorAll('.xpearl')).toHaveLength(1);
-
-    // Finish timers -> pearl removed, menu unmounted (moreClosing: false)
-    vi.advanceTimersByTime(1000);
-    expect(rootEl.querySelectorAll('.xpearl')).toHaveLength(0);
-    expect(host.state.moreClosing).toBe(false);
-    expect(host.state.moreIn).toBe(false);
-    expect(host.state.about).toBe(true);
-  });
-
-  it('skips Pearl drop animation under reduced motion', () => {
-    document.body.innerHTML = `<div class="ap"><header><button class="xmore"></button><div class="xmenu"><button class="xrow">Light</button></div></header></div>`;
-    const rootEl = document.querySelector('.ap');
-    const menuEl = document.querySelector('.xmenu');
-    const moreBtnEl = document.querySelector('.xmore');
-    const mockAnimate = vi.fn();
-    HTMLElement.prototype.animate = mockAnimate;
-
-    const host = Object.assign({
-      state: { more: false, moreIn: false, moreClosing: false },
-      rootEl, menuEl, moreBtnEl,
-      motionOn: () => false,
-      setState(patch, cb) { Object.assign(this.state, patch); if (cb) cb(); },
-    }, motion);
-
-    host.openMore(false);
-    expect(host.state.more).toBe(true);
-    expect(host.state.moreIn).toBe(true);
-    expect(mockAnimate).not.toHaveBeenCalled();
-    expect(rootEl.querySelectorAll('.xpearl')).toHaveLength(0);
-
-    host.closeMore();
-    expect(host.state.more).toBe(false);
-    expect(host.state.moreClosing).toBe(false);
-    expect(mockAnimate).not.toHaveBeenCalled();
-  });
+describe('where a window opens', () => {
+  const at = (K, W = 1280, H = 800, w = 460, hh = 560, o) => place(K, W, H, w, hh, o);
+  it('under its key when there is room', () => { expect(at({ left: 60, top: 100, width: 120, height: 44 })).toEqual({ x: 50, y: 154 }); });
+  it('over it when there is none below', () => { expect(at({ left: 60, top: 700, width: 120, height: 44 })).toEqual({ x: 50, y: 130 }); });
+  it('beside its middle when neither fits, always on the page', () => { const p = at({ left: 60, top: 380, width: 120, height: 44 }); expect(p.y).toBeGreaterThanOrEqual(62); expect(p.y + 560).toBeLessThanOrEqual(780); });
+  it('in line with the key\'s nearer edge, and on a phone clear of the tab bar', () => { expect(at({ left: 1100, top: 100, width: 120, height: 44 }).x).toBe(1230 - 460); const p = at({ left: 24, top: 690, width: 340, height: 48 }, 390, 844, 366, 620, { bottom: 88, side: 12 }); expect(p.x).toBe(12); expect(p.y + 620).toBeLessThanOrEqual(844 - 88); });
+  it('on the page even if the key has scrolled away', () => { const p = at({ left: 24, top: 2300, width: 340, height: 48 }, 390, 844, 366, 620, { bottom: 88, side: 12 }); expect(p.y).toBe(844 - 88 - 620); });
 });
 
-describe('Findings 20 & 34: sheet/menu focus, keyboard navigation, and lifecycle races', () => {
-  const origRO = globalThis.ResizeObserver;
-  const origIO = globalThis.IntersectionObserver;
-  const origAnimate = HTMLElement.prototype.animate;
+const pe = (type, clientY, pointerType = 'mouse', pointerId = 1) => new PointerEvent(type, { bubbles: true, clientY, pointerType, pointerId, button: 0 });
 
-  beforeEach(() => {
-    document.body.innerHTML = '';
-    vi.useFakeTimers();
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.restoreAllMocks();
-    HTMLElement.prototype.animate = origAnimate;
-    globalThis.ResizeObserver = origRO;
-    globalThis.IntersectionObserver = origIO;
-    document.body.innerHTML = '';
-  });
-
-  function makeSheetHost() {
-    document.body.innerHTML = `
-      <div class="ap">
-        <button class="xmore">More</button>
-        <input class="ext-input" type="text" />
-        <div class="sh-scrim about-scrim"></div>
-        <div class="glass sh-panel about-panel" role="dialog" aria-modal="true" tabindex="-1" style="outline:none">
-          <div class="sh-handle"></div>
-          <div class="sh-head"><button class="about-close">Close</button></div>
-          <button class="about-switch" role="switch">Crash reports</button>
-          <button class="about-done">Done</button>
-        </div>
-        <div class="sh-scrim fb-scrim"></div>
-        <div class="glass sh-panel fb-panel" role="dialog" aria-modal="true" tabindex="-1" style="outline:none">
-          <div class="sh-handle"></div>
-          <div class="sh-head"><button class="fb-close">Close</button></div>
-          <textarea class="fbta"></textarea>
-          <button class="fb-send">Send</button>
-        </div>
-      </div>`;
-    const rootEl = document.querySelector('.ap');
-    const moreBtnEl = document.querySelector('.xmore');
-    const extInput = document.querySelector('.ext-input');
-    const aboutScrim = document.querySelector('.about-scrim');
-    const aboutPanel = document.querySelector('.about-panel');
-    const fbScrim = document.querySelector('.fb-scrim');
-    const fbPanel = document.querySelector('.fb-panel');
-    Object.defineProperty(aboutPanel, 'offsetHeight', { value: 400, configurable: true });
-    Object.defineProperty(fbPanel, 'offsetHeight', { value: 400, configurable: true });
-
-    const syncClasses = state => {
-      aboutScrim.classList.toggle('on', !!state.aboutIn);
-      aboutPanel.classList.toggle('on', !!state.aboutIn);
-      aboutPanel.classList.toggle('closing', !!state.aboutClosing);
-      fbScrim.classList.toggle('on', !!state.fbIn);
-      fbPanel.classList.toggle('on', !!state.fbIn);
-      fbPanel.classList.toggle('closing', !!state.fbClosing);
-    };
-
-    const host = Object.assign({
-      state: {
-        more: false, moreIn: false, moreClosing: false,
-        about: false, aboutIn: false, aboutClosing: false,
-        fb: false, fbIn: false, fbClosing: false,
-      },
-      rootEl,
-      moreBtnEl,
-      motionOn: () => true,
-      setState(patch, cb) {
-        Object.assign(this.state, patch);
-        syncClasses(this.state);
-        if (cb) cb();
-      },
-    }, motion);
-
-    host.sheetScrimRef('about')(aboutScrim);
-    host.sheetPanelRef('about')(aboutPanel);
-    host.sheetScrimRef('fb')(fbScrim);
-    host.sheetPanelRef('fb')(fbPanel);
-
-    return { host, moreBtnEl, extInput, aboutScrim, aboutPanel, fbScrim, fbPanel };
+describe('pushing a window back into its key', () => {
+  function glass() {
+    document.body.innerHTML = `<div class="xmenu-scrim"></div><div class="xplate"><div class="xwin"><div class="xwh"><h2 class="xwt">About</h2><button class="x">X</button></div><div class="xwb"><p class="copy">Text</p><input type="checkbox"/><textarea></textarea><a href="#">link</a><canvas></canvas></div></div><div class="xwf"></div></div>`;
+    const el = document.querySelector('.xplate'), scrim = document.querySelector('.xmenu-scrim'), body = document.querySelector('.xwb'); Object.defineProperty(el, 'offsetHeight', { value: 500, configurable: true }); return { el, scrim, body };
   }
-
-  it('focuses the sheet panel itself (not the textarea), traps Tab inside, and closes the other sheet on open', () => {
-    const { host, moreBtnEl, fbPanel, aboutPanel } = makeSheetHost();
-    moreBtnEl.focus();
-
-    // Open Feedback: panel gets focus, NOT textarea (so phone keyboard doesn't jump up)
-    host.openFb();
-    expect(document.activeElement).toBe(fbPanel);
-    expect(fbPanel.getAttribute('tabindex')).toBe('-1');
-    expect(fbPanel.style.outlineStyle).toBe('none');
-    expect(document.activeElement).not.toBe(fbPanel.querySelector('.fbta'));
-
-    const fbClose = fbPanel.querySelector('.fb-close');
-    const fbSend = fbPanel.querySelector('.fb-send');
-
-    // Tab from panel goes to first focusable control
-    fbPanel.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
-    expect(document.activeElement).toBe(fbClose);
-
-    // Shift+Tab from first wraps to last
-    fbClose.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
-    expect(document.activeElement).toBe(fbSend);
-
-    // Tab from last wraps back to first
-    fbSend.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
-    expect(document.activeElement).toBe(fbClose);
-
-    // Opening About while Feedback is open closes Feedback and focuses About panel
-    host.openAbout();
-    expect(host.state.about).toBe(true);
-    expect(host.state.fb).toBe(false);
-    expect(host.state.fbClosing).toBe(true);
-    expect(document.activeElement).toBe(aboutPanel);
-
-    // Finish Feedback close -> must NOT steal focus away from About panel
-    vi.advanceTimersByTime(500);
-    expect(host.state.fbClosing).toBe(false);
-    expect(document.activeElement).toBe(aboutPanel);
-
-    // Tab stays trapped inside About panel
-    const aboutClose = aboutPanel.querySelector('.about-close');
-    const aboutDone = aboutPanel.querySelector('.about-done');
-    aboutPanel.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
-    expect(document.activeElement).toBe(aboutDone);
-    aboutDone.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
-    expect(document.activeElement).toBe(aboutClose);
-
-    host.cleanupMotion();
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+  it('lets go past 110 px or with a flick, either way', () => { for (const s of [1, -1]) { expect(shouldCloseOnRelease(111 * s, 900)).toBe(true); expect(shouldCloseOnRelease(110 * s, 900)).toBe(false); expect(shouldCloseOnRelease(50 * s, 50)).toBe(true); expect(shouldCloseOnRelease(36 * s, 20)).toBe(false); expect(shouldCloseOnRelease(60 * s, 200)).toBe(false); } });
+  it('starts at the head or the lower edge with anything, in the text only with a finger, never on a control', () => {
+    const { el } = glass(), $ = s => el.querySelector(s); for (const t of ['mouse', 'touch', 'pen']) { expect(canStartDrag($('.xwf'), el, t)).toBe(true); expect(canStartDrag($('.xwt'), el, t)).toBe(true); expect(canStartDrag($('.x'), el, t)).toBe(false); }
+    expect(canStartDrag($('.copy'), el, 'touch')).toBe(true); expect(canStartDrag($('.copy'), el, 'mouse')).toBe(false); for (const s of ['input', 'textarea', 'a', 'canvas']) expect(canStartDrag($(s), el, 'touch')).toBe(false);
   });
-
-  it('reopening a closing sheet five times leaves no extra transitionend listeners', () => {
-    const { host, aboutPanel, aboutScrim } = makeSheetHost();
-    let panelActive = 0, scrimActive = 0, maxPanelActive = 0, maxScrimActive = 0;
-
-    const origPanelAdd = aboutPanel.addEventListener.bind(aboutPanel);
-    const origPanelRem = aboutPanel.removeEventListener.bind(aboutPanel);
-    vi.spyOn(aboutPanel, 'addEventListener').mockImplementation((type, fn, opts) => {
-      if (type === 'transitionend') { panelActive++; maxPanelActive = Math.max(maxPanelActive, panelActive); }
-      return origPanelAdd(type, fn, opts);
-    });
-    vi.spyOn(aboutPanel, 'removeEventListener').mockImplementation((type, fn, opts) => {
-      if (type === 'transitionend') panelActive--;
-      return origPanelRem(type, fn, opts);
-    });
-
-    const origScrimAdd = aboutScrim.addEventListener.bind(aboutScrim);
-    const origScrimRem = aboutScrim.removeEventListener.bind(aboutScrim);
-    vi.spyOn(aboutScrim, 'addEventListener').mockImplementation((type, fn, opts) => {
-      if (type === 'transitionend') { scrimActive++; maxScrimActive = Math.max(maxScrimActive, scrimActive); }
-      return origScrimAdd(type, fn, opts);
-    });
-    vi.spyOn(aboutScrim, 'removeEventListener').mockImplementation((type, fn, opts) => {
-      if (type === 'transitionend') scrimActive--;
-      return origScrimRem(type, fn, opts);
-    });
-
-    host.openAbout();
-    vi.advanceTimersByTime(500);
-    expect(panelActive).toBe(0);
-    expect(scrimActive).toBe(0);
-
-    for (let i = 0; i < 5; i++) {
-      host.closeAbout();
-      expect(host.state.aboutClosing).toBe(true);
-      vi.advanceTimersByTime(100); // mid-close, well before 460 ms
-      host.openAbout();
-      expect(host.state.about).toBe(true);
-      expect(host.state.aboutClosing).toBe(false);
-      vi.advanceTimersByTime(100);
-    }
-
-    // Never accumulated extra listeners across the 5 reopen cycles
-    expect(maxPanelActive).toBeLessThanOrEqual(1);
-    expect(maxScrimActive).toBeLessThanOrEqual(1);
-
-    // Let close finish cleanly -> zero listeners remain
-    host.closeAbout();
-    vi.advanceTimersByTime(500);
-    expect(panelActive).toBe(0);
-    expect(scrimActive).toBe(0);
-    expect(host.state.about).toBe(false);
-    expect(host.state.aboutClosing).toBe(false);
-
-    host.cleanupMotion();
+  it('follows the finger up from its lower edge, springs back when let go early, closes when pushed far, with a tick', () => {
+    const vib = vi.fn(); Object.defineProperty(navigator, 'vibrate', { value: vib, configurable: true }); vi.useFakeTimers(); const { el, scrim } = glass(), onClose = vi.fn(), off = attachDrag(el, { win: () => true, scrim: () => scrim, onClose }), foot = el.querySelector('.xwf');
+    let now = 1000; vi.spyOn(performance, 'now').mockImplementation(() => now);
+    foot.dispatchEvent(pe('pointerdown', 700)); el.dispatchEvent(pe('pointermove', 694)); expect(el.style.height).toBe(''); el.dispatchEvent(pe('pointermove', 640)); expect(el.style.height).toBe('440px'); expect(Number(scrim.style.opacity)).toBeCloseTo(1 - 60 / 500, 3);
+    now = 1600; el.dispatchEvent(pe('pointerup', 640)); expect(onClose).not.toHaveBeenCalled(); expect(el.style.height).toBe('500px'); vi.advanceTimersByTime(400); expect(el.getAttribute('style') || '').toBe(''); expect(scrim.style.opacity).toBe(''); expect(el.hasAttribute('data-drag')).toBe(false);
+    foot.dispatchEvent(pe('pointerdown', 700)); el.dispatchEvent(pe('pointermove', 560)); expect(el.style.height).toBe('360px'); now = 2400; el.dispatchEvent(pe('pointerup', 560)); expect(onClose).toHaveBeenCalledOnce(); expect(vib).toHaveBeenCalledWith([8]); off();
   });
-
-  it('Escape during an active drag cancels the drag, ignores further pointer events, and ends closed', () => {
-    const { host, aboutPanel, aboutScrim } = makeSheetHost();
-    host.openAbout();
-    vi.advanceTimersByTime(500);
-    expect(aboutPanel.style.pointerEvents).toBe('');
-
-    const pe = (type, clientY, pointerId = 7) =>
-      new PointerEvent(type, { bubbles: true, clientY, pointerType: 'mouse', pointerId, button: 0 });
-    const handle = aboutPanel.querySelector('.sh-handle');
-
-    // Start dragging down 80 px
-    handle.dispatchEvent(pe('pointerdown', 100));
-    aboutPanel.dispatchEvent(pe('pointermove', 180));
-    expect(aboutPanel.style.transform).toBe('translate(-50%, 80px)');
-    expect(aboutPanel.style.transition).toBe('none');
-
-    // Escape closes the sheet mid-drag (calls closeAbout -> _closePanel('about', false))
-    host.closeAbout();
-    expect(host.state.about).toBe(false);
-    expect(host.state.aboutClosing).toBe(true);
-    expect(aboutPanel.style.transform).toBe('');
-    expect(aboutPanel.style.transition).toBe('');
-    expect(aboutScrim.style.opacity).toBe('');
-    expect(aboutPanel.hasAttribute('data-busy')).toBe(true);
-    expect(aboutPanel.style.pointerEvents).toBe('');
-    expect(aboutScrim.style.pointerEvents).toBe('');
-
-    // Further pointermove and pointerup during close are ignored
-    aboutPanel.dispatchEvent(pe('pointermove', 260));
-    expect(aboutPanel.style.transform).toBe('');
-    aboutPanel.dispatchEvent(pe('pointerup', 260));
-    expect(aboutPanel.style.transform).toBe('');
-
-    // Close finishes cleanly
-    vi.advanceTimersByTime(500);
-    expect(host.state.about).toBe(false);
-    expect(host.state.aboutIn).toBe(false);
-    expect(host.state.aboutClosing).toBe(false);
-
-    host.cleanupMotion();
+  it('can be pulled down by its head as well', () => {
+    const { el, scrim } = glass(), onClose = vi.fn(), off = attachDrag(el, { win: () => true, scrim: () => scrim, onClose }); el.querySelector('.xwt').dispatchEvent(pe('pointerdown', 100, 'touch')); el.dispatchEvent(pe('pointermove', 240, 'touch')); expect(el.style.transform).toBe('translateY(140px)'); expect(el.style.height).toBe('500px'); el.dispatchEvent(pe('pointerup', 240, 'touch')); expect(onClose).toHaveBeenCalledOnce(); off();
   });
-
-  it('ignores a drag in attachSheetDrag once the sheet gains .closing', () => {
-    document.body.innerHTML = `<div class="sh-scrim on"></div><div class="sh-panel on"><div class="sh-handle"></div></div>`;
-    const sheet = document.querySelector('.sh-panel');
-    const scrim = document.querySelector('.sh-scrim');
-    Object.defineProperty(sheet, 'offsetHeight', { value: 400, configurable: true });
-    const onClose = vi.fn();
-    const detach = attachSheetDrag(sheet, () => scrim, onClose, () => true);
-
-    const pe = (type, clientY) =>
-      new PointerEvent(type, { bubbles: true, clientY, pointerType: 'mouse', pointerId: 3, button: 0 });
-    const handle = sheet.querySelector('.sh-handle');
-
-    handle.dispatchEvent(pe('pointerdown', 100));
-    sheet.dispatchEvent(pe('pointermove', 170));
-    expect(sheet.style.transform).toBe('translate(-50%, 70px)');
-
-    // Sheet starts closing while pointer is still moving
-    sheet.classList.add('closing');
-    sheet.dispatchEvent(pe('pointermove', 300));
-    expect(sheet.style.transform).toBe('');
-    expect(scrim.style.opacity).toBe('');
-    sheet.dispatchEvent(pe('pointerup', 300));
-    expect(onClose).not.toHaveBeenCalled();
-
-    detach();
+  it('leaves scrolling text to the finger until its end', () => {
+    const { el, scrim, body } = glass(), onClose = vi.fn(); Object.defineProperty(body, 'scrollHeight', { value: 900, configurable: true }); Object.defineProperty(body, 'clientHeight', { value: 400, configurable: true });
+    const off = attachDrag(el, { win: () => true, scrim: () => scrim, onClose }); off.ends(); expect(el.hasAttribute('data-more')).toBe(true); const copy = el.querySelector('.copy');
+    copy.dispatchEvent(pe('pointerdown', 600, 'touch')); el.dispatchEvent(pe('pointermove', 400, 'touch')); expect(el.style.height).toBe('');   // up: there is more to read
+    body.scrollTop = 500; off.ends(); expect(el.hasAttribute('data-more')).toBe(false); copy.dispatchEvent(pe('pointerdown', 600, 'touch')); el.dispatchEvent(pe('pointermove', 400, 'touch')); expect(el.style.height).toBe('300px'); off.cancel(); expect(el.getAttribute('style') || '').toBe(''); off();
   });
+  it('stops at once when the window starts going by other means', () => { const { el, scrim } = glass(); let open = true; const onClose = vi.fn(), off = attachDrag(el, { win: () => open, scrim: () => scrim, onClose }); el.querySelector('.xwf').dispatchEvent(pe('pointerdown', 700)); el.dispatchEvent(pe('pointermove', 600)); open = false; el.dispatchEvent(pe('pointermove', 400)); el.dispatchEvent(pe('pointerup', 400)); expect(el.getAttribute('style') || '').toBe(''); expect(onClose).not.toHaveBeenCalled(); off(); });
+});
 
-  it('supports menu ArrowDown, ArrowUp, Home, End, Tab-to-close, immediate keyboard focus, and pointer-events gating', () => {
-    document.body.innerHTML = `
-      <div class="ap">
-        <header>
-          <button class="xmore">More</button>
-          <input class="ext-input" type="text" />
-          <div class="xmenu-scrim"></div>
-          <div class="xmenu" role="menu">
-            <div class="xmh">Appearance</div>
-            <button class="xrow" role="menuitemradio" tabindex="-1">Light</button>
-            <button class="xrow" role="menuitemradio" tabindex="-1">Dark</button>
-            <button class="xrow xphone" role="menuitem" tabindex="-1" style="display:none">Ambient</button>
-            <button class="xrow" role="menuitem" tabindex="-1">Feedback</button>
-            <button class="xrow" role="menuitem" tabindex="-1">About</button>
-          </div>
-        </header>
-      </div>`;
-    const rootEl = document.querySelector('.ap');
-    const menuEl = document.querySelector('.xmenu');
-    const moreBtnEl = document.querySelector('.xmore');
-    const rows = Array.from(menuEl.querySelectorAll('.xrow'));
-    const visible = [rows[0], rows[1], rows[3], rows[4]]; // rows[2] is display:none
+// ---- the real app, with Web Animations that finish when told to
+const origRO = globalThis.ResizeObserver, origIO = globalThis.IntersectionObserver, origAnimate = HTMLElement.prototype.animate, origRect = HTMLElement.prototype.getBoundingClientRect;
+const flush = async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); };
+const key = (el, k, o = {}) => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...o }));
+let anims, box, app;
+function mountApp({ moves = true, dark = false } = {}) {
+  globalThis.ResizeObserver = class { observe() {} disconnect() {} }; globalThis.IntersectionObserver = class { observe() {} disconnect() {} };
+  anims = []; HTMLElement.prototype.animate = vi.fn(function (frames, opts) { let ok; const a = { el: this, frames, opts, finished: new Promise(r => { ok = r; }), playbackRate: 1, currentTime: 0, pause: vi.fn(), play: vi.fn(), cancel: vi.fn(() => { a.gone = true; ok(); }), end: () => ok(), effect: { setKeyframes: f => { a.frames = f; } } }; anims.push(a); return a; });
+  HTMLElement.prototype.getBoundingClientRect = function () { const c = this.classList || { contains: () => false }, r = c.contains('xmore') ? T : c.contains('xplate') || c.contains('xmenu') ? F : c.contains('xwin') ? { left: 800, top: 62, width: 460, height: 700 } : c.contains('xlt') ? { left: 1030, top: 400, width: 90, height: 18 } : c.contains('xwt') ? { left: 862, top: 78, width: 120, height: 26 } : { left: 0, top: 0, width: 100, height: 20 }; return { ...r, right: r.left + r.width, bottom: r.top + r.height }; };
+  box = document.createElement('div'); document.body.appendChild(box); class App extends Logic { constructor(p) { super(p); app = this; } render() { return template(this.renderVals()); } }
+  preactRender(h(App, { tab: 'Now', dark, scenario: 'Hours out (confirmed)', motion: moves }), box); app.motionOn = () => moves; app.stepSwitch = () => {}; return app;
+}
+const $ = s => box.querySelector(s), settle = async (ms = 1400) => { vi.advanceTimersByTime(ms); await flush(); };
 
-    menuEl.getBoundingClientRect = () => ({ left: 100, top: 62, width: 270, height: 300, right: 370, bottom: 362 });
-    moreBtnEl.getBoundingClientRect = () => ({ left: 320, top: 8, width: 44, height: 44, right: 364, bottom: 52 });
+describe('the "…" menu and its windows in the app', () => {
+  beforeEach(() => { document.body.innerHTML = ''; vi.useFakeTimers(); });
+  afterEach(() => { if (box) { preactRender(null, box); box.remove(); box = null; } vi.useRealTimers(); vi.restoreAllMocks(); HTMLElement.prototype.animate = origAnimate; HTMLElement.prototype.getBoundingClientRect = origRect; globalThis.ResizeObserver = origRO; globalThis.IntersectionObserver = origIO; document.body.innerHTML = ''; });
 
-    const fakeAnim = () => {
-      let resolve;
-      const finished = new Promise(r => { resolve = r; });
-      return { finished, playbackRate: 1, currentTime: 0, cancel: vi.fn(() => resolve()), _done: resolve };
-    };
-    const rowCalls = [];
-    HTMLElement.prototype.animate = vi.fn(function (frames, opts) {
-      if (this.classList && this.classList.contains('xrow')) rowCalls.push({ el: this, frames, opts });
-      return fakeAnim();
-    });
-
-    const host = Object.assign({
-      state: { more: false, moreIn: false, moreClosing: false, about: false, fb: false },
-      rootEl, menuEl, moreBtnEl,
-      motionOn: () => true,
-      setState(patch, cb) { Object.assign(this.state, patch); if (cb) cb(); },
-    }, motion);
-
-    moreBtnEl.focus();
-    // Keyboard open focuses the first visible item AT ONCE (no 380 ms delay)
-    host.openMore(true);
-    expect(document.activeElement).toBe(visible[0]);
-    // Menu itself keeps catching taps (no pointer-events: none, no data-busy while opening);
-    // each visible row animates pointerEvents from 'none' to 'auto' in its existing fade-in keyframes
-    expect(menuEl.style.pointerEvents).toBe('');
-    expect(menuEl.hasAttribute('data-busy')).toBe(false);
-    expect(rowCalls.length).toBe(visible.length);
-    for (const c of rowCalls) {
-      expect(c.frames[0].pointerEvents).toBe('none');
-      expect(c.frames[c.frames.length - 1].pointerEvents).toBe('auto');
-    }
-
-    // ArrowDown steps through visible items, skipping display:none
-    menuEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
-    expect(document.activeElement).toBe(visible[1]);
-    menuEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
-    expect(document.activeElement).toBe(visible[2]); // skipped hidden .xphone row
-
-    // End jumps to last, ArrowDown wraps to first
-    menuEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true }));
-    expect(document.activeElement).toBe(visible[3]);
-    menuEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
-    expect(document.activeElement).toBe(visible[0]);
-
-    // ArrowUp from first wraps to last, Home jumps back to first
-    menuEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }));
-    expect(document.activeElement).toBe(visible[3]);
-    menuEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true }));
-    expect(document.activeElement).toBe(visible[0]);
-
-    // Once opening animation completes, menu stays interactive with no data-busy
-    vi.advanceTimersByTime(1300);
-    expect(menuEl.style.pointerEvents).toBe('');
-    expect(menuEl.hasAttribute('data-busy')).toBe(false);
-
-    // Tab closes the menu and marks it data-busy (never pointer-events: none on the menu itself)
-    menuEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
-    expect(host.state.more).toBe(false);
-    expect(host.state.moreClosing).toBe(true);
-    expect(menuEl.hasAttribute('data-busy')).toBe(true);
-    expect(menuEl.style.pointerEvents).toBe('');
-
-    vi.advanceTimersByTime(1000);
-    expect(host.state.moreClosing).toBe(false);
-    host.cleanupMotion();
+  it('a pressed row turns the menu into its window: the same glass, one drop, the row\'s words as the title', async () => {
+    mountApp(); app.openMore(); await flush(); expect(box.querySelectorAll('.xpearl')).toHaveLength(1); const glass = $('.xplate'); expect($('.xmore').getAttribute('aria-expanded')).toBe('true'); await settle(); expect(box.querySelectorAll('.xpearl')).toHaveLength(0);
+    const words = $('[data-win="about"] .xlt').textContent; $('[data-win="about"]').click(); await flush();
+    expect(app.state).toMatchObject({ win: 'about', winGo: 'in', winBack: true, more: false }); expect($('.xplate')).toBe(glass); expect($('.xmenu')).toBeTruthy(); expect($('.xwin')).toBeTruthy(); expect($('.xwt').textContent).toBe(words); expect(box.querySelectorAll('.xpearl')).toHaveLength(0); expect(glass.style.width).toBe('286px');
+    vi.advanceTimersByTime(120); expect(parseFloat(glass.style.width)).toBeGreaterThan(300); await settle(); expect(app.state.winGo).toBe(''); expect($('.xmenu')).toBeNull(); expect(glass.getAttribute('style') || '').toBe(''); expect($('.xmenu-scrim').classList.contains('deep')).toBe(true);
   });
-
-  it('does not steal focus from a field clicked during sheet or menu close, and restores focus otherwise', () => {
-    const { host, moreBtnEl, extInput, aboutPanel } = makeSheetHost();
-
-    // 1. Focus stays inside sheet during close -> returns to opener
-    moreBtnEl.focus();
-    host.openAbout();
-    vi.advanceTimersByTime(500);
-    expect(document.activeElement).toBe(aboutPanel);
-    host.closeAbout();
-    vi.advanceTimersByTime(500);
-    expect(document.activeElement).toBe(moreBtnEl);
-
-    // 2. User focuses an external field during sheet close -> focus is NOT stolen
-    host.openAbout();
-    vi.advanceTimersByTime(500);
-    host.closeAbout();
-    expect(host.state.aboutClosing).toBe(true);
-    extInput.focus();
-    expect(document.activeElement).toBe(extInput);
-    vi.advanceTimersByTime(500);
-    expect(host.state.aboutClosing).toBe(false);
-    expect(document.activeElement).toBe(extInput);
-
-    // 3. Same guard for menu close
-    document.body.innerHTML = `
-      <div class="ap">
-        <header>
-          <button class="xmore">More</button>
-          <input class="ext-input" type="text" />
-          <div class="xmenu" role="menu"><button class="xrow" role="menuitem" tabindex="-1">About</button></div>
-        </header>
-      </div>`;
-    const menuEl = document.querySelector('.xmenu');
-    const btn = document.querySelector('.xmore');
-    const ext2 = document.querySelector('.ext-input');
-    menuEl.getBoundingClientRect = () => ({ left: 100, top: 62, width: 270, height: 200, right: 370, bottom: 262 });
-    btn.getBoundingClientRect = () => ({ left: 320, top: 8, width: 44, height: 44, right: 364, bottom: 52 });
-    const fakeAnim = () => {
-      let resolve;
-      const finished = new Promise(r => { resolve = r; });
-      return { finished, playbackRate: 1, currentTime: 0, cancel: vi.fn(() => resolve()) };
-    };
-    HTMLElement.prototype.animate = vi.fn(() => fakeAnim());
-
-    const mHost = Object.assign({
-      state: { more: false, moreIn: false, moreClosing: false, about: false, fb: false },
-      rootEl: document.querySelector('.ap'), menuEl, moreBtnEl: btn,
-      motionOn: () => true,
-      setState(patch, cb) { Object.assign(this.state, patch); if (cb) cb(); },
-    }, motion);
-
-    btn.focus();
-    mHost.openMore(true);
-    vi.advanceTimersByTime(1300);
-    mHost.closeMore();
-    ext2.focus();
-    vi.advanceTimersByTime(1000);
-    expect(document.activeElement).toBe(ext2);
-    mHost.cleanupMotion();
+  it('goes back one step at a time: window, menu, page; the keyboard is where it belongs each time', async () => {
+    mountApp(); $('.xmore').focus(); app.openMore(true); await flush(); await settle(); app.openWin('snd'); await flush(); expect(document.activeElement).toBe($('.xwin')); await settle();
+    key(window, 'Escape'); await flush(); expect(app.state.winGo).toBe('back'); await settle(); expect(app.state).toMatchObject({ win: null, more: true }); expect(document.activeElement).toBe($('[data-win="snd"]')); expect($('.xplate').getAttribute('style') || '').toBe('');
+    key(window, 'Escape'); await flush(); expect(app.state.moreClosing).toBe(true); expect(box.querySelectorAll('.xpearl')).toHaveLength(1); await settle(); expect($('.xplate')).toBeNull(); expect($('.xmenu-scrim')).toBeNull(); expect(document.activeElement).toBe($('.xmore'));
   });
-
-  it('uses data-busy on sheets for 200 ms on open and during close without setting pointer-events: none on panel or scrim', () => {
-    const css = readFileSync(resolve(__dirname, '../public/styles.css'), 'utf8');
-    expect(css).toContain('.sh-panel[data-busy]>*,.xmenu[data-busy]>*{pointer-events:none}');
-
-    const { host, aboutPanel, aboutScrim } = makeSheetHost();
-
-    host.openAbout();
-    expect(aboutPanel.hasAttribute('data-busy')).toBe(true);
-    expect(aboutPanel.style.pointerEvents).toBe('');
-    expect(aboutScrim.style.pointerEvents).toBe('');
-
-    // Still busy at 150 ms, usable at 200 ms
-    vi.advanceTimersByTime(150);
-    expect(aboutPanel.hasAttribute('data-busy')).toBe(true);
-    vi.advanceTimersByTime(50);
-    expect(aboutPanel.hasAttribute('data-busy')).toBe(false);
-
-    // Start closing -> data-busy set immediately on panel; panel and scrim keep catching taps
-    host.closeAbout();
-    expect(aboutPanel.hasAttribute('data-busy')).toBe(true);
-    expect(aboutPanel.style.pointerEvents).toBe('');
-    expect(aboutScrim.style.pointerEvents).toBe('');
-
-    vi.advanceTimersByTime(500);
-    expect(host.state.aboutClosing).toBe(false);
-    host.cleanupMotion();
+  it('turns round half way, both ways, without losing its place', async () => {
+    mountApp(); app.openMore(); await flush(); await settle(); app.openWin('fb'); await flush(); vi.advanceTimersByTime(100); const w = parseFloat($('.xplate').style.width); app.backWin(); await flush(); expect(app.state.winGo).toBe('back'); expect(Math.abs(parseFloat($('.xplate').style.width) - w)).toBeLessThan(20);
+    vi.advanceTimersByTime(50); app.openWin('fb'); await flush(); expect(app.state.winGo).toBe('in'); await settle(); expect(app.state).toMatchObject({ win: 'fb', winGo: '' }); expect(document.activeElement).toBe($('.xwin'));
   });
-
-  it('a click on the panel 100 ms after opening leaves the sheet open', () => {
-    const { host, aboutPanel, aboutScrim } = makeSheetHost();
-    aboutScrim.addEventListener('click', () => host.closeAbout());
-
-    host.openAbout();
-    vi.advanceTimersByTime(100);
-    expect(aboutPanel.hasAttribute('data-busy')).toBe(true);
-    expect(aboutPanel.style.pointerEvents).toBe('');
-
-    // Panel itself catches the tap instead of letting it fall through to the scrim
-    aboutPanel.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    expect(host.state.about).toBe(true);
-    expect(host.state.aboutClosing).toBe(false);
-
-    vi.advanceTimersByTime(100);
-    expect(aboutPanel.hasAttribute('data-busy')).toBe(false);
-    host.cleanupMotion();
+  it('closes from anywhere into the key: open, half way, or still pouring out', async () => {
+    mountApp(); app.openMore(); await flush(); await settle(); app.openWin('about'); await flush(); vi.advanceTimersByTime(90); app.closeMore(); await flush(); expect(box.querySelectorAll('.xpearl')).toHaveLength(1); await settle(); expect($('.xplate')).toBeNull(); expect(app.state).toMatchObject({ win: null, winGo: '', more: false, moreClosing: false, moreIn: false });
+    app.openMore(); await flush(); vi.advanceTimersByTime(300); const poured = anims.filter(a => !a.gone && a.el.classList.contains('xpearl')); poured.forEach(a => { a.currentTime = 300; }); app.closeMore(); await flush(); expect(poured[0].playbackRate).toBe(-1.8); await settle(); expect($('.xplate')).toBeNull(); expect(box.querySelectorAll('.xpearl')).toHaveLength(0);
   });
-
-  it('a click on the panel or scrim during the close changes nothing', () => {
-    const { host, aboutPanel, aboutScrim } = makeSheetHost();
-    const scrimClick = vi.fn(() => host.closeAbout());
-    const bgClick = vi.fn();
-    aboutScrim.addEventListener('click', scrimClick);
-    document.querySelector('.ap').addEventListener('click', e => {
-      if (e.target === e.currentTarget) bgClick();
-    });
-
-    host.openAbout();
-    vi.advanceTimersByTime(250);
-    expect(host.state.about).toBe(true);
-
-    host.closeAbout();
-    expect(host.state.about).toBe(false);
-    expect(host.state.aboutClosing).toBe(true);
-    expect(aboutPanel.hasAttribute('data-busy')).toBe(true);
-    expect(aboutPanel.style.pointerEvents).toBe('');
-    expect(aboutScrim.style.pointerEvents).toBe('');
-
-    // Clicking panel and scrim during close leaves the close in progress and changes nothing
-    aboutPanel.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    aboutScrim.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    expect(host.state.about).toBe(false);
-    expect(host.state.aboutClosing).toBe(true);
-    expect(aboutPanel.hasAttribute('data-busy')).toBe(true);
-    expect(bgClick).not.toHaveBeenCalled();
-
-    vi.advanceTimersByTime(500);
-    expect(host.state.about).toBe(false);
-    expect(host.state.aboutClosing).toBe(false);
-    host.cleanupMotion();
+  it('opening a window while the menu is still going in leaves no stray drop', async () => { mountApp(); app.openMore(); await flush(); await settle(); app.closeMore(); await flush(); expect(app.state.moreClosing).toBe(true); app.openAbout(); await flush(); expect(app.state).toMatchObject({ win: 'about', winBack: false, moreClosing: false }); expect(box.querySelectorAll('.xpearl')).toHaveLength(1); await settle(); expect(box.querySelectorAll('.xpearl')).toHaveLength(0); expect($('.xwin')).toBeTruthy(); });
+  it('opened from search, it pours out of the "…" key and has no way back to a menu', async () => { mountApp(); app.openSnd(); await flush(); expect($('button.xwk')).toBeNull(); expect($('span.xwk')).toBeTruthy(); expect(box.querySelectorAll('.xpearl')).toHaveLength(1); await settle(); key(window, 'Escape'); await flush(); expect(app.state.moreClosing).toBe(true); await settle(); expect($('.xplate')).toBeNull(); });
+  it('a press on the dimmed page, the "…" key, the cross and Done all close it', async () => { mountApp({ moves: false }); for (const sel of ['.xmenu-scrim', '.xmore', '.xwx button', '.pfloor .key[data-snd="confirm"]']) { app.openMore(); await flush(); app.openWin('about'); await flush(); expect($('.xwin')).toBeTruthy(); const el = sel.startsWith('.pfloor') ? $('.xwb ' + sel) : $(sel); el.click(); await flush(); expect($('.xplate'), sel).toBeNull(); } });
+  it('moves nothing under reduced motion', async () => { mountApp({ moves: false }); anims.length = 0; app.openMore(true); await flush(); expect(document.activeElement).toBe($('.xmenu button')); expect(app.state.moreIn).toBe(true); app.openWin('snd'); await flush(); expect($('.xmenu')).toBeNull(); expect(document.activeElement).toBe($('.xwin')); app.backWin(); await flush(); expect(document.activeElement).toBe($('[data-win="snd"]')); app.closeMore(); await flush(); expect($('.xplate')).toBeNull(); expect(anims.filter(a => a.el.closest('.xhead'))).toHaveLength(0); });
+  it('keeps Tab inside the window, and focuses the window itself so that no phone keyboard jumps up', async () => {
+    mountApp({ moves: false }); app.openFb(); await flush(); const w = $('.xwin'), all = [...w.querySelectorAll('button:not([disabled]),input,textarea')]; expect(document.activeElement).toBe(w); expect(w.getAttribute('tabindex')).toBe('-1');
+    key(w, 'Tab'); expect(document.activeElement).toBe(all[0]); key(all[0], 'Tab', { shiftKey: true }); expect(document.activeElement).toBe(all.at(-1)); key(all.at(-1), 'Tab'); expect(document.activeElement).toBe(all[0]);
   });
-
-  it('Tab in the search dialog over an open sheet stays in the search and changes scope', async () => {
-    const { host, aboutPanel } = makeSheetHost();
-    host.openAbout();
-    vi.advanceTimersByTime(250);
-    expect(document.activeElement).toBe(aboutPanel);
-
-    // Mount the real Search Palette dialog over the open sheet
-    const palWrap = document.createElement('div');
-    document.body.appendChild(palWrap);
-    preactRender(h(Palette, { scope: 'all', onClose: () => {}, motion: false }), palWrap);
-    await Promise.resolve();
-    const searchInput = palWrap.querySelector('input[type="search"]');
-    const activeScope = () => palWrap.querySelector('[role="tab"][aria-selected="true"]')?.textContent;
-    expect(searchInput).toBeTruthy();
-    expect(activeScope()).toBe('All');
-    searchInput.focus();
-    expect(document.activeElement).toBe(searchInput);
-
-    // Pressing Tab while focus is in the search dialog must NOT jump into the sheet behind it,
-    // and must let Palette's own Tab handler advance the search scope
-    searchInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(document.activeElement).toBe(searchInput);
-    expect(aboutPanel.contains(document.activeElement)).toBe(false);
-    expect(activeScope()).not.toBe('All');
-
-    preactRender(null, palWrap);
-    palWrap.remove();
-    host.cleanupMotion();
+  it('never takes the keyboard away from a field that was pressed while it closes', async () => { mountApp(); const other = document.createElement('input'); document.body.append(other); app.openMore(); await flush(); await settle(); app.openWin('about'); await flush(); await settle(); app.closeMore(); await flush(); other.focus(); await settle(); expect($('.xplate')).toBeNull(); expect(document.activeElement).toBe(other); });
+  it('takes taps in its first 200 ms without passing them on, and never lets them through while it closes', async () => {
+    const css = readFileSync(resolve(__dirname, '../public/styles.css'), 'utf8'); expect(css).toContain('.xwin[data-busy]>*,.xmenu[data-busy]>*{pointer-events:none}');
+    mountApp(); app.openAbout(); await flush(); expect($('.xwin').hasAttribute('data-busy')).toBe(true); $('.xwin').click(); await flush(); expect(app.state.win).toBe('about'); vi.advanceTimersByTime(210); expect($('.xwin').hasAttribute('data-busy')).toBe(false);
+    await settle(); app.closeMore(); await flush(); expect($('.xwin').hasAttribute('data-busy')).toBe(true); for (const el of [$('.xplate'), $('.xwin'), $('.xmenu-scrim')]) expect(el.style.pointerEvents).toBe(''); $('.xmenu-scrim').click(); await flush(); expect(app.state.moreClosing).toBe(true); await settle(); expect($('.xplate')).toBeNull();
   });
-
-  it('renders About, Feedback, and More menu cleanly with no console errors at 390, 768, and 1280 in light and dark', async () => {
-    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    globalThis.ResizeObserver = class { observe() {} disconnect() {} };
-    globalThis.IntersectionObserver = class { observe() {} disconnect() {} };
-    const flush = async () => { await Promise.resolve(); await Promise.resolve(); };
-
-    for (const width of [390, 768, 1280]) {
-      for (const dark of [false, true]) {
-        Object.defineProperty(window, 'innerWidth', { value: width, configurable: true });
-        const box = document.createElement('div');
-        document.body.appendChild(box);
-        let inst = null;
-        class App extends Logic {
-          constructor(p) { super(p); inst = this; }
-          render() { return template(this.renderVals()); }
-        }
-        preactRender(h(App, { tab: 'Now', dark, scenario: 'Hours out (confirmed)', motion: false }), box);
-        expect(inst).toBeTruthy();
-
-        // Open More menu via keyboard -> focuses first visible item immediately
-        inst.openMore(true);
-        await flush();
-        const menu = box.querySelector('.xmenu');
-        expect(menu).toBeTruthy();
-        const items = menu.querySelectorAll('button.xrow');
-        expect(items.length).toBeGreaterThan(0);
-        for (const it of items) expect(it.getAttribute('tabindex')).toBe('-1');
-        expect(document.activeElement).toBe(items[0]);
-
-        // Open Feedback sheet from menu -> closes menu, focuses panel not textarea
-        inst.openFb();
-        await flush();
-        const fbPanel = box.querySelector('.sh-panel[aria-label="Send feedback"]');
-        expect(fbPanel).toBeTruthy();
-        expect(fbPanel.getAttribute('tabindex')).toBe('-1');
-        expect(fbPanel.style.outlineStyle).toBe('none');
-        expect(document.activeElement).toBe(fbPanel);
-        expect(document.activeElement).not.toBe(fbPanel.querySelector('textarea'));
-
-        // Open About sheet -> closes Feedback sheet, focuses About panel
-        inst.openAbout();
-        await flush();
-        expect(box.querySelector('.sh-panel[aria-label="Send feedback"]')).toBeNull();
-        const aboutPanel = box.querySelector('.sh-panel[aria-label="About Apogee"]');
-        expect(aboutPanel).toBeTruthy();
-        expect(aboutPanel.getAttribute('tabindex')).toBe('-1');
-        expect(aboutPanel.style.outlineStyle).toBe('none');
-        expect(document.activeElement).toBe(aboutPanel);
-
-        // Close About via real window Escape key
-        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-        await flush();
-        expect(box.querySelector('.sh-panel')).toBeNull();
-
-        preactRender(null, box);
-        box.remove();
-      }
-    }
-
-    expect(errSpy).not.toHaveBeenCalled();
+  it('arrow keys walk through the menu, Home and End jump, Tab closes it; rows can\'t be pressed before they can be seen', async () => {
+    mountApp(); $('.xmore').focus(); app.openMore(true); await flush(); const menu = $('.xmenu'), rows = [...menu.querySelectorAll('button.xrow')]; expect(document.activeElement).toBe(rows[0]); for (const r of rows) expect(r.getAttribute('tabindex')).toBe('-1'); expect(menu.hasAttribute('data-busy')).toBe(false);
+    const fades = anims.filter(a => rows.includes(a.el)); expect(fades).toHaveLength(rows.length); for (const a of fades) { expect(a.frames[0].pointerEvents).toBe('none'); expect(a.frames.at(-1).pointerEvents).toBe('auto'); }
+    key(menu, 'ArrowDown'); expect(document.activeElement).toBe(rows[1]); key(menu, 'End'); expect(document.activeElement).toBe(rows.at(-1)); key(menu, 'ArrowDown'); expect(document.activeElement).toBe(rows[0]); key(menu, 'ArrowUp'); expect(document.activeElement).toBe(rows.at(-1)); key(menu, 'Home'); expect(document.activeElement).toBe(rows[0]);
+    await settle(); key(menu, 'Tab'); await flush(); expect(app.state.moreClosing).toBe(true); expect(menu.hasAttribute('data-busy')).toBe(true); await settle(); expect($('.xplate')).toBeNull();
   });
+  it('Tab in the search over an open window stays in the search', async () => {
+    mountApp({ moves: false }); app.openAbout(); await flush(); const wrap = document.createElement('div'); document.body.appendChild(wrap); preactRender(h(Palette, { scope: 'all', onClose: () => {}, motion: false }), wrap); await flush(); const field = wrap.querySelector('input[type="search"]'), scope = () => wrap.querySelector('[role="tab"][aria-selected="true"]')?.textContent; expect(scope()).toBe('All');
+    field.focus(); key(field, 'Tab'); await flush(); expect(document.activeElement).toBe(field); expect(scope()).not.toBe('All'); preactRender(null, wrap); wrap.remove();
+  });
+  it('a message from one of its rows comes out of the key; over an open window it goes to the top', async () => { mountApp({ moves: false }); app.say('Home set', 2800, 'key'); await flush(); expect($('.xnote').className).toContain('key'); app.say('Saved'); await flush(); expect($('.xnote').className).not.toContain('key'); app.openFb(); app.say('Sent'); await flush(); expect($('.xnote').className).toContain('top'); });
+  it('draws the menu and every window at 390, 768 and 1280, light and dark, with no console errors', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    for (const width of [390, 768, 1280]) for (const dark of [false, true]) { Object.defineProperty(window, 'innerWidth', { value: width, configurable: true }); mountApp({ moves: false, dark }); app.openMore(true); await flush(); for (const [k, title] of [['snd', 'Sound'], ['fb', 'Send feedback'], ['about', 'About & sources']]) { app.openWin(k); await flush(); expect($('.xwin').getAttribute('aria-label')).toBe(title); expect($('.xwb').children.length).toBeGreaterThan(3); app.backWin(); await flush(); expect($('.xmenu')).toBeTruthy(); } app.closeMore(); await flush(); preactRender(null, box); box.remove(); }
+    box = null; expect(err).not.toHaveBeenCalled();
+  });
+});
+
+describe('a window next to any other key', () => {
+  let root; const mount = async (props = {}) => { root = document.createElement('div'); document.body.append(root); const onClose = vi.fn(() => preactRender(null, root)); let close; preactRender(html`<${Pane} eyebrow="Watching" title="Falcon 9" motion=${false} onClose=${onClose} ...${props}>${c => { close = c; return html`<p>Text</p><button class="done" onClick=${c}>Done</button>`; }}<//>`, root); await flush(); return { onClose, close: (...a) => close(...a), w: root.querySelector('.xwin') }; };
+  beforeEach(() => { document.body.innerHTML = '<button class="k">Watch</button><input class="f"/>'; });
+  afterEach(() => { if (root) preactRender(null, root); document.body.innerHTML = ''; vi.restoreAllMocks(); });
+  it('comes out of the key that was pressed and gives the keyboard back to it', async () => { const k = document.querySelector('.k'); k.focus(); k.click(); expect(lastPressed()).toBe(k); const { w, onClose } = await mount(); expect(document.activeElement).toBe(w); expect(w.getAttribute('aria-label')).toBe('Falcon 9'); root.querySelector('.done').click(); expect(onClose).toHaveBeenCalledOnce(); expect(document.activeElement).toBe(k); });
+  it('Escape closes it alone, and nothing else hears of it', async () => { const page = vi.fn(); window.addEventListener('keydown', page); const { onClose } = await mount(); key(document.activeElement, 'Escape'); expect(onClose).toHaveBeenCalledOnce(); expect(page).not.toHaveBeenCalled(); window.removeEventListener('keydown', page); });
+  it('runs what comes next only after it has closed', async () => { const { close, onClose } = await mount(), then = vi.fn(() => expect(onClose).toHaveBeenCalledOnce()); close(then); expect(then).toHaveBeenCalledOnce(); close(then); expect(then).toHaveBeenCalledOnce(); });
+  it('leaves the keyboard where it has gone meanwhile', async () => { document.querySelector('.k').click(); const { close } = await mount(), f = document.querySelector('.f'); f.focus(); close(); expect(document.activeElement).toBe(f); });
 });

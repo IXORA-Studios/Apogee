@@ -5,6 +5,7 @@
 // (lit = live, amber = hold, rose = failure, pearl = confirmed); no status dots; green only for what is live or on.
 import { Component } from 'preact';
 import { html } from '../proto/html.js';
+import { Pane } from '../proto/Pane.js';
 import { allLaunches, recentLaunches, launchById, launchHistory, slipCount, scrubOf, calFeeds, onLaunches, launchesAt, liveCheckedAt,
   readWatch, onWatch, watch, unwatch, setWatch, movedInCalendar } from '../sky/launches';
 import { getHome, onHome, askHome, HOME_WHY } from '../sky/passes';
@@ -363,10 +364,7 @@ export class LaunchesTab extends Component {
     const moved = w.cal && w.calNet && w.calNet !== l.net;
     const famName = FAM[fam] || 'Every';
     const pv = tm ? (() => { const st = tm.start, en = tm.end; return { day: new Date(st).toLocaleDateString([], { weekday: 'short' }).toUpperCase(), date: new Date(st).getDate(), when: tm.allDay ? 'All day' : `${fmtT(st)} – ${fmtT(en)}`, alarms: tm.firm ? ['10 min before', ...((l.vids || [])[0] && (l.vids[0].start) ? ['when the webcast starts'] : [])] : [] }; })() : null;
-    return html`<div class="lveil" onClick=${() => this.setState({ sheet: null })}></div>
-      <div class="glass lsheet" data-lit="1" role="dialog" aria-modal="true" aria-label=${'Calendar for ' + eventTitle(l)}>
-        <div class="seam lgrab"></div>
-        <div class="lshh"><div><div class="mono">${moved ? 'Moved since you added it' : 'Watching'}</div><div class="lsht">${titleOf(l)}</div></div><button class="lens" data-lit="1" aria-label="Close" onClick=${() => this.setState({ sheet: null })}><span class="pr spec"></span><span class="gl"><svg class="hi" width="20" height="20" aria-hidden="true"><use href="#ic-close"></use></svg><svg class="ink" width="20" height="20" aria-hidden="true"><use href="#ic-close"></use></svg></span></button></div>
+    return html`<${Pane} key="cal" eyebrow=${moved ? 'Moved since you added it' : 'Watching'} title=${titleOf(l)} label=${'Calendar for ' + eventTitle(l)} onClose=${() => this.setState({ sheet: null })}>${close => html`
         ${pv ? html`<div class="mono" style="margin:14px 0 6px">How it looks in your calendar</div>
           <div class="lcalpv" aria-hidden="true"><div class="lcald"><span>${pv.day}</span><b>${pv.date}</b></div><div class="lcalev"><span class="lcalbar"></span><div><div class="lcalt">${eventSummary(l, calOpts)}</div><div class="lcals">${pv.when} · ${eventLocation(l) || 'Launch'}</div>${pv.alarms.length ? html`<div class="lcals">Alerts ${pv.alarms.join(' and ')}</div>` : html`<div class="lcals">No alerts until the time is firm</div>`}</div></div></div>`
           : html`<div class="sunk lban" data-lit="1" style="margin-top:14px"><span class="seam" style="width:4px;height:18px;flex:0 0 auto"></span><span style="flex:1"><b>The date isn’t set yet.</b> It goes in a calendar once it’s known to the day; until then Apogee keeps watching it for you.</span></div>`}
@@ -378,17 +376,13 @@ export class LaunchesTab extends Component {
         </div>` : null}
         <div class="lnotify"><span class="lmid"><span class="lt">Remind me here</span><span class="ls">While Apogee is open: an hour and 10 minutes before, at liftoff, and if it moves</span></span>
           <button class="raised key lsec" data-lit="1" aria-pressed=${this.state.notify ? 'true' : 'false'} onClick=${() => (this.state.notify ? (localStorage.setItem('apogee.notify', '0'), this.setState({ notify: false })) : this.notifyOn())}>${this.state.notify ? 'On' : 'Turn on'}</button></div>
-        <button class="lquiet" onClick=${() => this.toggleWatch(l)}>Stop watching</button>
-      </div>`;
+        <button class="lquiet" onClick=${() => close(() => this.toggleWatch(l))}>Stop watching</button>`}<//>`;
   }
   feedSheet(focus) {
     const feeds = calFeeds(), base = new URL('cal/', location.href.split('#')[0]).href, webcal = id => base.replace(/^https?:/, 'webcal:') + id + '.ics';
     const order = focus ? [...feeds.filter(f => f.id === focus), ...feeds.filter(f => f.id !== focus)] : feeds;
     const open_ = this.state.feedOpen || focus || 'all';
-    return html`<div class="lveil" onClick=${() => this.setState({ sheet: null, feedOpen: null })}></div>
-      <div class="glass lsheet" data-lit="1" role="dialog" aria-modal="true" aria-label="Launch calendars">
-        <div class="seam lgrab"></div>
-        <div class="lshh"><div><div class="mono">Calendars that keep themselves up to date</div><div class="lsht">Put a schedule in your calendar</div></div><button class="lens" data-lit="1" aria-label="Close" onClick=${() => this.setState({ sheet: null, feedOpen: null })}><span class="pr spec"></span><span class="gl"><svg class="hi" width="20" height="20" aria-hidden="true"><use href="#ic-close"></use></svg><svg class="ink" width="20" height="20" aria-hidden="true"><use href="#ic-close"></use></svg></span></button></div>
+    return html`<${Pane} key="feeds" eyebrow="Calendars that keep themselves up to date" title="Put a schedule in your calendar" label="Launch calendars" onClose=${() => this.setState({ sheet: null, feedOpen: null })}>
         <p class="lp" style="margin:10px 0 4px;color:var(--ink2)">Subscribe once and launches appear, move and update by themselves. Apogee refreshes them every hour. Apple Calendar checks as often as you set (choose every hour); Google checks on its own schedule, sometimes only once a day.</p>
         ${!feeds.length ? html`<div class="lemd" style="padding:12px 0">The calendars are built with the next schedule update.</div>` : null}
         <div class="lopts">${order.map(f => { const on = open_ === f.id; return html`<div class="${on ? 'sunk' : 'raised'} row lfeed" data-lit="1">
@@ -399,7 +393,7 @@ export class LaunchesTab extends Component {
             <button class="raised key lsec" data-lit="1" onClick=${() => navigator.clipboard && navigator.clipboard.writeText(base + f.id + '.ics').then(() => this.props.say && this.props.say('Calendar link copied: paste it into “Subscribe from web”'))}>Copy link</button>
           </div>` : null}
         </div>`; })}</div>
-      </div>`;
+      <//>`;
   }
 
   render() {
