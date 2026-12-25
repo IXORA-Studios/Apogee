@@ -4,6 +4,7 @@ import { LaunchesTab } from '../launch/LaunchesTab.js';
 import { LaunchDay, Drum } from '../launch/LaunchDay.js';
 import { ReplayPanel } from '../launch/ReplayPanel.js';
 import { rocketArt } from './rockets.js';
+import { Loading } from '../boot/Loading.js';
 
 export default function template(v) {
   return html`<div class="ap ${v.rootCls}" ref=${v.rootRef} onPointerMove=${v.onMove} onPointerLeave=${v.onLeave} onPointerDown=${v.onDown}>
@@ -215,7 +216,7 @@ ${(v.watchRows || []).map((wr) => html`
 </section>
 ` : null}
 ${v.tabLaunches ? html`<${LaunchesTab} say=${v.sayFn} dark=${v.darkOn} openPath=${v.openPath} />` : null}
-${v.tabExplore ? (v.ExploreC ? html`<${v.ExploreC} say=${v.sayFn} dark=${v.darkOn} onDeep=${v.onDeep} />` : html`<div class="xwrap"><div class="xhub"><div class="mono">Explore</div><div class="lemd" style="margin-top:12px">Opening…</div></div></div>`) : null}
+${v.tabExplore ? (v.ExploreC ? html`<${v.ExploreC} say=${v.sayFn} dark=${v.darkOn} onDeep=${v.onDeep} />` : html`<${Loading} word="Opening Explore" />`) : null}
 ${v.tabOrbit ? html`
 <section class="ostage" aria-label="Globe: what is in orbit now. Drag to turn it, Shift and drag to tilt toward the surface, Ctrl and scroll or pinch to zoom, Escape to clear the choice.">
 <canvas ref=${v.gRef} class="oglobe" aria-hidden="true"></canvas>

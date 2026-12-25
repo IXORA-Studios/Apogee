@@ -3,6 +3,7 @@
 import { Engine, camera, GO, HOLD } from './engine.js';
 import { sizeOf } from './library.js';
 import { pictureOf } from '../../silhouettes/index.js';
+import { waiting } from '../../boot/Loader.js';
 import { LONG, nature, people as walkers } from './nature.js';
 const TAU = Math.PI * 2, cl = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x, mix = (a, b, t) => a + (b - a) * t, ss = (x, a, b) => { const t = cl((x - a) / (b - a)); return t * t * (3 - 2 * t); }, mix3 = (a, b, t) => a.map((x, i) => mix(x, b[i], t));
 const still = matchMedia('(prefers-reduced-motion: reduce)'), touch = matchMedia('(hover: none)');
@@ -16,7 +17,7 @@ const LENS = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11
  */
 export function hallScene(cb) {
 const app = document.createElement('div'), ac = new AbortController(); app.className = 'xh gate';
-app.innerHTML = `<canvas aria-hidden="true"></canvas><div class="h-veil"></div><div class="h-air"></div><p class="h-load h-mono">Opening</p><section class="h-say"></section><div class="h-tags"></div><p class="h-sr" aria-live="polite"></p><button class="h-ask" data-pal="1">${LENS}<span></span></button><div class="h-way" role="slider" tabindex="0"></div>`;
+app.innerHTML = `<canvas aria-hidden="true"></canvas><div class="h-veil"></div><div class="h-air"></div><div class="h-load"></div><section class="h-say"></section><div class="h-tags"></div><p class="h-sr" aria-live="polite"></p><button class="h-ask" data-pal="1">${LENS}<span></span></button><div class="h-way" role="slider" tabindex="0"></div>`;
 const $ = s => app.querySelector(s), cv = $('canvas');
 
 // ---- where you are: which hall, which stop in it, and at each stop which thing stands there
@@ -89,7 +90,7 @@ function warm(h, i) { const a = hi, c = cur; let o; ZH[i] = h; try { hi = i; cur
 const got = [];
 // the outlines round a stop: everything of the next few, and at the stop itself the two beside the one that stands there
 function dress(i, b = 0, c = null) { const names = new Set(); HALLS[i].stops.forEach((f, k) => { if (k < b - 1 || k > b + 4) return; const at = k === b && c !== null ? c : k === cur && i === hi ? Math.round(S.s.t) : sel[i][k]; f.m.forEach((m, j) => { if (Math.abs(j - at) <= (k === b ? 3 : 1)) m.c.forEach(o => names.add(o.k)); }); }); return eng.cards([...names], pictureOf).then(() => { if (!dead) wake(); }); }
-function load(i, b = 0, c = null) { const scene = got[i] ||= (async () => { await cb.ready; relay(); const h = await eng.scene(HALLS[i].id); await dress(i, b, c); warm(h, i); ZH[i] = h; wake(); return h; })(); scene.catch(() => { got[i] = null; }); return scene.then(h => dress(i, b, c).then(() => h)); }
+function load(i, b = 0, c = null) { const scene = got[i] ||= (async () => { await cb.ready; relay(); const h = await eng.scene(HALLS[i].id); ld?.near(); await dress(i, b, c); warm(h, i); ZH[i] = h; wake(); return h; })(); scene.catch(() => { got[i] = null; }); return scene.then(h => dress(i, b, c).then(() => h)); }
 // the data can change who stands where; the halls are only set out anew while nobody walks in them
 function relay() { if (inside || trip || S.w.x > .02) return; const n = cb.library(); lib = n; words_ = n.words; AT = n.at; HALLS = n.halls; sel = HALLS.map(h => h.stops.map(() => 0)); }
 
@@ -160,7 +161,7 @@ function place(path) { const [k, h, id, d] = String(path || '').split('/'); if (
 // where the picture has no room for four gates it moves sideways to the one you choose
 const pans = () => (ph ? [0, 74, 168, 214] : nar ? [-24, 0, 62, 96] : [0, 0, 0, 0]);
 function choose(i, go) { if (inside) return; const same = pick === i; if (!same) { pick = i; for (let k = 0; k < 4; k++) S['g' + k].t = k === i ? 1 : 0; S.pan.t = pans()[i]; mark(); wake(); clearTimeout(choose.t); choose.t = setTimeout(() => !dead && load(pick).catch(fail), 350); } if (go && (same || !ph)) enter(); }
-let busy = false; async function enter(b = 0, c = 0, det = false) { if (inside || busy) return; hi = pick; cur = b; trail.length = 0; if (ZH[hi]) relay(); inside = true; if (!ZH[hi]) { $('.h-load').textContent = 'Opening the hall'; app.classList.remove('ready'); inside = false; busy = true; try { await load(hi, b, c); } catch (e) { return fail(e); } finally { busy = false; } if (dead) return; inside = true; app.classList.add('ready'); } else dress(hi, b, c); sel[hi].fill(0); S.u.x = S.u.t = b; S.u.v = 0; S.s.x = S.s.t = c; S.s.v = 0; S.pan.t = 0; S.w.t = 1; if (det) setTimeout(() => inside && !open && details(true), 1700); route(true); $('.h-say').classList.add('out'); setTimeout(() => words(true), 620); app.classList.add('moving'); wake(); }
+let busy = false, ld = null; async function enter(b = 0, c = 0, det = false) { if (inside || busy) return; hi = pick; cur = b; trail.length = 0; if (ZH[hi]) relay(); inside = true; if (!ZH[hi]) { ld = waiting($('.h-load'), 'Opening the hall'); app.classList.remove('ready'); inside = false; busy = true; try { await load(hi, b, c); } catch (e) { return fail(e); } finally { busy = false; } await ld.done(); if (dead) return; inside = true; app.classList.add('ready'); } else dress(hi, b, c); sel[hi].fill(0); S.u.x = S.u.t = b; S.u.v = 0; S.s.x = S.s.t = c; S.s.v = 0; S.pan.t = 0; S.w.t = 1; if (det) setTimeout(() => inside && !open && details(true), 1700); route(true); $('.h-say').classList.add('out'); setTimeout(() => words(true), 620); app.classList.add('moving'); wake(); }
 function leave() { if (!inside || S.j.t > 0) return; inside = false; open = false; trail.length = 0; S.pan.t = pans()[pick]; S.z.t = 0; S.w.t = 0; route(); $('.h-say').classList.add('out'); setTimeout(() => words(true), 520); wake(); }
 const stop = k => { if (k === cur) return; sel[hi][cur] = cl(Math.round(S.s.t), 0, n_(FM()) - 1); cur = k; S.s.x = S.s.t = sel[hi][k]; S.s.v = 0; dress(hi, k); };   // every stop remembers what stood there
 const push = () => { S.u.v += .55; wake(); };   // past the last stop the hall goes on, but there is nothing new in it yet
@@ -200,13 +201,13 @@ const bed = (el, q, own, move, done) => { let held = -1; const h = e => { let k 
 bed($('.h-way'), 'i', '', k => { slid = k; way(); }, k => { slid = -1; way(); if (k >= 0 && k !== cur) goU(k); }); bed($('.h-say'), '.h-fam i', '.h-fam', i => { if (Math.round(S.s.t) !== i) goS(i); }, () => {}); $('.h-ask').onclick = () => cb.search();
 
 // ---- start, sleep, end
-const fail = e => { if (dead) return; console.error('Explore:', e); cb.fail(e); };
+const fail = e => { ld?.free(); if (dead) return; console.error('Explore:', e); cb.fail(e); };
 on(cv, 'webglcontextlost', e => { e.preventDefault(); cancelAnimationFrame(raf); raf = 0; if (!dead) cb.lost(); });
 (async () => {
-  eng = new Engine(cv); const z = await eng.scene('gate'); const own = ['person', 'electron', 'iss', 'voyager', 'starship', 'heavy', 'falcon9', 'falcon1']; await eng.cards(own); own.forEach(n => { eng.used[n] = Infinity; }); if (dead) return;
+  ld = waiting($('.h-load'), 'Opening Explore'); eng = new Engine(cv); const z = await eng.scene('gate'); ld.near(); const own = ['person', 'electron', 'iss', 'voyager', 'starship', 'heavy', 'falcon9', 'falcon1']; await eng.cards(own); own.forEach(n => { eng.used[n] = Infinity; }); if (dead) return;
   gateCards = z.H.sils.flatMap(s => s.n !== 'engine_dark' ? [card(z, s)] : [['starship', -10.4], ['heavy', -.6], ['falcon9', 6.6], ['falcon1', 12.2]].map(([k, x]) => { const [w, h, p] = sizeOf(k), q = s.h * .275; return { n: k, at: [s.x + x * q / .42, s.y, s.z], box: [-w / 2 * q, -p * q, w / 2 * q, (h - p) * q], show: 1 }; })).sort((a, b) => b.at[1] - a.at[1]); Zg = z; const [mw, mh] = z.H.I.person_dark; man = { n: 'person', box: [-mw / 2, -mh * .033, mw / 2, mh * .967], show: 1 };
   if (cb.path) { await cb.ready; if (dead) return; relay(); } const t = place(cb.path); if (t) { pick = hi = t.a; for (let k = 0; k < 4; k++) S['g' + k].x = S['g' + k].t = k === t.a ? 1 : 0; await load(t.a, t.b, t.c); if (dead) return; inside = true; cur = t.b; sel[t.a].fill(0); dress(t.a, t.b, t.c); S.w.x = S.w.t = 1; S.u.x = S.u.t = t.b; S.s.x = S.s.t = t.c; if (t.open) { open = true; S.z.x = S.z.t = S.c.x = S.c.t = 1; } was = 'hall'; told = cb.path; } 
-  theme(true); measure(); app.classList.add('ready'); if (!t) load(0).then(quiet).catch(fail); else quiet();
+  await ld.done(); if (dead) return; theme(true); measure(); app.classList.add('ready'); if (!t) load(0).then(quiet).catch(fail); else quiet();
 })().catch(fail);
 const ro = new ResizeObserver(() => measure()); ro.observe(app);
 return {

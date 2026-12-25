@@ -546,3 +546,9 @@ abbr[title]{text-decoration:underline dotted;text-decoration-thickness:1px;text-
 }
 .ap.lowp .gt,.ap.lowp .glass,.ap.lowp .hblk,.ap.lowp .rpanel,.ap.lowp .omenu.open::before,.ap.lowp:not(.ambient) .side.nside .nfade,.ap.lowp .body[data-scd]::before,.ap.lowp .lmain[data-scd]::before,.ap.lowp .lside[data-scd]::before,.ap.lowp .xwrap[data-scd]::before,.ap.lowp .sidein[data-scd]::before{background:var(--blade)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 .ap.lowp .nsk{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+/* waiting and starting (src/boot) */
+.ix-load{display:grid;justify-items:center;gap:20px;pointer-events:none}.ix-load svg{width:104px;height:104px;overflow:visible}.ix-load p{margin:0;font:500 13px/1.4 'Red Hat Mono',ui-monospace,monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--ink2,#5d6663)}.ix-load p:empty{display:none}
+.ix-ink{fill:var(--ink,#141617)}.ix-one{fill:#1fb978}.bdk .ix-one,.dk .ix-one,.dark .ix-one{fill:#5ff0ae}.bdk #boot .ix-ink{fill:#ece9e2}
+#boot.flat{background:#ece9e2;transition:background .25s}.bdk #boot.flat{background:#141617}#boot.flat>.bud,#boot.flat>canvas{opacity:0!important;transition:opacity .25s}
+#boot-light{position:fixed;inset:0;z-index:2001;pointer-events:none;overflow:hidden}#boot-light>*{position:absolute;left:0;top:0;border-radius:2px;opacity:0}#boot-light i{width:3px;transform-origin:50% 0;background:#7dffc4;box-shadow:0 0 12px 2px rgba(60,235,160,.75)}#boot-light b{height:3px;background:linear-gradient(90deg,transparent,#5ff0ae 30%,#c6ffe6 50%,#5ff0ae 70%,transparent);box-shadow:0 0 16px rgba(60,235,160,.7)}
+.ix-page{position:absolute;inset:0;min-height:60vh;display:grid;place-items:center}.xr>.ix-load{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5}

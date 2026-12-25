@@ -2,6 +2,7 @@
 // are about. Springs move everything, and nothing is drawn while nothing moves. Ring.js puts this into the app.
 import { distancesOf } from '../../silhouettes/index.js';
 import { Stage, CELLS } from './stage.js';
+import { waiting } from '../../boot/Loader.js';
 import { nextOn, placeOf } from './order.js';
 
 const TAU = Math.PI * 2, DAY = 864e5, cl = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x, mix = (a, b, t) => a + (b - a) * t, ss = (x, a, b) => { const t = cl((x - a) / (b - a)); return t * t * (3 - 2 * t); }, p2 = n => String(n).padStart(2, '0');
@@ -48,7 +49,7 @@ export function ringScene(cb) {
   // is there a place on the ring is empty
   const PERSON = { c: 0, m: 1 }; let loading = null;
   function cell(o) { const q = made.get(o.k); return q && q.m ? { c: q.c, m: q.m, late: false } : { c: 0, m: 1, late: true }; }
-  const shown = () => { app.classList.add('ready'); if (!asleep) S.in.t = 1; wake(); };
+  let ld = null; const shown = () => { if (app.classList.contains('ready')) { if (!asleep) S.in.t = 1; return wake(); } (ld ? ld.done() : Promise.resolve()).then(() => { if (dead) return; app.classList.add('ready'); if (!asleep) S.in.t = 1; wake(); }); };
   function shapes() { return loading ||= (async () => {
     try {
       if (!made.has('person')) { const q = await distancesOf('person'); if (dead) return; Object.assign(PERSON, { c: stage.place(0, q.data), m: q.m }); made.set('person', PERSON); }
@@ -155,6 +156,7 @@ export function ringScene(cb) {
   on(cv, 'webglcontextlost', e => { e.preventDefault(); cancelAnimationFrame(raf); raf = 0; if (!dead) cb.lost(); });
   try { stage = new Stage(cv); } catch (e) { ac.abort(); clearInterval(tick); throw e; }
   { const im = new Image(); im.onload = () => { if (dead) return; stage.relief(im); wake(); }; im.src = 'ring/relief.webp'; }
+  ld = waiting(app, 'Opening Launches');
   const ro = new ResizeObserver(measure); ro.observe(app); lay(cb.ring, cb.id);
   return {
     el: app, get id() { return LS[iL] ? LS[iL].id : null; }, get wide() { return !!wide; },
