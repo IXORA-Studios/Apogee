@@ -9,6 +9,7 @@ import { onStations } from '../sky/stations';
 import { onInstallable } from '../app-update';
 import { onSound, onFirstSound, isUnmetered } from '../sound/engine';
 import { checkWatchAlerts } from '../launch/alerts.js';
+import { loadRing } from '../launch/LaunchesTab.js';
 import { setNavHandler, setPaletteHandler, tabFromHash } from '../nav.js';
 import { installTips } from '../tips.js';
 import { TAB_OF_PROP } from './shared.js';
@@ -89,7 +90,7 @@ export class Logic extends Component {
     this.offTips = installTips(this.rootEl);
     // Explore and search load after first paint, when the app is idle (or at once when asked for), so startup stays light
     const idle = window.requestIdleCallback || (f => setTimeout(f, 1200));
-    idle(() => { this.loadExplore(); this.loadSearch(); }, { timeout: 4000 });
+    idle(() => { loadRing().catch(() => {}); this.loadExplore(); this.loadSearch(); }, { timeout: 4000 });
     if (this.state.tab === 'explore') this.loadExplore();
     this.onFs = () => { if (!document.fullscreenElement && this.state.amb) this.exitAmb(); };
     document.addEventListener('fullscreenchange', this.onFs);

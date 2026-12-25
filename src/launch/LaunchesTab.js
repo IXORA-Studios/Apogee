@@ -118,30 +118,41 @@ function download(name, text) {
 const fileName = l => (eventTitle(l).replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').trim() || 'Launch') + '.ics';
 const seqOf = id => entrySeq(launchHistory(id));
 
+// the ring (ring/Ring.js) is what Launches opens with; it comes in its own file, soon after the app has started. A device
+// that can't draw it gets the list, which stays one press away for everyone
+let Ring = null, ringP = null;
+export const loadRing = () => ringP || (ringP = import('./ring/Ring.js').then(m => { Ring = m.Ring; }).catch(() => { ringP = null; throw new Error('ring'); }));
+const ringWorks = (() => { let ok = null; return () => { if (ok === null) { try { const c = document.createElement('canvas').getContext('webgl2'); ok = !!c; c?.getExtension('WEBGL_lose_context')?.loseContext(); } catch (e) { ok = false; } } return ok; }; })();
+// what the address says: the ring (#launches), the list (#launches/list) or one launch (#launch/<id>)
+const readHash = () => ({ id: (location.hash.match(/^#launch\/([\w-]+)/) || [])[1] || null, list: /^#launches\/list/.test(location.hash) });
+// a jump from search or the menu says which view it wants
+function wants() { const o = {}; try { o.view = sessionStorage.getItem('apogee.lview'); sessionStorage.removeItem('apogee.lview'); o.feeds = sessionStorage.getItem('apogee.lsheet') === 'feeds'; sessionStorage.removeItem('apogee.lsheet'); } catch (e) { /* fine */ } return o; }
+
 export class LaunchesTab extends Component {
   constructor(p) {
     super(p);
-    const h = (location.hash.match(/^#launch\/([\w-]+)/) || [])[1] || null;
-    let v0 = 'up', sh0 = null; try { v0 = sessionStorage.getItem('apogee.lview') || 'up'; sessionStorage.removeItem('apogee.lview'); if (sessionStorage.getItem('apogee.lsheet') === 'feeds') sh0 = { kind: 'feeds' }; sessionStorage.removeItem('apogee.lsheet'); } catch (e) { /* fine */ }
-    this.state = { view: v0, fam: 'all', q: '', sel: h, open: !!h && v0 === 'up', sheet: sh0, wide: true, tick: 0, gbusy: false, home: getHome(), feedOpen: null, notify: (() => { try { return Notification.permission === 'granted' && localStorage.getItem('apogee.notify') === '1'; } catch (e) { return false; } })() };
+    const { id: h, list: l0 } = readHash(), w0 = wants(), v0 = w0.view || 'up', sh0 = w0.feeds ? { kind: 'feeds' } : null;
+    this.state = { list: !!h || l0 || !!w0.view || !ringWorks(), ring: !!Ring, view: v0, fam: 'all', q: '', sel: h, open: !!h && v0 === 'up', sheet: sh0, wide: true, tick: 0, gbusy: false, home: getHome(), feedOpen: null, notify: (() => { try { return Notification.permission === 'granted' && localStorage.getItem('apogee.notify') === '1'; } catch (e) { return false; } })() };
   }
   componentDidMount() {
-    try { if (!/^#launch/.test(location.hash)) history.replaceState(null, '', '#launches'); } catch (e) { /* fine */ }
+    try { if (!/^#launch/.test(location.hash) || (this.state.list && !this.state.sel && ringWorks())) history.replaceState(null, '', this.state.list && ringWorks() ? '#launches/list' : '#launches'); } catch (e) { /* fine */ }
     // the Now page's "Calendar…" key lands here with that launch's calendar sheet open
-    try { const oc = sessionStorage.getItem('apogee.openCal'); if (oc) { sessionStorage.removeItem('apogee.openCal'); this.setState({ sel: oc, open: true, sheet: { kind: 'cal', id: oc } }); } } catch (e) { /* fine */ }
-    this.offL = onLaunches(() => { this.setState({ tick: this.state.tick + 1 }); this.syncGoogle(); });
+    try { const oc = sessionStorage.getItem('apogee.openCal'); if (oc) { sessionStorage.removeItem('apogee.openCal'); this.setState({ sel: oc, open: true, list: true, sheet: { kind: 'cal', id: oc } }); } } catch (e) { /* fine */ }
+    this.offL = onLaunches(() => { this.setState({ tick: this.state.tick + 1, dataTick: (this.state.dataTick || 0) + 1 }); this.syncGoogle(); });
     this.offW = onWatch(() => this.setState({ tick: this.state.tick + 1 }));
     this.offH = onHome(() => this.setState({ home: getHome() }));
-    this.onHash = () => { const h = (location.hash.match(/^#launch\/([\w-]+)/) || [])[1]; if (h && h !== this.state.sel) this.setState({ sel: h, open: true }); if (!h && this.state.open && !this.state.wide) this.setState({ open: false }); };
+    if (!Ring && ringWorks()) loadRing().then(() => this.setState({ ring: true })).catch(() => this.toList(true));
+    this.onHash = () => { const { id: h, list } = readHash(), w = wants(); if (h) { if (h !== this.state.sel || !this.state.list) this.setState({ sel: h, open: true, list: true }); return; }
+      const l = list || !!w.view || w.feeds || !ringWorks(); this.pushed = false; this.setState({ list: l, open: false, ...(w.view ? { view: w.view, fam: 'all' } : {}), ...(w.feeds ? { sheet: { kind: 'feeds' } } : {}) }); if (l && !list && ringWorks()) try { history.replaceState(null, '', '#launches/list'); } catch (e) { /* fine */ } };
     addEventListener('hashchange', this.onHash);
-    this.onPop = () => { if (!/^#launch\//.test(location.hash) && this.state.open && !this.state.wide) { this.pushed = false; this.setState({ open: false }); } };
+    this.onPop = () => { if (/^#launch/.test(location.hash)) this.onHash(); };
     addEventListener('popstate', this.onPop);
     this.ro = new ResizeObserver(es => { const w = es[0].contentRect.width >= 900; if (w !== this.state.wide) this.setState({ wide: w }); });
     if (this.el) this.ro.observe(this.el);
     // redraw each second only when a ticking clock is on screen (a firm launch within a day, or in flight); otherwise every 15 s
     this.iv = setInterval(() => {
       const now = Date.now(), l = this.state.sel ? launchById(this.state.sel) : null, t = l ? Date.parse(l.net) : NaN;
-      const ticking = !document.hidden && l && (l.status === 'In Flight' || ((l.prec === 'SEC' || l.prec === 'MIN') && Math.abs(t - now) < 86400e3)) && (this.state.wide || this.state.open);
+      const ticking = !document.hidden && this.state.list && l && (l.status === 'In Flight' || ((l.prec === 'SEC' || l.prec === 'MIN') && Math.abs(t - now) < 86400e3)) && (this.state.wide || this.state.open);
       if (ticking || now - (this.lastTick || 0) > 15000) { this.lastTick = now; this.setState({ tick: this.state.tick + 1 }); }
     }, 1000);
     this.onKey = e => { if (e.key === 'Escape' && this.state.sheet) { this.setState({ sheet: null }); e.stopPropagation(); } };
@@ -161,7 +172,11 @@ export class LaunchesTab extends Component {
     try { if (wide || this.pushed) history.replaceState(null, '', '#launch/' + id); else { history.pushState(null, '', '#launch/' + id); this.pushed = true; } } catch (e) { /* fine */ }
     if (this.mainEl) this.mainEl.scrollTop = 0;
   }
-  back() { if (this.pushed) { this.pushed = false; history.back(); } else { try { history.replaceState(null, '', '#launches'); } catch (e) {} } this.setState({ open: false }); }
+  back() { if (this.pushed) { this.pushed = false; history.back(); return; } if (ringWorks()) return this.toRing(); try { history.replaceState(null, '', '#launches'); } catch (e) {} this.setState({ open: false }); }
+  // ring → one launch, ring → list, and home again
+  fromRing(id) { this.at = id; try { history.pushState(null, '', '#launch/' + id); this.pushed = true; } catch (e) { /* fine */ } this.setState({ sel: id, open: true, list: true, view: 'up', sheet: null }); }
+  toList(quiet, view) { try { if (quiet !== true) history.pushState(null, '', '#launches/list'); } catch (e) { /* fine */ } this.pushed = false; this.setState({ list: true, open: false, ...(view ? { view, fam: 'all' } : {}) }); }
+  toRing() { this.at = this.state.sel || this.at; try { history.pushState(null, '', '#launches'); } catch (e) { /* fine */ } this.pushed = false; this.setState({ list: false, open: false, sheet: null }); }
 
   toggleWatch(l) {
     if (readWatch()[l.id]) {
@@ -222,6 +237,7 @@ export class LaunchesTab extends Component {
     if (st.view !== 'res') groups.sort((a, b) => (a.label.startsWith('Later') ? 1 : 0) - (b.label.startsWith('Later') ? 1 : 0));
     const at = launchesAt(), age = at ? (now - Date.parse(at)) / 60000 : 0;
     return html`<section class="lside" aria-label="Launch schedule">
+      ${ringWorks() ? html`<button class="raised key lsec ltor" data-lit="1" onClick=${() => this.toRing()}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><ellipse cx="12" cy="14.500" rx="8.500" ry="4"/><path d="M8 13V7.500M12 14.500V4.500M16 13V8.500"/></svg>Back to the ring</button>` : null}
       <div class="lsub" role="tablist" aria-label="Schedule">
         ${views.map(([k, label, n]) => html`<button role="tab" aria-selected=${st.view === k ? 'true' : 'false'} class="lsubb ${st.view === k ? 'on' : ''}" onClick=${() => this.setState({ view: k, fam: 'all' })}>${label}<span class="lsubn">${n}</span><span class="seam ${st.view === k ? 'lit' : ''} lsubs" aria-hidden="true"></span></button>`)}
       </div>
@@ -266,7 +282,7 @@ export class LaunchesTab extends Component {
     const twilight = sunPad != null && sunPad < -4 && sunPad > -16;
     const b = (l.boosters || []);
     return html`<section class="lmain" ref=${n => (this.mainEl = n)} aria-label=${'Launch: ' + eventTitle(l)}>
-      ${!st.wide ? html`<button class="lback" onClick=${() => this.back()} aria-label="Back to the schedule"><svg width="18" height="18" aria-hidden="true" style="transform:rotate(90deg)"><use href="#ic-chev"></use></svg>Schedule</button>` : null}
+      ${!st.wide ? html`<button class="lback" onClick=${() => this.back()} aria-label="Back"><svg width="18" height="18" aria-hidden="true" style="transform:rotate(90deg)"><use href="#ic-chev"></use></svg>Launches</button>` : null}
       <div class="mono" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><svg width="16" height="16" aria-hidden="true"><use href="#${glyphOf(l)}"></use></svg>${xl(XP.company(l), l.providerAbbr && l.providerAbbr.length <= 6 ? l.providerAbbr : l.provider, titleOf(l))}${l.rocket ? ' · ' : ''}${l.rocket ? xl(XP.vehicle(l), shortRocket(l.rocket), titleOf(l)) : null}</div>
       <h1 class="lh1">${titleOf(l)}</h1>
       <div class="lsite">${plainMission(l) ? xl(XP.company(l), l.provider, titleOf(l)) : xl(XP.vehicle(l), shortRocket(l.rocket), titleOf(l))}${l.pad || shortSite(l) ? ' · ' : ''}${xl(XP.pad(l), [l.pad, shortSite(l)].filter(Boolean).join(', '), titleOf(l))}</div>
@@ -388,6 +404,15 @@ export class LaunchesTab extends Component {
 
   render() {
     const now = Date.now(), st = this.state;
+    if (!st.list) {
+      const s = st.sheet && st.sheet.kind === 'cal' ? launchById(st.sheet.id) : null;
+      return html`<div class="lwrap lring" ref=${n => { if (n && n !== this.el) { this.el = n; this.ro && this.ro.observe(n); } }}>
+        ${Ring && st.ring ? html`<${Ring} dark=${!!this.props.dark} tick=${st.dataTick || 0} id=${this.at || null} onOpen=${id => this.fromRing(id)} onList=${v => this.toList(false, v)} onWatch=${l => this.toggleWatch(l)}
+          onRocket=${(path, from) => go({ tab: 'explore', path }, from)} onFail=${() => this.toList(true)} />` : null}
+        ${s ? this.calSheet(s, now) : null}
+        ${st.sheet && st.sheet.kind === 'feeds' ? this.feedSheet(st.sheet.focus) : null}
+      </div>`;
+    }
     let l = st.sel ? launchById(st.sel) : null;
     if (!l && st.wide) l = allLaunches().find(x => !DONE.has(x.status) && !VAGUE.has(x.prec)) || allLaunches()[0] || null;
     const showPage = l && (st.wide || st.open), showList = st.wide || !st.open;
