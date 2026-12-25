@@ -1,7 +1,7 @@
 // The ring: launches standing in the order they leave, over the planet they leave from. The one in front is the one the words
 // are about. Springs move everything, and nothing is drawn while nothing moves. Ring.js puts this into the app.
-import { SHAPE } from './shapes.js';
-import { Stage, SPARE, outline } from './stage.js';
+import { distancesOf } from '../../silhouettes/index.js';
+import { Stage, CELLS } from './stage.js';
 import { nextOn, placeOf } from './order.js';
 
 const TAU = Math.PI * 2, DAY = 864e5, cl = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x, mix = (a, b, t) => a + (b - a) * t, ss = (x, a, b) => { const t = cl((x - a) / (b - a)); return t * t * (3 - 2 * t); }, p2 = n => String(n).padStart(2, '0');
@@ -42,10 +42,25 @@ export function ringScene(cb) {
     const d = new Date(LS.length ? LS[0].t : now); d.setHours(0, 0, 0, 0); b0 = +d; DAYS = cl(Math.ceil(((LS.length ? LS[LS.length - 1].t : now) - b0) / DAY) + 4, 24, 120); dcount = Array.from({ length: DAYS }, (_, i) => LS.filter(l => Math.floor((l.t - b0) / DAY) === i));
     tags.textContent = ''; tL = LS.map(o => { const e = document.createElement('div'); e.className = 'r-tag'; e.innerHTML = `<span><b>${dayS(o.t)}</b> ${o.gone ? 'flown' : o.day ? 'open' : (o.l.prec === 'HR' || !o.state ? '~' : '') + hm(o.t)}</span>`; tags.append(e); return e; });
     const mk = []; if (LS.length) for (let i = 0; i < DAYS + 3; i++) { const t = b0 + i * DAY; mk.push([placeOf(LS, t), -5.5, -4.42, .3]); if (i < 14) for (let h = 6; h < 24; h += 6) mk.push([placeOf(LS, t + h * 36e5), -5.0, -4.42, .2]); }
-    stage.marks(mk); bedS = ''; aim(); say(true); wake();
+    stage.marks(mk); bedS = ''; aim(); say(true); wake(); shapes();
   }
-  // where its outline is in the picture of outlines: a drawn one, or one made now from its height and width
-  function cell(o) { if (o.k) return { c: SHAPE[o.k][0], m: SHAPE[o.k][1] }; if (!stage.hasSil) return { c: SHAPE.lm2c[0], m: o.h / 478, late: true }; const key = o.made.join(); if (!made.has(key)) { if (made.size >= SPARE) return { c: SHAPE.lm2c[0], m: o.h / 478 }; const q = outline(...o.made); made.set(key, { c: stage.spare(made.size, q.data), m: q.m }); } return made.get(key); }
+  // The silhouettes come out of the library one at a time, the nearest first, and keep their place in one picture. Until its own
+  // is there a place on the ring is empty
+  const PERSON = { c: 0, m: 1 }; let loading = null;
+  function cell(o) { const q = made.get(o.k); return q && q.m ? { c: q.c, m: q.m, late: false } : { c: 0, m: 1, late: true }; }
+  const shown = () => { app.classList.add('ready'); if (!asleep) S.in.t = 1; wake(); };
+  function shapes() { return loading ||= (async () => {
+    try {
+      if (!made.has('person')) { const q = await distancesOf('person'); if (dead) return; Object.assign(PERSON, { c: stage.place(0, q.data), m: q.m }); made.set('person', PERSON); }
+      for (;;) {
+        const next = LS.map((l, i) => [l.k, Math.abs(i - iL)]).filter(([k]) => !made.has(k)).sort((a, b) => a[1] - b[1])[0]; if (!next || made.size >= CELLS) break;
+        const slot = { c: made.size, m: 0 }; made.set(next[0], slot);
+        try { const q = await distancesOf(next[0]); if (dead) return; stage.place(slot.c, q.data); slot.m = q.m; } catch { /* this one stays empty */ }
+        for (const l of LS) if (l.k === next[0]) Object.assign(l, cell(l)); if (made.size > 5) shown(); else wake();
+        if (made.size > 5) await new Promise(r => { setTimeout(r, 24); });
+      }
+    } catch { /* without silhouettes the ring and its words still work */ }
+    if (!dead) shown(); })().finally(() => { loading = null; }); }
 
   function measure() {
     if (!app.isConnected) return; W = app.clientWidth || 1; HH = app.clientHeight || 1; ph = W < 620; rail = !ph && W < 900 ? 88 : 0; dpr = Math.min(devicePixelRatio || 1, ph ? 2.5 : 2);
@@ -73,8 +88,8 @@ export function ringScene(cb) {
     LS.forEach((o, i) => { const q = at(o.s); o.q = q; if (!q.vis) return; const nr = Math.min(9, Math.abs(i - iL)), rs = ss(p, .30 + nr * .035, .78 + nr * .024);
       const sx = (1 + fx * (q.x - ex) / (d - q.z) + cam[2]) / 2 * W, hw = o.r * 1.5 * fx * W / 2 / (d - q.z), ct = ph || i === iL || w > .5 || sx - hw > W * .47 ? 0 : 1; o.ct = ct; const c0 = ease(o, 'cl', ct, 7), clr = c0 * c0 * (3 - 2 * c0);   // whatever would stand behind the words goes down
       const st = o.state, solid = ease(o, 'so', st ? 1 : 0, 6), edge = ease(o, 'ed', i === nextI ? 1 : i === iL ? .62 : .16, 6), y = -(o.h + 5) * Math.max(1 - rs, clr) + (o.st.live && o.l.status === 'In Flight' ? o.h * .16 * rs * (1 - clr) : 0);   // one in flight has left its plate
-      if (!o.gone && y > -o.h - 4) items.push({ x: q.x, y, z: q.z, c: o.c, m: o.m, st, solid, edge, i, h: o.h, r: o.r, a: q.a }); if (Math.abs(q.a) < 1.9 && ao.length < 20) ao.push([q.x, q.z, o.r, Math.min(1, rs) * (1 - clr) * (o.gone ? .55 : .35 + .65 * solid)]); });
-    const c = Math.round(s0 / 46); for (let j = c - 3; j <= c + 5; j++) { const v = Math.abs(Math.sin(j * 91.7)), n = v > .62 ? 2 : v > .22 ? 1 : 0; for (let u = 0; u < n; u++) { const q = at(j * 46 + 17 + u * 1.3 + v * 6), zz = 8 + v * 3.4; if (q.vis && Math.abs(q.a) < 2) items.push({ x: q.x + Math.sin(q.a) * zz, y: zz > 9.6 ? -.4 : 0, z: q.z + Math.cos(q.a) * zz, c: SHAPE.person[0], m: SHAPE.person[1], st: 0, solid: 1, edge: 0, person: 1 }); } }
+      if (!o.gone && !o.late && y > -o.h - 4) items.push({ x: q.x, y, z: q.z, c: o.c, m: o.m, st, solid, edge, i, h: o.h, r: o.r, a: q.a }); if (Math.abs(q.a) < 1.9 && ao.length < 20) ao.push([q.x, q.z, o.r, Math.min(1, rs) * (1 - clr) * (o.gone ? .55 : .35 + .65 * solid)]); });
+    const c = Math.round(s0 / 46); for (let j = c - 3; j <= c + 5; j++) { const v = Math.abs(Math.sin(j * 91.7)), n = v > .62 ? 2 : v > .22 ? 1 : 0; for (let u = 0; u < n; u++) { const q = at(j * 46 + 17 + u * 1.3 + v * 6), zz = 8 + v * 3.4; if (q.vis && Math.abs(q.a) < 2) items.push({ x: q.x + Math.sin(q.a) * zz, y: zz > 9.6 ? -.4 : 0, z: q.z + Math.cos(q.a) * zz, c: PERSON.c, m: PERSON.m, st: 0, solid: 1, edge: 0, person: 1 }); } }
     items.sort((a, b) => a.z - b.z); const nx = LS[nextI], f = LS[iL], fq = at(f.s);
     return { eye, cam, fog: d + (w > .5 ? 60 : 18), k, s0, span: [Math.max(-1.7 / k, -900), Math.min((TAU - 1.7) / k, 1500)], items, ao, green: [placeOf(LS, Date.now()), nx.s, ss(p, .8, 1), nx.state], pool: [fq.x, fq.z, f.gone ? 0 : ss(p, .8, 1) * (f.state ? 1 : .5) * (1 - w * .6), f.state], at, d, w, moving };
   }
@@ -139,7 +154,7 @@ export function ringScene(cb) {
   // ---- start, sleep, end
   on(cv, 'webglcontextlost', e => { e.preventDefault(); cancelAnimationFrame(raf); raf = 0; if (!dead) cb.lost(); });
   try { stage = new Stage(cv); } catch (e) { ac.abort(); clearInterval(tick); throw e; }
-  for (const [s, k] of [['ring/relief.webp', 'relief'], ['ring/shapes.webp', 'shapes']]) { const im = new Image(); im.onload = () => { if (dead) return; stage[k](im); if (k === 'shapes') { LS.forEach(o => { if (o.late) { delete o.late; Object.assign(o, cell(o)); } }); app.classList.add('ready'); if (!asleep) S.in.t = 1; } wake(); }; im.onerror = () => app.classList.add('ready'); im.src = s; }
+  { const im = new Image(); im.onload = () => { if (dead) return; stage.relief(im); wake(); }; im.src = 'ring/relief.webp'; }
   const ro = new ResizeObserver(measure); ro.observe(app); lay(cb.ring, cb.id);
   return {
     el: app, get id() { return LS[iL] ? LS[iL].id : null; }, get wide() { return !!wide; },

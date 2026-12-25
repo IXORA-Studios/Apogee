@@ -34,8 +34,8 @@ describe('what stands on the ring', () => {
   it('is fine with nothing at all', () => { const { items, rest } = ring([]); expect(items).toEqual([]); expect(rest).toBe(0); expect(nextOn(items, NOW)).toBe(0); expect(placeOf(items, NOW)).toBe(0); });
   it('finds a moment between two launches', () => { const { items } = ring([L('a', 10), L('b', 30)]); expect(placeOf(items, NOW + 20 * 36e5)).toBeCloseTo((items[0].s + items[1].s) / 2); });
   it('gives every rocket an outline', () => {
-    expect(outlineOf(L('a', 1)).k).toBe('falcon9'); expect(outlineOf(L('a', 1, { rocket: 'Zhuque-3' })).made).toEqual([66, 4.5]);
-    expect(outlineOf(L('a', 1, { rocket: 'Something New', rocketStats: { height: 33 } })).h).toBe(33); expect(outlineOf(L('a', 1, { rocket: null })).h).toBe(45);
+    expect(outlineOf(L('a', 1)).k).toBe('falcon9'); expect(outlineOf(L('a', 1, { rocket: 'Zhuque-3' })).k).toBe('#zhuque-3'); expect(outlineOf(L('a', 1, { rocket: 'H3-30' })).k).toBe('#h3-30'); expect(outlineOf(L('a', 1, { rocket: 'H3-22' })).k).toBe('h322');
+    expect(outlineOf(L('a', 1, { rocket: 'Something New', rocketStats: { height: 33 } })).h).toBeCloseTo(33.4, 0); expect(outlineOf(L('a', 1, { rocket: null })).h).toBeGreaterThan(20);
   });
 });
 

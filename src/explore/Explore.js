@@ -222,7 +222,7 @@ export class Explore extends Component {
     } else if (id === 'missions') {
       const list = m.list.filter(o => o.kind === 'mission');
       body = html`<div class="sunk xpanel" data-lit="1"><div class="mono xbh"><span>How far the fleet is, in signal delay</span></div>${this.ladderView()}</div>
-        ${groups(list, ['Artemis', 'Constellations', 'Deep space', 'Mars', 'Observatories', 'Earth & Sun']).map(([g, l]) => html`<div class="mono lday">${g}</div><div class="xgrid">${l.map(o => this.card(o))}</div>`)}
+        ${groups(list, ['Artemis', 'The Moon', 'Constellations', 'Deep space', 'Mars', 'Observatories', 'Earth & Sun']).map(([g, l]) => html`<div class="mono lday">${g}</div><div class="xgrid">${l.map(o => this.card(o))}</div>`)}
         <div class="sunk xpanel" data-lit="1"><div class="mono xbh"><span>Design life against actual life</span></div>${this.lifeView()}<p class="lp xnote2">The part NASA rarely advertises and arguably does best: Voyager’s prime mission was four years.</p></div>`;
     } else {
       const list = m.list.filter(o => o.kind === 'company');

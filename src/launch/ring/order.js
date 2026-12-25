@@ -1,18 +1,15 @@
 // What stands on the ring: the launches whose day is known, in the order they leave, with the last one flown (its place
 // is empty). Pure: hand it the lists and the time.
-import { SHAPE, shapeOf } from './shapes.js';
+import { silhouetteFor, sizeOf } from '../../silhouettes/index.js';
 
 const DAY = 864e5, HOUR = 36e5, MAX = 40;
 export const DONE = new Set(['Success', 'Failure', 'Partial Failure']);
 const DAYP = new Set(['DAY', 'AM', 'PM']), TIMED = new Set(['SEC', 'MIN', 'HR']);
-// how much room the drawn rockets need to either side, in metres
-const ROOM = { starship: 5.4, sls: 8.6, heavy: 6.8, falcon9: 2.6, lm2c: 2.4, lm4b: 2.4, lm12: 2.8, h330: 2.8, h322: 5.2, atlas: 3.5, sd3: 1.9, electron: 1.1, kairos: 1.1, epsilon: 1.9, alpha: 1.4 };
 
-/** the outline for a rocket: a drawn one ({ k }), or height, width and boosters to make one from ({ made }) */
+/** the rocket's silhouette out of the shared library, its height, and the room it needs to either side, in metres */
 export function outlineOf(l) {
-  const f = shapeOf(l.rocket || ''); if (f && f.k) return { k: f.k, h: SHAPE[f.k][2], r: ROOM[f.k] || 3 };
-  const known = l.rocketStats && l.rocketStats.height, s = (f && f.s) || [known >= 8 && known <= 130 ? known : 45, 3.35];
-  return { made: s, h: s[0], r: Math.max(1.1, Math.min(8, (s[1] + 2 * (s[2] || 0)) * .75)) };
+  const x = l.rocketStats || {}, h = x.height, k = silhouetteFor(l.rocket, h >= 8 && h <= 130 ? h : undefined, x.diameter), [w, H, p] = sizeOf(k);
+  return { k, h: H - 2 * p, r: Math.max(1.1, Math.min(8.6, (w - 2 * p) * .62)) };
 }
 
 /** go: a time, and the word that it is on · hold: waiting, or scrubbed · soft: neither yet */

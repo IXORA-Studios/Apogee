@@ -306,6 +306,65 @@ export const ROCKET_FAMILIES = [
       ['unha', 'Unha', /^Unha\b/i],
     ],
   },
+  // test rockets and their successors: one family, as with Falcon
+  {
+    family: 'epsilon', familyName: 'Epsilon',
+    members: [
+      ['epsilon-s', 'Epsilon S', /^Epsilon[\s-]+S\b/i],
+      ['epsilon', 'Epsilon', /^Epsilon\b/i],
+    ],
+  },
+  {
+    family: 'momo', familyName: 'MOMO',
+    members: [
+      ['momo-v0', 'MOMO v0', /^MOMO\s+v0\b/i],
+      ['momo-v1', 'MOMO v1', /^MOMO\s+v1\b/i],
+      ['momo', 'MOMO', /^MOMO\b/i],
+    ],
+  },
+  {
+    family: 'astra-rocket', familyName: 'Astra Rocket',
+    members: [
+      ['astra-rocket-3', 'Astra Rocket 3', /^(?:Astra\s+)?Rocket\s+3\b/i],
+      ['astra-rocket-4', 'Astra Rocket 4', /^(?:Astra\s+)?Rocket\s+4\b/i],
+    ],
+  },
+  {
+    family: 'miura', familyName: 'Miura',
+    members: [
+      ['miura-1', 'Miura 1', /^Miura[\s-]*1\b/i],
+      ['miura-5', 'Miura 5', /^Miura[\s-]*5\b/i],
+    ],
+  },
+  {
+    family: 'hanbit', familyName: 'HANBIT',
+    members: [
+      ['hanbit-tlv', 'HANBIT-TLV', /^HANBIT[\s-]*TLV\b/i],
+      ['hanbit-nano', 'HANBIT-Nano', /^HANBIT[\s-]*Nano\b/i],
+      ['hanbit', 'HANBIT', /^HANBIT\b/i],
+    ],
+  },
+  {
+    family: 'nuri', familyName: 'Nuri',
+    members: [
+      ['kslv-2-tlv', 'KSLV 2 TLV', /^KSLV[\s-]*(?:2|II)[\s-]*TLV\b/i],
+      ['nuri', 'Nuri', /^(?:Nuri|KSLV[\s-]*(?:2|II))\b/i],
+    ],
+  },
+  {
+    family: 'terran', familyName: 'Terran',
+    members: [
+      ['terran-1', 'Terran 1', /^Terran\s+1\b/i],
+      ['terran-r', 'Terran R', /^Terran\s+R\b/i],
+    ],
+  },
+  {
+    family: 'kaituozhe', familyName: 'Kaituozhe',
+    members: [
+      ['kaituozhe-1', 'Kaituozhe-1', /^Kaituozhe[\s-]*1\b/i],
+      ['kaituozhe', 'Kaituozhe', /^Kaituozhe\b/i],
+    ],
+  },
 ];
 
 /** Map any Launch Library rocket name to its { family, familyName, member, memberName }. Empty input returns null. */
@@ -385,10 +444,28 @@ export function nextLaunchForMember(member, launches, now = Date.now()) {
   return null;
 }
 
+// data written before a family was joined still lists its rockets apart: put them together here as well
+function regroup(families) {
+  const out = [];
+  for (const f of Array.isArray(families) ? families : []) {
+    if (!f || typeof f !== 'object' || !Array.isArray(f.members)) { out.push(f); continue; }
+    const stay = [];
+    for (const m of f.members) {
+      const info = m && typeof m.name === 'string' ? familyOfRocket(m.name) : null;
+      if (info && info.family !== f.id && KNOWN_FAMILY.has(info.family)) out.push({ id: info.family, name: info.familyName, co: f.co, members: [{ ...m, id: info.member, name: info.memberName }] });
+      else stay.push(m);
+    }
+    if (stay.length || !f.members.length) out.push({ ...f, members: stay });
+  }
+  return out;
+}
+const KNOWN_FAMILY = new Set(ROCKET_FAMILIES.map(f => f.family));
+
 /**
  * Order rocket families for Explore:
  *   1. Families with a firm or planned next launch first, soonest first (held / in-flight launches keep their place).
- *   2. All other families by their last finished launch, newest first.
+ *   2. Families with a rocket still to come that has no date yet.
+ *   3. All other families by their last finished launch, newest first.
  * Each returned family carries `openOn`: the member id that flies next, or else the one that flew last.
  * Members (and families) with only planned launches are added with `n: 0`, without duplicates.
  */
@@ -396,7 +473,7 @@ export function orderFamilies(families, launches, now = Date.now()) {
   const nowMs = typeof now === 'number' && Number.isFinite(now) ? now : Date.now();
   const byFamily = new Map();
 
-  for (const f of Array.isArray(families) ? families : []) {
+  for (const f of regroup(families)) {
     if (!f || typeof f !== 'object' || !f.id) continue;
     let entry = byFamily.get(f.id);
     if (!entry) {
@@ -505,6 +582,7 @@ export function orderFamilies(families, launches, now = Date.now()) {
         openOn: entry.nextMember ?? lastMember,
       },
       hasNext: Number.isFinite(entry.nextT),
+      toCome: plannedOnly.length > 0,
       nextT: entry.nextT,
       lastT,
       totalN,
@@ -518,6 +596,7 @@ export function orderFamilies(families, launches, now = Date.now()) {
       if (b.lastT !== a.lastT) return b.lastT - a.lastT;
       return a.fam.id.localeCompare(b.fam.id);
     }
+    if (a.toCome !== b.toCome) return a.toCome ? -1 : 1;
     if (b.lastT !== a.lastT) return b.lastT - a.lastT;
     if (b.totalN !== a.totalN) return b.totalN - a.totalN;
     return a.fam.id.localeCompare(b.fam.id);

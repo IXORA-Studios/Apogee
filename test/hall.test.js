@@ -87,15 +87,15 @@ describe('hallStops', () => {
     expect(berlin.get('starship').members[0].seam).toBe('live');
 
     // Never flown variants
-    expect(berlin.get('terran-r').members[0].line).toBe('First flight Monday 28 December, 02:48');
-    expect(la.get('terran-r').members[0].line).toBe('First flight Sunday 27 December, 17:48');
+    expect(berlin.get('terran').members[0].line).toBe('First flight Monday 28 December, 02:48');
+    expect(la.get('terran').members[0].line).toBe('First flight Sunday 27 December, 17:48');
     expect(berlin.get('neutron').members[0].line).toBe('First flight Friday 1 January');
     expect(la.get('neutron').members[0].line).toBe('First flight Friday 1 January');
     expect(berlin.get('maia').members[0].line).toBe('First flight in January');
     expect(la.get('maia').members[0].line).toBe('First flight in January');
     expect(berlin.get('nova').members[0].line).toBe('First flight in March 2027');
-    expect(berlin.get('miura-5').members[0].line).toBe('Not flown yet');
-    expect(la.get('miura-5').members[0].line).toBe('Not flown yet');
+    expect(berlin.get('miura').members[0].line).toBe('Not flown yet');
+    expect(la.get('miura').members[0].line).toBe('Not flown yet');
 
     // No launch planned: this year (crosses midnight UTC -> 22 Dec Berlin, 21 Dec LA) and earlier year
     expect(berlin.get('pslv').members[0].line).toBe('Last flew on 22 December');

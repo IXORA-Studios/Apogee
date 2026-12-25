@@ -301,14 +301,14 @@ describe('orderFamilies', () => {
       { id: '5', rocket: 'Falcon 9 Block 5', net: iso(-10), status: 'Success' }, // finished, must not count as next
     ];
     const res = orderFamilies(sampleFamilies, launches, NOW);
-    expect(res.map(f => f.id)).toEqual(['long-march', 'terran-r', 'falcon', 'electron', 'ariane']);
+    expect(res.map(f => f.id)).toEqual(['long-march', 'terran', 'falcon', 'electron', 'ariane']);
 
     const lm = res.find(f => f.id === 'long-march');
     expect(lm.openOn).toBe('long-march-10a');
     expect(lm.members.map(m => m.id)).toEqual(['long-march-2d', 'long-march-4b', 'long-march-10a']);
     expect(lm.members[2]).toEqual({ id: 'long-march-10a', name: 'Long March 10A', first: null, last: null, n: 0, names: ['Long March 10A'] });
 
-    const tr = res.find(f => f.id === 'terran-r');
+    const tr = res.find(f => f.id === 'terran');
     expect(tr.openOn).toBe('terran-r');
     expect(tr.members).toEqual([{ id: 'terran-r', name: 'Terran R', first: null, last: null, n: 0, names: ['Terran R'] }]);
 
