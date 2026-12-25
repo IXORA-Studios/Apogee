@@ -32,6 +32,12 @@ describe('who stands in the halls', () => {
     expect(n.at['vehicle/nova-x']).toBeTruthy(); expect(n.at['mission/new-probe']).toBeTruthy(); expect(n.words['vehicle/nova-x'].text).toBe('Nova X has flown once, in 2026.'); expect(sizeOf('#nova-x')[1]).toBeGreaterThan(33); expect(specFor('#nova-x')).toBeTruthy();
     const [h, s, m] = n.at['company/nova-works']; expect(n.halls[h].stops[s].name).toBe('Elsewhere'); expect(n.halls[h].stops[s].m[m].n).toBe('Nova Works');
   });
+  it('a rocket that is only on the schedule stands there with its sizes, its words and its maker', () => {
+    const c = { name: 'Orbita 7', full: 'Orbita 7', height: 40, diameter: 4, maker: 'Orbita Works', launches: 0 }, n = library({ ...data, launches: [...launches, { ...L('n', 'Orbita 7', '2027-03-31T00:00:00Z', 'TBD'), prec: 'Q1', provider: 'Orbita Works' }, { ...L('m', 'Miura 5', '2027-06-30T00:00:00Z', 'TBD'), prec: 'H1', provider: 'Payload Aerospace S.L.' }], fleet: { ...data.fleet, configs: [c, { ...c, name: 'Miura 5', full: 'Miura 5', height: 35.81, diameter: 2, maker: 'Payload Aerospace S.L.' }] } });
+    const o = n.words['vehicle/orbita-7']; expect(o.line).toBeTruthy(); expect(o.text).toBe('Orbita 7 hasn’t flown yet.'); expect(o.facts).toContainEqual(['Height', '40 m']); expect(o.rows).toContainEqual(['Made by', 'Orbita Works', 'company/orbita-works']); expect(specFor('#orbita-7').slice(0, 2)).toEqual([40, 4]);
+    expect(n.at['company/orbita-works']).toBeTruthy(); expect(n.words['vehicle/miura-5'].rows).toContainEqual(['Made by', 'PLD Space', 'company/payload-aerospace-s-l']);
+    for (const t of things(n)) expect(n.words[t.path].text, t.path).toBeTruthy();
+  });
   it('every address points at its thing, and the family pages at their family', () => {
     for (const t of things(lib)) { const [a, b, c] = lib.at[t.path]; expect(lib.halls[a].stops[b].m[c].path).toBe(t.path); }
     for (const v of VEHICLES) expect(lib.at['vehicle/' + v.id], v.id).toBeTruthy();

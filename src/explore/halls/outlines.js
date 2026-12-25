@@ -26,13 +26,14 @@ const SPEC = {
   'black-brant-ix': [17, .44, 0, .44, .44, 2.4, 0, 0, 'f'], 'astra-rocket-3': [11.6, 1.3, 0, 1.3, 1.3, 2.4], 'hapith-i': [10.2, .7, 0, .7, .7, 1.8, 0, 0, 'f'], 'momo-v1': [10.1, .5, 0, .5, .5, 1.9, 0, 0, 'f'], 'momo-v0': [9.9, .5, 0, .5, .5, 1.9, 0, 0, 'f'], 'rokot-briz-km': [29, 2.5, 0, 2.5, 2.6, 6.5], sarge: [11, .5, 0, .5, .5, 2, 0, 0, 'f'], 'os-m1': [19, 1.4, 0, 1.2, 1.2, 3.2], 'kslv-2-tlv': [25.8, 2.6, 0, 2.6, 2.6, 5], 'ss-520': [9.5, .52, 0, .52, .52, 2, 0, 0, 'f'],
   'zenit-2': [57, 3.9, 0, 3.9, 3.9, 11], zenit: [59.6, 3.9, 0, 3.9, 4.15, 11.4], 'zenit-3': [59.6, 3.9, 0, 3.9, 4.1, 11], kaituozhe: [25, 1.7, 0, 1.7, 1.7, 5], 'kaituozhe-1': [13.6, 1.4, 0, 1.4, 1.4, 3], unha: [30, 2.4, 15.7, 1.5, 1.3, 3.6, 0, 0, 'f'], 'unha-3': [30, 2.4, 15.7, 1.5, 1.3, 3.6, 0, 0, 'f'], spark: [17, 1.32, 0, 1.32, 1.3, 3, 0, 0, 'f'], dnepr: [34.3, 3, 0, 3, 3, 6], strela: [29, 2.5, 0, 2.5, 2.5, 5.5], 'naro-1': [33, 2.9, 26, 2, 2, 5.5],
   'kosmos-3m': [32.4, 2.4, 0, 2.4, 2.4, 6], 'ares-i-x': [99.7, 3.7, 53, 5.5, 5.5, 14, 0, 0, 't'], 'tsiklon-3': [39.3, 3, 0, 3, 2.7, 9.5], 'tsiklon-2': [39.7, 3, 0, 3, 2.7, 9.5], 'm-v': [30.7, 2.5, 0, 2.5, 2.5, 8.9], 'shtil-1': [14.8, 1.8, 0, 1.8, 1.8, 2.6, 0, 0, 'b'], volna: [14.2, 1.8, 0, 1.8, 1.8, 2.6, 0, 0, 'b'], 'start-1': [22.7, 1.8, 9, 1.55, 1.55, 4], 'titan-iv': [62, 3.05, 0, 3.05, 5.1, 20, 3.2, 34], 'titan-ii': [31.4, 3.05, 0, 3.05, 3.05, 6], 'athena-i': [18.9, 2.36, 0, 2.36, 2.36, 5.5],
+  nova: [40.2, 3.8, 27.1, 4.2, 4.2, 10], 'epsilon-s': [27.2, 2.5, 0, 2.5, 2.5, 9.2],
   neutron: [43, 7, 0, 5.5, 5.5, 13, 0, 0, 'f'], 'terran-r': [82, 5.5, 0, 5.5, 5.5, 16, 0, 0, 'l'],
 };
 
 /** what a rocket looks like: the sizes above, stretched to the height the data gives; without either, a plain one */
-export function specOf(id, height) {
+export function specOf(id, height, width) {
   const known = SPEC[id], h = height > 6 && height < 160 ? height : 0;
-  if (!known) { const H = h || 45, d = Math.max(.6, Math.min(5.4, H * .072)); return [H, d, 0, d, d, Math.min(13, H * .24), 0, 0, '']; }
+  if (!known) { const H = h || 45, d = width > .2 && width < H / 3 ? width : Math.max(.6, Math.min(5.4, H * .072)); return [H, d, 0, d, d, Math.min(13, H * .24), 0, 0, '']; }
   const k = h && Math.abs(h / known[0] - 1) < .35 ? h / known[0] : 1; return known.map((v, i) => (typeof v === 'number' && [0, 2, 5, 7].includes(i) ? v * k : v));
 }
 export const isKnown = id => id in SPEC;
