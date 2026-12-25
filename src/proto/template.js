@@ -5,6 +5,7 @@ import { LaunchDay, Drum } from '../launch/LaunchDay.js';
 import { ReplayPanel } from '../launch/ReplayPanel.js';
 import { rocketArt } from './rockets.js';
 import { Loading } from '../boot/Loading.js';
+import { Outline } from './Outline.js';
 import { WINDOWS } from './windows.js';
 import { Pane } from './Pane.js';
 
@@ -132,7 +133,7 @@ ${v.gauge ? html`
 <div data-lit="1" style="position:absolute;right:calc(var(--G) - 7px);top:${v.sparkTop};width:14px;height:14px;margin-top:-7px;border-radius:50%;background:${v.sparkBg};box-shadow:0 0 0 2px #141617,0 0 16px ${v.sparkGlow},calc(var(--sx,0)*2px) calc(var(--sy,0)*2px) 4px rgba(36,48,44,.3);transition:top .4s cubic-bezier(.45,.05,.35,1);z-index:2"></div>
 <div style="position:absolute;right:calc(var(--G) + 16px);top:${v.sparkTop};transform:translateY(calc(-100% - 6px));display:flex;align-items:center;gap:2px;white-space:nowrap;transition:top .4s cubic-bezier(.45,.05,.35,1)"><span class="ftag" style="font-family:'Red Hat Display',sans-serif;font-weight:600;font-size:14px;color:var(--ink)">${v.fuseTag}</span><button class="nonamb" onClick=${v.toggleHelp} aria-label="What is this line?" aria-expanded=${v.helpOpen} style="width:32px;height:32px;margin:-6px -6px -6px 0;border:0;background:none;color:var(--q);cursor:pointer;display:grid;place-items:center;border-radius:16px"><svg width="18" height="18" aria-hidden="true"><use href="#ic-help"></use></svg></button></div>
 ` : null}
-${v.helpOpen ? html`<div class="glass" data-lit="1" role="note" style="position:absolute;left:20px;right:calc(var(--G) + 58px);top:30px;border-radius:16px;padding:12px 14px;z-index:4;font-size:13px;line-height:1.45;color:var(--ink)"><div style="position:relative"><b style="font-family:'Red Hat Display',sans-serif">The fuse.</b> It climbs toward ${v.fuseTopLower} and reaches the top at T0. Above the break (≈) the last day is drawn to scale, so the gap to the top is the real time left; below it the six days before are folded. In the final hour it lights green.<button onClick=${v.toggleHelp} style="display:block;margin-top:6px;min-height:32px;padding:0;border:0;background:none;font:inherit;font-weight:600;color:var(--ink);cursor:pointer">Got it</button></div></div>` : null}
+${v.helpOpen ? html`<div class="glass" data-lit="1" role="note" style="position:absolute;left:20px;right:calc(var(--G) + 58px);max-width:640px;margin-left:auto;top:30px;border-radius:16px;padding:12px 14px;z-index:4;font-size:13px;line-height:1.45;color:var(--ink)"><div style="position:relative"><b style="font-family:'Red Hat Display',sans-serif">The fuse.</b> It climbs toward ${v.fuseTopLower} and reaches the top at T0. Above the break (≈) the last day is drawn to scale, so the gap to the top is the real time left; below it the six days before are folded. In the final hour it lights green.<button onClick=${v.toggleHelp} style="display:block;margin-top:6px;min-height:32px;padding:0;border:0;background:none;font:inherit;font-weight:600;color:var(--ink);cursor:pointer">Got it</button></div></div>` : null}
 </div>
 
 <div class="edge" style="position:relative;flex:0 0 auto;height:var(--limbH);margin:0 -20px">
@@ -164,15 +165,16 @@ ${v.nslice ? html`<div class="gt nslice" role="group" aria-roledescription="caro
 <span class="nsx nsc"><span class="mono">In</span><span class="nscd">${v.nslice.cd}</span><span class="mono nsw">${v.nslice.when}</span></span>
 </div>` : null}
 <div class="sidein nstack" ref=${v.sideRef}><div class="ncols">
-<div class="gt ntile">
+<div class="gt ntile nweek">
 <div class="xsech"><span class="mono">This week</span><button class="xgo" onClick=${v.nav.launches}>All launches ›</button></div>
 <div class="nwc"><span class="nwn">${v.week.left}</span><span class="nwt">to go · ${v.week.total} in the next 7 days</span></div>
 <div class="nwb" role="img" aria-label=${v.week.aria}>${v.week.bars.map((b) => html`<i class=${b.cls} style=${b.h ? 'height:' + b.h + '%' : ''}></i>`)}<b style=${'left:' + v.week.nowX}></b></div>
-<div class="nwd mono" aria-hidden="true">${v.week.days.map((d) => html`<span>${d}</span>`)}</div>
+<div class="nwd mono" aria-hidden="true">${v.week.days.map(([d, n]) => html`<span>${d}<i> ${n}</i></span>`)}</div>
+<div class="nwp">${v.week.plan.map((d) => html`<div aria-label=${d.day}>${d.items.map((r) => html`<button class=${'nwi ' + r.cls} onClick=${r.pick} aria-label=${r.name + ', ' + d.day + (r.at ? ' ' + r.at : '') + (r.cls === 'did' ? ', flown' : '')}><b>${r.name}</b><span>${r.at || 'NET'}</span></button>`)}${d.more ? html`<button class="nwi nwmore" onClick=${v.nav.launches}>+${d.more}</button>` : null}</div>`)}</div>
 <div class="nwl">${v.week.list.map((r) => html`<button class="nwr" onClick=${r.pick}><span class="nwrn"><b>${r.name}</b><span>${r.vehicle} · ${r.site}</span></span><span class="nwrt">${r.when}<span style=${'color:' + r.tagColor}>${r.inTxt}</span></span></button>`)}</div>
-<div class="nwm">${v.week.more ? html`and ${v.week.more} more this week · ` : null}<span class="fresh" data-stale=${v.freshLL.stale}>${v.freshLL.t}</span></div>
+<div class="nwm">${v.week.more ? html`<span class="nwr2">and ${v.week.more} more this week · </span>` : null}<span class="fresh" data-stale=${v.freshLL.stale}>${v.freshLL.t}</span></div>
 </div>
-<div class="gt ntile">
+<div class="gt ntile nhome">
 <div class="xsech"><span class="mono">${v.passHead}</span><button class="xgo" onClick=${v.nav.orbit} aria-label="The ISS on the globe">The globe ›</button></div>
 ${v.passNeedHome ? html`<div class="ntb">
 <div style="font-weight:600;font-size:15px">See the ISS cross your sky</div>
@@ -184,41 +186,45 @@ ${v.passNeedHome ? html`<div class="ntb">
 <div style="font-size:13px;color:var(--ink2);margin-top:4px;line-height:1.4">It crosses in daylight or in Earth’s shadow for now. This updates by itself.</div>
 </div>
 ` : html`<div class="ntb">
-<div style="display:flex;gap:14px;align-items:center">
-<div ref=${v.skyMiniRef} aria-hidden="true" style="width:112px;height:72px;flex:0 0 auto"></div>
-<div style="min-width:0"><div style="font-weight:600;font-size:15px">ISS · ${v.passTime}</div><div style="font-size:13px;color:var(--ink2);margin-top:2px">${v.passLine}</div><div class="mono" style="margin-top:6px;color:var(--ink)">Visible · sunlit, sky dark</div></div>
+<div class="nsky">
+<div ref=${v.skyMiniRef} class="nskyc" aria-hidden="true"></div>
+<div style="min-width:0"><div style="font-weight:600;font-size:15px">ISS · ${v.passTime}</div><div style="font-size:13px;color:var(--ink2);margin-top:2px">${v.passLine}</div><div class="mono nvis">Visible · sunlit, sky dark</div></div>
 </div>
 <button class="swrow" role="switch" aria-checked=${v.passAlert} onClick=${v.togglePass} onPointerEnter=${v.swPass.enter} onPointerLeave=${v.swPass.leave} onPointerDown=${v.swPass.down} onPointerUp=${v.swPass.up} onFocus=${v.swPass.enter} onBlur=${v.swPass.leave} style="display:flex;align-items:center;gap:12px;width:100%;margin-top:12px;padding:12px 0 0;border:0;border-top:1px solid rgba(36,48,44,.1);background:none;font:inherit;color:var(--ink);text-align:left;cursor:pointer;min-height:56px"><span style="flex:1;font-size:14px">Alert me 5 min before<span style="display:block;font-size:12px;color:var(--ink2)">The screen dims to Sky mode as it rises</span></span><span class="swb"><canvas ref=${v.swPass.ref} width="216" height="160" aria-hidden="true"></canvas></span></button>
 <button onClick=${v.previewSky} style="margin-top:6px;min-height:36px;padding:0;border:0;background:none;font:inherit;font-size:13px;color:var(--ink2);cursor:pointer;text-decoration:underline;text-underline-offset:4px">Preview Sky mode</button>
 </div>
 `}
 </div>
-<div class="gt ntile">
+<div class="gt ntile norbit">
 <div class="xsech"><span class="mono">In orbit now</span><button class="xgo" onClick=${v.nav.globe}>The globe ›</button></div>
-<div class="ntb" style="display:flex;gap:16px;align-items:center">
+<div class="ntb nob">
 <span class="orb" aria-hidden="true">
 <svg viewBox="0 0 120 120" class="ob"><g transform="translate(60 60) rotate(-26)"><ellipse rx="53" ry="19" fill="none" stroke="var(--q)" stroke-width=".8" stroke-dasharray="1.5 3" opacity=".7"></ellipse></g><g transform="translate(60 60) rotate(-14)"><ellipse rx="52" ry="13" fill="none" stroke="var(--q)" stroke-width=".8" stroke-dasharray="1.5 3" opacity=".5"></ellipse></g></svg>
 <canvas ref=${v.orbRef}></canvas>
 <svg viewBox="0 0 120 120" class="ob"><g transform="translate(60 60) rotate(-26)"><path d="M-53 0 A53 19 0 0 0 53 0" fill="none" stroke="url(#orbG)" stroke-width="1.3"></path><circle cx="21" cy="17.4" r="3.2" fill="#ece8df" stroke="#3fe08a" stroke-width="1.6" class="opulse"></circle></g><g transform="translate(60 60) rotate(-14)"><path d="M-52 0 A52 13 0 0 0 52 0" fill="none" stroke="url(#orbP)" stroke-width="1"></path><circle cx="-34" cy="9.8" r="2.6" fill="#fff" stroke="#b8a6e0" stroke-width="1.4"></circle></g><defs><linearGradient id="orbG" x1="0" x2="1"><stop offset="0" stop-color="#3fe08a" stop-opacity="0"></stop><stop offset=".5" stop-color="#3fe08a"></stop><stop offset="1" stop-color="#3fe08a" stop-opacity="0"></stop></linearGradient><linearGradient id="orbP" x1="0" x2="1"><stop offset="0" stop-color="#b8a6e0" stop-opacity="0"></stop><stop offset=".5" stop-color="#b8a6e0"></stop><stop offset="1" stop-color="#8fe0bd" stop-opacity="0"></stop></linearGradient></defs></svg>
 </span>
 <div style="min-width:0;flex:1;display:flex;flex-direction:column;gap:9px">
-<div><button class="xname" onClick=${v.nav.iss}><i class="odot g"></i>ISS<svg width="14" height="14" aria-hidden="true" style="transform:rotate(-90deg);opacity:.6"><use href="#ic-chev"></use></svg></button><div style="font-size:13px;color:var(--ink2);margin-top:1px">${v.issLine}</div></div>
-<div><button class="xname" onClick=${v.nav.css}><i class="odot p"></i>Tiangong<svg width="14" height="14" aria-hidden="true" style="transform:rotate(-90deg);opacity:.6"><use href="#ic-chev"></use></svg></button><div style="font-size:13px;color:var(--ink2);margin-top:1px">${v.cssLine}</div></div>
+<div><button class="xname" onClick=${v.nav.iss}><i class="odot g"></i>ISS<svg width="14" height="14" aria-hidden="true" style="transform:rotate(-90deg);opacity:.6"><use href="#ic-chev"></use></svg></button><div style="font-size:13px;color:var(--ink2);margin-top:1px">${v.issLine}</div>${v.issCrew ? html`<div class="ncrew">${v.issCrew}</div>` : null}</div>
+<div><button class="xname" onClick=${v.nav.css}><i class="odot p"></i>Tiangong<svg width="14" height="14" aria-hidden="true" style="transform:rotate(-90deg);opacity:.6"><use href="#ic-chev"></use></svg></button><div style="font-size:13px;color:var(--ink2);margin-top:1px">${v.cssLine}</div>${v.cssCrew ? html`<div class="ncrew">${v.cssCrew}</div>` : null}</div>
 <button class="xname mono" onClick=${v.nav.starlink} style="font-weight:400">${v.slUp}<svg width="12" height="12" aria-hidden="true" style="transform:rotate(-90deg);opacity:.6"><use href="#ic-chev"></use></svg></button>
 </div>
 </div>
 </div>
-<div class="gt ntile">
+<div class="gt ntile nwatch">
 <div class="xsech"><span class="mono">Your watch list</span>${v.watchEmpty ? null : html`<button class="xgo" onClick=${v.nav.watching}>All watched ›</button>`}</div>
-${v.watchEmpty ? html`<div class="ntb" style="font-size:13px;line-height:1.45;color:var(--ink2)">Nothing yet. Tap <b style="color:var(--ink)">Add to watch list</b> on a launch: it lands here and in your calendar, and moves when the launch moves.<button class="raised key" data-lit="1" onClick=${v.nav.launches} style="display:flex;align-items:center;margin-top:12px;font-weight:600;min-height:44px;padding:0 18px">Find a launch to watch</button></div>` : null}
-${(v.watchRows || []).map((wr) => html`
+${v.watchEmpty ? html`<div class="ntb nempty"><span>Nothing yet. Tap <b style="color:var(--ink)">Add to watch list</b> on a launch: it lands here and in your calendar, and moves when the launch moves.</span><button class="raised key" data-lit="1" onClick=${v.nav.launches}>Find a launch to watch</button></div>` : null}
+<div class="nwrows">${(v.watchRows || []).map((wr) => html`
 <button class="raised row" data-lit="1" onClick=${wr.pick} style="display:flex;align-items:center;gap:12px;min-height:60px;padding:10px 14px;border-radius:16px;text-align:left;width:100%">
 <span class="seam ${wr.cut}" style="width:4px;height:28px;flex:0 0 auto"></span>
 <span style="flex:1;min-width:0"><span style="display:block;font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${wr.name}</span><span style="display:block;font-size:13px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${wr.when}</span></span>
-<span style="text-align:right;flex:0 0 auto"><span class="mono" style="display:block;color:${wr.tagColor}">${wr.tag}</span><span class="mono" style="display:block">${wr.alerts}</span></span>
+<span style="text-align:right;flex:0 0 auto"><span class="mono" style="display:block;color:${wr.tagColor}">${wr.tag}</span><span class="mono nwal" style="display:block">${wr.alerts}</span></span>
 </button>
-`)}
+`)}</div>
 </div>
+${v.flown.length ? html`<div class="gt ntile nflown">
+<div class="xsech"><span class="mono">Just flown</span><button class="xgo" onClick=${v.nav.results}>All results ›</button></div>
+<div class="nfl">${v.flown.map((f) => html`<button class="nfi" onClick=${f.pick}><${Outline} name=${f.rocket} metres=${f.metres} across=${f.across} dark=${v.darkOn}/><span class="nfn"><b>${f.name}</b><span>${f.vehicle}</span><span class="nfo"><i class=${'seam ' + f.cut}></i>${f.out}</span><span>${f.ago}</span></span></button>`)}</div>
+</div>` : null}
 </div>
 </div>
 <div class="nfade" aria-hidden="true"></div>

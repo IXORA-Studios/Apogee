@@ -15,6 +15,9 @@ import { setHome } from '../sky/passes';
 import { P as exP } from '../explore/links.js';
 import { dayLaunches } from './shared.js';
 
+/** who is aboard, by name, the commander first; '' while the list has no names */
+const crewLine = id => { const S = station(id), p = (S && S.people || []).slice().sort((a, b) => (/commander/i.test(b.role || '') ? 1 : 0) - (/commander/i.test(a.role || '') ? 1 : 0)); return p.map(x => x.name).join(', '); };
+
 export default {
   nsSlide(d) {
     const el = this.nsEl; if (!el || !el.animate) return;
@@ -183,14 +186,20 @@ export default {
     const week = (() => {
       const d0 = new Date(st.now); d0.setHours(0, 0, 0, 0); const t0 = d0.getTime(), slot = 3 * 36e5, n = 56, seen = new Set();
       const all = sc === 'Live' ? [...allLaunches(), ...recentLaunches()].map(l => ({ t: Date.parse(l.net), id: 'll:' + l.id })) : E.map(e => ({ t: st.start + e.off * 1000, id: e.id }));
-      const inW = all.filter(x => x.t >= t0 && x.t < t0 + n * slot && !seen.has(x.id) && seen.add(x.id)), cnt = Array(n).fill(0), nowI = (st.now - t0) / slot;
+      const inW = all.filter(x => x.t >= t0 && x.t < t0 + n * slot && !seen.has(x.id) && seen.add(x.id)).sort((a, b) => a.t - b.t), cnt = Array(n).fill(0), nowI = (st.now - t0) / slot;
       inW.forEach(x => cnt[Math.floor((x.t - t0) / slot)]++);
       const lit = nx ? Math.floor((st.start + nx.off * 1000 - t0) / slot) : -1, list = rows.slice(1, 4), shown = new Set([ev.id, nx && nx.id, ...list.map(r => r.id)]);
       const left = inW.filter(x => x.t >= st.now).length;
+      // the week as a plan, for wide windows: every launch under its own day, three to a day and the rest as a number
+      const plan = Array.from({ length: 7 }, (_, k) => { const a = new Date(d0), b = new Date(d0); a.setDate(d0.getDate() + k); b.setDate(d0.getDate() + k + 1); const day = a.toLocaleDateString('en', { weekday: 'long' }), of = inW.filter(x => x.t >= +a && x.t < +b);
+        return { day, more: of.length > 3 ? of.length - 2 : 0, items: of.slice(0, of.length > 3 ? 2 : 3).map(x => { const L = x.id.startsWith('ll:') && launchById(x.id.slice(3)), e = E.find(y => y.id === x.id), firm = !L || ['SEC', 'MIN', 'HR'].includes(L.prec), d = new Date(x.t);
+          return { name: L ? (/unknown|tbd/i.test(L.mission || '') ? String(L.rocket || '').replace(/\s+Block\s*\d+$/i, '') : (/starship/i.test(L.rocket || '') ? eventTitle(L) : L.mission || L.name)) : e ? e.name : '', at: firm ? this.p2(d.getHours()) + ':' + this.p2(d.getMinutes()) : '', cls: nx && x.id === nx.id ? 'nxt' : x.t < st.now ? 'did' : '', pick: () => { const r = rows.find(y => y.id === x.id); if (r && r.pick) r.pick(); else if (L) this.navGo({ tab: 'launches', launch: L.id }, 'Now'); } }; }) }; });
       return { bars: cnt.map((c, i) => ({ cls: i === lit ? 'lit' : c ? (t0 + (i + 1) * slot <= st.now ? 'did' : 'up') : i + 1 <= nowI ? 'past' : '', h: i === lit ? 100 : c ? Math.min(100, 46 + 18 * c) : 0 })),
-        days: Array.from({ length: 7 }, (_, k) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][(d0.getDay() + k) % 7]), nowX: (nowI / n * 100).toFixed(2) + '%', left, total: inW.length, list,
+        days: Array.from({ length: 7 }, (_, k) => { const d = new Date(d0); d.setDate(d0.getDate() + k); return [['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()], d.getDate()]; }), nowX: (nowI / n * 100).toFixed(2) + '%', left, total: inW.length, list, plan,
         more: inW.filter(x => x.t >= st.now && !shown.has(x.id)).length, aria: left + ' launches still to come in the next 7 days, ' + inW.length + ' in all' };
     })();
+    // the day of the next pass in one word: an early one tomorrow is still "tonight" until 4 in the morning
+    const passDay = (() => { if (!LP) return 'tonight'; const d = new Date(LP.rise), h = d.getHours(), dd = Math.round((new Date(d.toDateString()) - new Date(new Date(st.now).toDateString())) / 864e5); return dd === 0 && h >= 12 || dd === 1 && h < 4 ? 'tonight' : dd === 0 ? 'today' : dd === 1 ? 'tomorrow' : d.toLocaleDateString('en', { weekday: 'short' }); })();
     const pt = new Date(st.start + passOff * 1000);
     const leadTxt = ['10 min', '1 h', '1 day'][st.lead], okC = dark ? '#8ff7bf' : '#157a47';
     // every launch you watch (not only this week's), soonest first; a tap opens it here if it's in the strip, else in Launches
@@ -200,7 +209,7 @@ export default {
       return { tag: moved ? 'Moved' : lsc ? (lsc.kind === 'recycle' ? 'Recycled' : 'Scrubbed') : hold ? 'Hold' : ws.cal ? 'In calendar' : 'Watching', name: rk + ' · ' + nm, when: this.dayStr(d) + (firm ? ' · ' + this.p2(d.getHours()) + ':' + this.p2(d.getMinutes()) : ' · NET') + ' · ' + (String(L.site || '').split(',')[0]), cut: e && e.id === ev.id ? cut : '', tagColor: moved || lsc || hold ? (this.props.dark ? '#f0b45a' : '#7a5200') : okC, alerts: n + (n === 1 ? ' alert' : ' alerts') + ' · ' + leadTxt,
         pick: () => { if (e) this.setState({ sel: e.id, skyPreview: false }); else this.navGo({ tab: 'launches', launch: L.id }, 'Now'); } };
     });
-    if (st.passAlert && (sc !== 'Live' || LP)) watchRows.push({ tag: 'Alert on', name: 'ISS pass · tonight', when: this.p2(pt.getHours()) + ':' + this.p2(pt.getMinutes()) + ' · rises ' + Lb.r + ' · ' + Lb.he + '° high', cut: 'pearl', tagColor: okC, alerts: '1 alert · 5 min', pick: () => this.setState({ skyPreview: true, skyLeft: false, skyStart: Date.now(), sel: null }) });
+    if (st.passAlert && (sc !== 'Live' || LP)) watchRows.push({ tag: 'Alert on', name: 'ISS pass · ' + passDay, when: this.p2(pt.getHours()) + ':' + this.p2(pt.getMinutes()) + ' · rises ' + Lb.r + ' · ' + Lb.he + '° high', cut: 'pearl', tagColor: okC, alerts: '1 alert · 5 min', pick: () => this.setState({ skyPreview: true, skyLeft: false, skyStart: Date.now(), sel: null }) });
     // ---------- In orbit ----------
     const tab = st.tab || 'now', tabOrbit = tab === 'orbit', tabLaunches = tab === 'launches', tabExplore = tab === 'explore';
     let rp = null, od = null, orows = [];
@@ -258,7 +267,7 @@ export default {
       Pal: this.lazy.Palette || null, ExploreC: this.lazy.Explore || null, palOpen: !!st.pal, palScope: st.palScope || 'all', closePal: () => this.setState({ pal: false }), palFrom: this.palFrom || null, motionOn: this.motionOn(), openOrbitSearch: () => this.openPal('orbit'),
       openAbout: () => this.openAbout(), ambFromMenu: () => { this.closeMore(); this.enterAmb(); },
       aboutData: st.win !== 'about' ? null : (() => { const la = launchesAt(), c = catalog(), t = ms => new Date(ms).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }); return { launches: la ? 'checked ' + t(Date.parse(la)) : 'not loaded yet', orbits: c ? c.n.toLocaleString('en') + ' craft · elements from ' + t(Date.parse(c.at)) : 'not loaded yet', build: appBuild() || 'this version', mac: /Mac|iPhone|iPad/.test(navigator.platform || '') }; })(),
-      nav: { launches: () => this.navGo({ tab: 'launches' }, 'Now'), watching: () => { try { sessionStorage.setItem('apogee.lview', 'watch'); } catch (e) {} this.navGo({ tab: 'launches' }, 'Now'); }, orbit: () => this.navGo({ tab: 'orbit', osel: 'iss' }, 'Now'), globe: () => this.navGo({ tab: 'orbit', osel: 'none' }, 'Now'), iss: () => this.navGo({ tab: 'explore', path: 'station/iss' }, 'Now'), css: () => this.navGo({ tab: 'explore', path: 'station/tiangong' }, 'Now'), starlink: () => this.navGo({ tab: 'explore', path: 'mission/starlink' }, 'Now') },
+      nav: { launches: () => this.navGo({ tab: 'launches' }, 'Now'), watching: () => { try { sessionStorage.setItem('apogee.lview', 'watch'); } catch (e) {} this.navGo({ tab: 'launches' }, 'Now'); }, results: () => { try { sessionStorage.setItem('apogee.lview', 'res'); } catch (e) {} this.navGo({ tab: 'launches' }, 'Now'); }, orbit: () => this.navGo({ tab: 'orbit', osel: 'iss' }, 'Now'), globe: () => this.navGo({ tab: 'orbit', osel: 'none' }, 'Now'), iss: () => this.navGo({ tab: 'explore', path: 'station/iss' }, 'Now'), css: () => this.navGo({ tab: 'explore', path: 'station/tiangong' }, 'Now'), starlink: () => this.navGo({ tab: 'explore', path: 'mission/starlink' }, 'Now') },
       odMore: (() => { if (!tabOrbit) return null; const id = String(st.osel || ''); if (id.startsWith('L:')) { const L = launchById(id.slice(2)); if (L) return { label: 'Mission page', go: () => this.navGo({ tab: 'launches', launch: L.id }, 'In orbit') }; const A = anyLaunch(id.slice(2)), vp = A && exP.vehicle(A); return vp ? { label: 'About ' + (A.rocket || '').replace(/ Block \d+$/, ''), go: () => this.navGo({ tab: 'explore', path: vp }, 'In orbit') } : null; } const p = exP.stationByOsel(id); return p ? { label: 'About ' + exP.oselLabel(id), go: () => this.navGo({ tab: 'explore', path: p }, 'In orbit') } : null; })(),
       ...this.plateVals(),
       themeRows, homeLabel: home2 ? 'Forget home location' : 'Set home location', homeSub: home2 ? 'Passes stop until you set it again' : 'For passes over you', homeAct: () => { this.closeMore(); if (home2) { setHome(null); this.say('Home forgotten. Passes are off until you set it again.', 2800, 'key'); } else this.homeFlow('key'); },
@@ -331,9 +340,12 @@ export default {
       rows, nslice, nsRef: n => { this.nsEl = n; }, week, watchRows, watchEmpty: !watchRows.length, orbRef: n => { if (!n || n === this.orbEl) return; this.orbSig = ''; this.orbEl = n; }, passTime: (LP && new Date(LP.rise).toDateString() !== new Date().toDateString() && new Date(LP.rise).getHours() >= 6 ? new Date(LP.rise).toLocaleDateString('en', { weekday: 'short' }) + ' ' : '') + this.p2(pt.getHours()) + ':' + this.p2(pt.getMinutes()),
       freshLL: this.ageOf(launchesAt(), 90, launchesSrc()), freshCat: (() => { const c = catalog(); return c ? this.ageOf(c.at, 6 * 60, c.src) : { t: 'orbits not loaded', stale: 'true' }; })(),
       passNeedHome: sc === 'Live' && !home, passNone: sc === 'Live' && !!home && !LP, askHome: () => this.homeFlow(),
-      passHead: (() => { if (!LP) return 'Tonight over home'; const d = new Date(LP.rise), h = d.getHours(), dd = Math.round((new Date(d.toDateString()) - new Date(new Date(st.now).toDateString())) / 864e5); return dd === 0 && h >= 12 || dd === 1 && h < 4 ? 'Tonight over home' : dd <= 1 && h >= 4 && h < 12 ? (dd === 0 ? 'This morning over home' : 'Tomorrow morning over home') : 'Next over home'; })(),
+      passHead: 'Over home \u00b7 ' + passDay,   // short enough to leave room for the key beside it
       passLine: Math.max(1, Math.round(pDur / 60)) + ' min · from ' + Lb.r + ', up to ' + Lb.he + '° in the ' + Lb.h + ', gone ' + Lb.g,
       issLine: (() => { const S = station('iss'); return S ? (S.crew ?? '?') + ' aboard · ' + dockedLine(S) : 'Crew list not loaded'; })(),
+      issCrew: crewLine('iss'), cssCrew: crewLine('css'),
+      flown: recentLaunches().filter(l => ['Success', 'Failure', 'Partial Failure'].includes(l.status)).sort((a, b) => Date.parse(b.net) - Date.parse(a.net)).slice(0, 4).map(l => { const h = Math.max(1, Math.round((st.now - Date.parse(l.net)) / 36e5)), rk = String(l.rocket || '').replace(/\s+Block\s*\d+$/i, '');
+        return { name: /unknown|tbd/i.test(l.mission || '') ? rk : /starship/i.test(l.rocket || '') ? eventTitle(l) : l.mission || l.name, vehicle: rk, rocket: l.rocket, metres: l.rocketStats && l.rocketStats.height, across: l.rocketStats && l.rocketStats.diameter, cut: l.status === 'Success' ? 'lit' : l.status === 'Failure' ? 'rose' : 'amb', out: l.status === 'Success' ? 'Success' : l.status === 'Failure' ? 'Failed' : 'Partly failed', ago: h < 48 ? h + ' h ago' : Math.round(h / 24) + ' days ago', pick: () => this.navGo({ tab: 'launches', launch: l.id }, 'Now') }; }),
       cssLine: (() => { const S = station('css'); return S ? (S.crew ?? '?') + ' aboard · ' + dockedLine(S) : 'Crew list not loaded'; })(), passAlert: st.passAlert ? 'true' : 'false', togglePass: () => this.setState({ passAlert: !st.passAlert }), previewSky: () => this.setState({ skyPreview: true, skyLeft: false, skyStart: Date.now(), sel: null }),
       tabs, note: st.note, swPass: this.swH('pass'), leadChips, beadStyle, leadLand: (bdur * .8).toFixed(2) + 's',
       bodyRef: n => { this.bodyEl = n; }, sideRef: n => { if (!n || n === this.sideEl) return; if (this.sideEl) this.sideEl.removeEventListener('scroll', this.onScroll); this.sideEl = n; n.addEventListener('scroll', this.onScroll, { passive: true }); this.lastSc = null; }, barRef: n => { this.barEl = n; }, barShow: this.barCan ? 'block' : 'none', barNow: st.barNow,

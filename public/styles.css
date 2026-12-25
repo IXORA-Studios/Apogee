@@ -2,7 +2,7 @@
 @font-face{font-family:'Red Hat Display';font-style:normal;font-display:swap;font-weight:400;src:url(fonts/red-hat-display-latin-ext-wght-normal.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}@font-face{font-family:'Red Hat Display';font-style:normal;font-display:swap;font-weight:400;src:url(fonts/red-hat-display-latin-wght-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}@font-face{font-family:'Red Hat Display';font-style:normal;font-display:swap;font-weight:500;src:url(fonts/red-hat-display-latin-ext-wght-normal.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}@font-face{font-family:'Red Hat Display';font-style:normal;font-display:swap;font-weight:500;src:url(fonts/red-hat-display-latin-wght-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}@font-face{font-family:'Red Hat Display';font-style:normal;font-display:swap;font-weight:600;src:url(fonts/red-hat-display-latin-ext-wght-normal.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}@font-face{font-family:'Red Hat Display';font-style:normal;font-display:swap;font-weight:600;src:url(fonts/red-hat-display-latin-wght-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}@font-face{font-family:'Red Hat Display';font-style:normal;font-display:swap;font-weight:700;src:url(fonts/red-hat-display-latin-ext-wght-normal.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}@font-face{font-family:'Red Hat Display';font-style:normal;font-display:swap;font-weight:700;src:url(fonts/red-hat-display-latin-wght-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}@font-face{font-family:'Red Hat Mono';font-style:normal;font-display:swap;font-weight:400;src:url(fonts/red-hat-mono-latin-ext-wght-normal.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}@font-face{font-family:'Red Hat Mono';font-style:normal;font-display:swap;font-weight:400;src:url(fonts/red-hat-mono-latin-wght-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}@font-face{font-family:'Red Hat Mono';font-style:normal;font-display:swap;font-weight:500;src:url(fonts/red-hat-mono-latin-ext-wght-normal.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}@font-face{font-family:'Red Hat Mono';font-style:normal;font-display:swap;font-weight:500;src:url(fonts/red-hat-mono-latin-wght-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}@font-face{font-family:'Red Hat Text';font-style:normal;font-display:swap;font-weight:400;src:url(fonts/red-hat-text-latin-ext-wght-normal.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}@font-face{font-family:'Red Hat Text';font-style:normal;font-display:swap;font-weight:400;src:url(fonts/red-hat-text-latin-wght-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}@font-face{font-family:'Red Hat Text';font-style:normal;font-display:swap;font-weight:500;src:url(fonts/red-hat-text-latin-ext-wght-normal.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}@font-face{font-family:'Red Hat Text';font-style:normal;font-display:swap;font-weight:500;src:url(fonts/red-hat-text-latin-wght-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}@font-face{font-family:'Red Hat Text';font-style:normal;font-display:swap;font-weight:600;src:url(fonts/red-hat-text-latin-ext-wght-normal.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}@font-face{font-family:'Red Hat Text';font-style:normal;font-display:swap;font-weight:600;src:url(fonts/red-hat-text-latin-wght-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 body{margin:0}
 @property --sx{syntax:'<number>';inherits:false;initial-value:0}@property --sy{syntax:'<number>';inherits:false;initial-value:0}@property --hx{syntax:'<number>';inherits:false;initial-value:0}@property --hy{syntax:'<number>';inherits:false;initial-value:0}
-.ap{--ink:#1d2021;--ink2:#4a5053;--q:#454b4e;--blade:#f3f1ec;--well:#e2dfd7;--limbH:124px;--G:88px;font-family:'Red Hat Text',sans-serif;color:var(--ink);background:#ddd9d0;isolation:isolate;height:100vh;height:100dvh;min-height:620px;display:flex;flex-direction:column;position:relative;overflow:hidden;container-type:inline-size}
+.ap{--ink:#1d2021;--ink2:#4a5053;--q:#454b4e;--blade:#f3f1ec;--well:#e2dfd7;--limbH:124px;--G:88px;font-family:'Red Hat Text',sans-serif;color:var(--ink);background:#ddd9d0;isolation:isolate;height:100vh;height:100dvh;min-height:620px;display:flex;flex-direction:column;position:relative;overflow:hidden;container:ap/inline-size}
 .ap.dk{background:#0f1112;--ink:#ece8df;--ink2:#b9b5ad;--q:#a9aeb1;--blade:#1d2021;--well:#0f1112}
 .ap.sky{filter:brightness(.72)}
 .mono{font-family:'Red Hat Mono',monospace;font-size:12px;letter-spacing:.13em;text-transform:uppercase;color:var(--q)}
@@ -462,6 +462,13 @@ body{margin:0}
 .nwrt{flex:none;display:flex;flex-direction:column;align-items:flex-end;font-family:'Red Hat Mono',monospace;font-weight:500;font-size:11px;white-space:nowrap}
 .nwrt span{font-size:10px;letter-spacing:.06em;text-transform:uppercase;margin-top:2px}
 .nwm{font-size:12px;color:var(--ink2);margin-top:8px}
+.nsky{display:flex;gap:14px;align-items:center}.nskyc{position:relative;width:112px;height:72px;flex:0 0 auto;overflow:hidden;border-radius:10px}.nskyc>svg{position:absolute;inset:0;width:100%;height:100%}.nob{display:flex;gap:16px;align-items:center}
+.nempty{font-size:13px;line-height:1.45;color:var(--ink2)}.nempty b{color:var(--ink)}.nempty .key{display:flex;align-items:center;margin-top:12px;font-weight:600;min-height:44px;padding:0 18px}
+.nob .xname.mono{font-size:12px}.nvis{margin-top:6px;color:var(--ink);letter-spacing:.06em}
+/* a watched launch: its name has the line to itself where the tile is narrow, and the tag sits under it */
+.nwrows{container:nwr/inline-size}
+@container nwr (max-width:430px){ .row{position:relative}.row>span:last-child{position:absolute;right:14px;bottom:11px}.row>span:last-child .mono{font-size:11px;letter-spacing:.08em}.row>span:nth-child(2)>span:last-child{margin-right:92px}.nwal{display:none!important} }
+.nwp,.ncrew,.nflown,.nwd i{display:none}.nwd i{font-style:normal}
 /* wide windows: no panel of its own, the tiles float on the page; the slice stands full height beside the stack once
    there is room for both (from 1180 px), above it as a band before that */
 @container (min-width:900px){
@@ -524,12 +531,60 @@ abbr[title]{text-decoration:underline dotted;text-decoration-thickness:1px;text-
   .ap .xcontent.xnow{--pw:clamp(516px, calc(516px + (100cqw - 1440px) * .7), 900px)}
   .ap:not(.ambient) .side.nside{width:calc(var(--pw) - 26px)}
   .side.nside .nslice{flex-basis:clamp(176px, calc(176px + (100cqw - 1440px) * .08), 216px)}
-  .side.nside .nstack{flex:1 1 auto;min-width:0;display:block}
-  .ncols{display:block;columns:2 290px;column-gap:12px}
-  .ncols>*{break-inside:avoid;margin:0 0 12px}
+  .side.nside .nstack{flex:1 1 auto;min-width:0;display:block;padding:2px 4px;container:nst/size}
   .ap:not(.ambient) .side.nside .nfade{left:calc(clamp(176px, calc(176px + (100cqw - 1440px) * .08), 216px) + 10px);width:auto;right:-4px}
 }
-.side.nside.nfit .nfade{display:none!important}
+/* From here on the tiles ask the stack itself how much room there is (nst), in both directions, so they fill it to the slice's foot. */
+@container nst (min-width:1px){ .ncols{display:flex;flex-direction:column;gap:12px} }
+@container nst (min-height:1200px){
+  .ncols{min-height:100%}.nflown{display:block}.nweek,.nhome,.norbit{flex:1 1 auto}
+  .nfl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 4px}
+}
+/* two tiles wide: the week as a plan over the whole width, your sky beside the planet, then what you watch and what has just flown */
+@container nst (min-width:560px){
+  .ncols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:minmax(min-content,1fr) minmax(min-content,1.2fr) auto auto;gap:12px;height:100%;min-height:0}
+  .nweek,.nwatch,.nflown{grid-column:1/-1}
+  .nweek{display:flex;flex-direction:column;position:relative}
+  .nweek .nwl,.nweek .nwr2{display:none}
+  .nweek .nwc{margin-top:-2px}.nweek .nwn{font-size:44px}
+  .nweek .nwm{position:absolute;right:22px;top:64px;margin:0}
+  .nweek .nwb{flex:1 1 44px;height:auto;min-height:44px;max-height:210px}
+  .nweek .nwd{font-size:12px}.nweek .nwd i{display:inline}
+  .nwp{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:0 2px;margin-top:4px}
+  .nwp>div{display:flex;flex-direction:column;gap:2px;min-width:0}
+  .nwi{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:2px;width:100%;min-height:48px;padding:7px 3px 8px;border:0;border-radius:12px;background:none;font:inherit;color:var(--ink);text-align:center;cursor:pointer;transition:background .2s}
+  .nwi:hover{background:rgba(255,255,255,.72)}.dk .nwi:hover{background:rgba(255,255,255,.08)}.nwi:focus-visible,.nfi:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
+  .nwi b{font:600 13px/1.18 'Red Hat Display',sans-serif;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;max-width:100%}
+  .nwi span{font:500 12px/1.2 'Red Hat Mono',monospace;color:var(--q)}
+  .nwi.nxt{background:rgba(63,224,138,.16)}.nwi.nxt b,.nwi.nxt span{color:#0f6338}.dk .nwi.nxt{background:rgba(63,224,138,.1)}.dk .nwi.nxt b,.dk .nwi.nxt span{color:#8ff7bf}.nwi.did{opacity:.6}
+  .nwmore{justify-content:center;font:500 13px 'Red Hat Mono',monospace;color:var(--ink2)}
+  .nhome,.norbit{display:flex;flex-direction:column}.nhome>.ntb,.norbit>.ntb{flex:1 1 auto}
+  .nwrows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.nwal{display:none!important}
+  .nwrows>.row{position:relative}.nwrows>.row>span:last-child{position:absolute;right:14px;bottom:11px}.nwrows>.row>span:last-child .mono{font-size:11px;letter-spacing:.08em}.nwrows>.row>span:nth-child(2)>span:last-child{margin-right:92px}
+  .nempty{display:flex;align-items:center;gap:24px;padding-bottom:4px}.nempty .key{margin:0;flex:none}
+}
+@container nst (min-width:560px) and (max-height:899.9px){ .nwp .nwi:nth-child(3):not(.nwmore){display:none} }
+/* tall enough: the sky and the planet become pictures over their words. The planet takes what the words and the other tiles leave */
+@container nst (min-width:560px) and (min-height:900px){
+  .nhome>.ntb{display:flex;flex-direction:column}.nhome>.ntb>button{align-self:flex-start}
+  .nsky{flex:1 1 auto;flex-direction:column;align-items:stretch;gap:12px}
+  .nskyc{width:100%;height:auto;flex:1 1 104px;min-height:104px;max-height:320px}
+  .nob{flex-direction:column;align-items:stretch;justify-content:space-between;gap:14px}
+  .nob .orb{flex:1 1 100px;width:auto;height:auto;min-height:100px;max-height:236px;aspect-ratio:1;align-self:center;margin:4px 0 2px}
+  .nob .orb canvas{left:4%;top:4%;width:92%;height:92%}.nob .orb .ob{inset:-7.7%;width:115.4%;height:115.4%}
+  .nob>div{flex:0 0 auto!important}
+}
+@container nst (min-width:560px) and (min-height:980px){ .ncrew{display:block;font-size:13px;line-height:1.4;color:var(--ink2);margin-top:5px} }
+@container nst (min-width:560px) and (min-height:1200px){ .nfl{grid-template-columns:repeat(4,minmax(0,1fr))} }
+/* the last flights: their rockets to one scale, standing on one floor */
+.nfl{border-bottom:3px solid #141617;box-shadow:0 1px 0 rgba(255,255,255,.8);margin-bottom:2px}.dk .nfl{border-bottom-color:rgba(236,232,223,.22);box-shadow:none}
+.nfi{display:flex;align-items:flex-end;gap:8px;min-width:0;padding:6px 6px 0 2px;border:0;border-radius:12px 12px 0 0;background:none;font:inherit;color:var(--ink);text-align:left;cursor:pointer;transition:background .2s}
+.nfi:hover{background:linear-gradient(0deg,rgba(255,255,255,.72),rgba(255,255,255,0))}.dk .nfi:hover{background:linear-gradient(0deg,rgba(255,255,255,.08),rgba(255,255,255,0))}
+.nout{width:30px;height:124px;flex:none;display:block}
+.nfn{min-width:0;display:flex;flex-direction:column;gap:1px;font-size:12px;line-height:1.3;color:var(--ink2);padding-bottom:9px}
+.nfn>b{font:600 14px/1.18 'Red Hat Display',sans-serif;color:var(--ink);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;margin-bottom:1px}
+.nfo{display:flex;align-items:center;gap:6px;color:var(--ink)}.nfo .seam{width:4px;height:12px;flex:none}
+.nfade{transition:opacity .25s}.side.nside.nfit .nfade{opacity:0}
 @container (min-width:1440px){ .side.nside .nsr{max-height:none} }
 /* ---------- The frost under the top (Dec 2026, round 7 pick) ----------
    Content that scrolls up under the top edge of a page, or of a side column, passes through the same frost as the foot of
@@ -542,7 +597,7 @@ abbr[title]{text-decoration:underline dotted;text-decoration-thickness:1px;text-
   .dk .body::before,.ap.dk .body::before{background:linear-gradient(0deg,rgba(20,22,23,0),rgba(20,22,23,.55) 80%)}
   .body[data-scd]::before{opacity:1;-webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3)}
 }
-@container (min-width:900px){
+@container ap (min-width:900px){
   .lmain::before,.lside::before,.xwrap::before,.sidein::before{content:"";display:block;position:sticky;top:0;flex:0 0 auto;height:80px;margin-bottom:-80px;z-index:3;pointer-events:none;opacity:0;transition:opacity .25s;
     background:linear-gradient(0deg,rgba(243,241,236,0),rgba(243,241,236,.55) 80%);
     -webkit-mask-image:linear-gradient(0deg,transparent,#000 62%);mask-image:linear-gradient(0deg,transparent,#000 62%)}
@@ -552,7 +607,7 @@ abbr[title]{text-decoration:underline dotted;text-decoration-thickness:1px;text-
   .ap.dk .lmain::before,.ap.dk .lside::before,.ap.dk .xwrap::before,.ap.dk .sidein::before{background:linear-gradient(0deg,rgba(20,22,23,0),rgba(20,22,23,.55) 80%)}
   .lmain[data-scd]::before,.lside[data-scd]::before,.xwrap[data-scd]::before,.sidein[data-scd]::before{opacity:1;-webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3)}
 }
-@container (min-width:1440px){.side.nside .sidein.nstack::before{margin-bottom:-80px}}
+@container ap (min-width:1440px){.side.nside .sidein.nstack::before{margin-bottom:-80px}}
 .ambient .body::before{display:none}
 /* Reduced transparency, no-backdrop, and low-power fallback: reuse .gt's existing opaque fill with no blur */
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){

@@ -136,7 +136,7 @@ export class Logic extends Component {
     if (pp.scenario !== this.props.scenario) { this.setState({ start: Date.now(), now: Date.now(), sel: null, skyPreview: false, skyLeft: false, movedSeen: false, skyStart: Date.now() }); return; }
     this.mDirty = true; this.kick(); this.queueLimb(); this.paintSky(); this.placeDoor(); this.setTitle();
     // the frost at the stack's foot only where something runs under it
-    { const sc = this.sideEl, sd = sc && sc.isConnected && sc.closest('.side'); if (sd) { const fits = sc.scrollHeight <= sc.clientHeight + 2; if (sd.classList.contains('nfit') !== fits) sd.classList.toggle('nfit', fits); } }
+    { const sc = this.sideEl, sd = sc && sc.isConnected && sc.closest('.side'); if (sd) { const fits = sc.scrollHeight - sc.scrollTop <= sc.clientHeight + 2; /* nothing (more) below: no fade over the last tile */ if (sd.classList.contains('nfit') !== fits) sd.classList.toggle('nfit', fits); } }
     const el = this.cdEl; if (!el || !el.querySelectorAll) return;
     const cur = Array.from(el.querySelectorAll('[data-k]')).map(s => s.textContent).join('|');
     const prev = this.prevDigits ? this.prevDigits.split('|') : null; this.prevDigits = cur;
