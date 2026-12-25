@@ -24,7 +24,7 @@ export function startUpdates() {
 function maybeReload() {
   if (!waitingReload) return;
   const idle = Date.now() - lastInput > 90e3, busy = !!document.fullscreenElement || document.querySelector('.ap.sky, .ap.ambient');
-  if (document.visibilityState === 'hidden' || (idle && !busy)) location.reload();
+  if (document.visibilityState === 'hidden' || (idle && !busy)) { try { sessionStorage.setItem('apogee.quiet', '1'); } catch { /* fine */ } location.reload(); }   // nobody asked for this reload: no start animation
 }
 
 // "Install Apogee": the browser's own install, offered when it is possible

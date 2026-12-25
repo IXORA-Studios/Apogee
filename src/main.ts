@@ -9,6 +9,7 @@ import { isDark, onTheme } from './theme';
 import { installSound } from './sound/engine';
 import { installReports, reportBug, setBuild } from './report';
 import { appBuild } from './app-update';
+import { opened } from './boot/opened.js';
 
 type Props = Record<string, unknown>;
 
@@ -35,13 +36,13 @@ function readProps(): Props {
   return p;
 }
 
-loadLaunches();
-loadStations();
+/** settles when the first launch data has arrived, or couldn't */
+export const ready = Promise.allSettled([loadLaunches(), loadStations()]);
 // every satellite's orbit (about 1 MB) is only needed for the globe, search, passes and Explore's constellation pages:
 // fetch it at once on In orbit, once Now has painted on Now, and wait until needed on Launches and Explore
 const initialTab = readProps().tab;
 if (initialTab === 'In orbit' || location.hash.startsWith('#orbit')) needCatalog();
-else if (initialTab === 'Now') (window.requestIdleCallback || ((f: () => void) => setTimeout(f, 1200)))(() => needCatalog(), { timeout: 2500 });
+else if (initialTab === 'Now') opened.then(() => (window.requestIdleCallback || ((f: () => void) => setTimeout(f, 1200)))(() => needCatalog(), { timeout: 2500 }));
 startUpdates();
 installSound();
 installReports();
@@ -61,7 +62,6 @@ class Boundary extends Component<Props, { err: string | null }> {
 }
 
 const root = document.getElementById('app')!;
-root.textContent = '';   // the loading line from index.html
 const draw = () => render(h(Boundary as any, readProps()), root);
 draw();
 onTheme(draw);
