@@ -8,7 +8,7 @@ import { readWatch } from './sky/launches';
 export class Main extends Logic {
   render() {
     const v = this.renderVals();
-    this.sndNow = { sheetOpen: v.sheetOpen, moreOpen: v.moreOpen, sndOpen: v.sndOpen, helpOpen: v.helpOpen, ambientOn: v.ambientOn, ld: v.ld, sndHero: v.sndHero, osel: this.state.osel, tab: this.state.tab, watchN: Object.keys(readWatch()).length };
+    this.sndNow = { plateOn: v.moreExpanded, helpOpen: v.helpOpen, ambientOn: v.ambientOn, ld: v.ld, sndHero: v.sndHero, osel: this.state.osel, tab: this.state.tab, watchN: Object.keys(readWatch()).length };
     return template(v);
   }
   componentDidUpdate(pp, ps) {

@@ -27,8 +27,8 @@ function checkLaunchScrub(key) {
 
 export function cues(prev, cur) {
   if (!prev || !cur) return;
-  // sheets, menus, ambient view
-  for (const k of ['sheetOpen', 'moreOpen', 'sndOpen', 'helpOpen']) if (!!prev[k] !== !!cur[k]) uiSound(cur[k] ? 'open' : 'close');
+  // windows, the menu, ambient view (a menu that turns into its window makes no second sound; other windows speak for themselves, Pane.js)
+  for (const k of ['plateOn', 'helpOpen']) if (!!prev[k] !== !!cur[k]) uiSound(cur[k] ? 'open' : 'close');
   if (!!prev.ambientOn !== !!cur.ambientOn) sting('whoosh');
   // watching a launch: the seal
   if (cur.watchN > prev.watchN) sting('seal');
