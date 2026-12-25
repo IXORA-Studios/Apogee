@@ -1,5 +1,5 @@
 // How Apogee starts. index.html paints a closed bud on slate before anything else has loaded, so nothing of the app can flash.
-// Behind it the app loads and is drawn once; then light shoots into the bud, the flower opens, its light runs on into the lit
+// Light travels towards it while the app loads behind it and is drawn once (plain CSS, so it never stops); then the light shoots into the bud, the flower opens, its light runs on into the lit
 // seam under the current page's tab, and the app comes out of the haze from there. If the app needs longer, the flower stays
 // awake until it is ready. ?boot=0 leaves all of it out.
 import { open } from './opened.js';
@@ -35,7 +35,7 @@ function handoff(stop) {
 
 /** S2, the flat mark: for devices without WebGL 2, or where the 3D flower isn't ready in time */
 async function flat(ready) {
-  box.classList.add('flat'); const svg = box.querySelector('svg'), K = springs(); let s = 0, last = performance.now(), on = true, done = false; svg.style.opacity = '1';
+  box.classList.add('flat', 'woke'); const svg = box.querySelector('svg'), K = springs(); let s = 0, last = performance.now(), on = true, done = false; svg.style.opacity = '1';
   const tick = now => { if (!on) return; const dt = Math.min(.05, (now - last) / 1000); last = now; s += dt; const k = K.step(dt, s - .15); drawMark(svg, K.at(-2.35 - 3.6 * (1 - ss(s, .1, 1.05)) + (s > 1.05 && !done ? .5 * Math.sin((s - 1.05) * 1.6) : 0)), mix(CORE.slats, CORE.flower, k)); requestAnimationFrame(tick); }; requestAnimationFrame(tick);
   await Promise.all([ready, wait(1150)]); done = true; await handoff(() => { on = false; });
 }
@@ -44,14 +44,17 @@ async function start() {
   let stage = null, life = null; const dark = document.documentElement.classList.contains('bdk');
   const bloom = calm ? Promise.resolve(null) : import('./spear.js').then(({ Stage }) => new Promise(ok => {
     const cv = box.querySelector('canvas'), W = box.clientWidth, H = box.clientHeight, low = Math.min(W, H) < 700 || (/** @type {any} */ (navigator).deviceMemory || 8) <= 4;
-    stage = new Stage(cv, { form: 'spear', seed: 1234, lit: 1, W, H, low, slate: 1024, manual: true, cap: low ? 1.5e6 : 2.6e6, views: [{ x: 0, y: 0, w: W, h: H, half: H > W ? 250 : 215, dark: dark ? 1 : 0 }], ready: l => { l.kind = 'short'; l.zoom = .8; ok(l); }, fail: () => ok(null) });
+    stage = new Stage(cv, { form: 'spear', seed: 1234, lit: 1, W, H, low, slate: 1024, manual: true, cap: low ? 1.5e6 : 2.6e6, views: [{ x: 0, y: 0, w: W, h: H, half: H > W ? 250 : 215, dark: dark ? 1 : 0 }], ready: l => { l.kind = 'short'; l.zoom = .8; performance.mark('start:flower'); ok(l); }, fail: () => ok(null) });
   })).catch(() => null);
-  await frame(); const app = await import('../main'); await frame(); await frame();   // the app is drawn while the bud still stands, so the wake runs undisturbed
+  await frame(); const app = await import('../main'); performance.mark('start:app'); await frame(); await frame();   // the app is drawn while the bud still stands, so the wake runs undisturbed
   const ready = appReady(app); let skip = false; const hurry = () => { skip = true; }; addEventListener('pointerdown', hurry, { once: true }); addEventListener('keydown', hurry, { once: true });
   if (calm) { await ready; box.classList.add('fade'); await wait(260); return finish(); }
   life = await Promise.race([bloom, wait(FLAT_AFTER).then(() => null)]);
   if (!life) { if (stage) { try { stage.stop(); } catch { /* fine */ } } await flat(ready); return finish(); }
-  life.play('short'); let there = false; ready.then(() => { there = true; }); const t = performance.now();
+  performance.mark('start:wake'); life.play('short');
+  { // the flower's own ray goes on from where the travelling one has got to
+    const r = box.querySelector('.ray').getBoundingClientRect(), W = box.clientWidth, H = box.clientHeight, unit = Math.min(W, H) / 2 / ((H > W ? 250 : 215) * .8), u = Math.max(30, Math.min(390, (r.top - H / 2) / unit)); life.edge = u; life.by = -u; box.classList.add('woke'); }
+  let there = false; ready.then(() => { there = true; }); const t = performance.now();
   while (!(there && (skip && life.t > .7 || life.t > 1.3 || life.mode === 'awake' || performance.now() - t > 6000))) await frame();
   await handoff(() => { stage.frozen = true; }); finish(); try { stage.stop(); } catch { /* fine */ }
 }
