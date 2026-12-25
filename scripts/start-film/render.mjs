@@ -22,3 +22,11 @@ if (what === 'draw') {
     console.log(name, new Date().toISOString().slice(11, 19)); await p.close(); }
   await b.close(); srv.close();
 }
+if (what === 'pack') {
+  // H.264 plays everywhere; HEVC is about half the size and is taken where the device can play it (every iPhone, many computers).
+  // The light stone is rougher and costs three times as much for the same quality; a little less of it can't be seen (compared by eye at full size)
+  for (const [name, W, H, , dark] of FILMS) { const dir = `${work}/${name}`, more = dark ? 0 : 4, V = `scale=${W}:${H}:flags=lanczos:out_color_matrix=bt709:out_range=tv,format=yuv420p`, pack = (file, ...a) => execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', FPS, '-i', `${dir}/%03d.jpg`, '-vf', V, ...a, ...BT, '-movflags', '+faststart', '-an', out + file].map(String));
+    pack(`${name}.mp4`, '-c:v', 'libx264', '-preset', 'slower', '-crf', 22 + more, '-x264-params', 'aq-mode=3:aq-strength=1.2:deblock=-1,-1:keyint=300', '-profile:v', 'high');
+    pack(`${name}.hevc.mp4`, '-c:v', 'libx265', '-preset', 'slow', '-crf', 21 + more, '-x265-params', 'log-level=error:keyint=300:aq-mode=3', '-tag:v', 'hvc1');
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', `${dir}/bud.jpg`, '-vf', `scale=${W}:${H}:flags=lanczos`, '-c:v', 'libwebp', '-quality', '82', '-compression_level', '6', `${out}${name}.webp`]); console.log(name, new Date().toISOString().slice(11, 19)); }
+}
