@@ -1,7 +1,9 @@
 // How Apogee starts. index.html paints a closed bud on slate before anything else has loaded, so nothing of the app can flash.
-// Light travels towards it while the app loads behind it and is drawn once (plain CSS, so it never stops); then the light shoots into the bud, the flower opens, its light runs on into the lit
-// seam under the current page's tab, and the app comes out of the haze from there. If the app needs longer, the flower stays
-// awake until it is ready. ?boot=0 leaves all of it out.
+// Light travels towards it while the app loads behind it and is drawn once (plain CSS, so it never stops); then the light shoots
+// into the bud, the flower opens, its light runs on into the lit seam under the current page's tab, and the app comes out of the
+// haze from there. If the app needs longer, the light round the open flower keeps beating. ?boot=0 leaves all of it out.
+// The flower is a short film (public/start, made by scripts/start-film), not live 3D: getting the 3D ready froze the whole
+// screen for a second or more. Where a film can't play by itself (a phone saving power), the flat mark opens instead.
 import { open } from './opened.js';
 import { flower, mix, CORE } from './flower.js';
 import { drawMark, springs } from './Loader.js';
@@ -9,7 +11,7 @@ import { drawMark, springs } from './Loader.js';
 const box = document.getElementById('boot'), q = new URLSearchParams(location.search), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const ss = (x, a, b) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); }, frame = () => new Promise(r => { requestAnimationFrame(r); }), wait = ms => new Promise(r => { setTimeout(r, ms); });
 let quiet = q.get('boot') === '0'; try { quiet ||= !!sessionStorage.getItem('apogee.quiet'); sessionStorage.removeItem('apogee.quiet'); } catch { /* fine */ }
-const MAX = 9000, FLAT_AFTER = 2600;   // ms: longest the start may wait for the data, and for the 3D flower once the app is there
+const MAX = 9000, FLAT_AFTER = 1500;   // ms: longest the start may wait for the data, and for the film once the app is there
 
 function finish() { box?.remove(); document.documentElement.classList.remove('booting'); open(); }
 const bar = c => document.querySelector('meta[name="theme-color"]')?.setAttribute('content', c);
@@ -33,30 +35,30 @@ function handoff(stop) {
     if (s < 1) requestAnimationFrame(tick); else { top.remove(); ok(undefined); } }; requestAnimationFrame(tick); });
 }
 
-/** S2, the flat mark: for devices without WebGL 2, or where the 3D flower isn't ready in time */
+/** S2, the flat mark: where the film can't play or isn't there in time */
 async function flat(ready) {
   box.classList.add('flat', 'woke'); const svg = box.querySelector('svg'), K = springs(); let s = 0, last = performance.now(), on = true, done = false; svg.style.opacity = '1';
   const tick = now => { if (!on) return; const dt = Math.min(.05, (now - last) / 1000); last = now; s += dt; const k = K.step(dt, s - .15); drawMark(svg, K.at(-2.35 - 3.6 * (1 - ss(s, .1, 1.05)) + (s > 1.05 && !done ? .5 * Math.sin((s - 1.05) * 1.6) : 0)), mix(CORE.slats, CORE.flower, k)); requestAnimationFrame(tick); }; requestAnimationFrame(tick);
   await Promise.all([ready, wait(1150)]); done = true; await handoff(() => { on = false; });
 }
 
+/** the film for this screen, fetched whole: Safari can't play one in pieces from the offline cache */
+async function film() {
+  const v = box.querySelector('video'), r = await fetch(`start/${innerHeight > innerWidth ? 'tall' : 'wide'}-${document.documentElement.classList.contains('bdk') ? 'dark' : 'light'}.mp4`); if (!r.ok) return null;
+  v.muted = true; v.src = URL.createObjectURL(await r.blob()); v.load(); await new Promise((ok, no) => { v.oncanplaythrough = ok; v.onerror = no; }); performance.mark('start:film'); return v;
+}
+
 async function start() {
-  let stage = null, life = null; const dark = document.documentElement.classList.contains('bdk');
-  const bloom = calm ? Promise.resolve(null) : import('./spear.js').then(({ Stage }) => new Promise(ok => {
-    const cv = box.querySelector('canvas'), W = box.clientWidth, H = box.clientHeight, low = Math.min(W, H) < 700 || (/** @type {any} */ (navigator).deviceMemory || 8) <= 4;
-    stage = new Stage(cv, { form: 'spear', seed: 1234, lit: 1, W, H, low, slate: 1024, manual: true, cap: low ? 1.5e6 : 2.6e6, views: [{ x: 0, y: 0, w: W, h: H, half: H > W ? 250 : 215, dark: dark ? 1 : 0 }], ready: l => { l.kind = 'short'; l.zoom = .8; performance.mark('start:flower'); ok(l); }, fail: () => ok(null) });
-  })).catch(() => null);
-  await frame(); const app = await import('../main'); performance.mark('start:app'); await frame(); await frame();   // the app is drawn while the bud still stands, so the wake runs undisturbed
+  const bloom = calm ? Promise.resolve(null) : film().catch(() => null);
+  await frame(); const app = await import('../main'); performance.mark('start:app'); await frame(); await frame();   // the app is drawn while the light is still on its way, so the flower opens undisturbed
   const ready = appReady(app); let skip = false; const hurry = () => { skip = true; }; addEventListener('pointerdown', hurry, { once: true }); addEventListener('keydown', hurry, { once: true });
   if (calm) { await ready; box.classList.add('fade'); await wait(260); return finish(); }
-  life = await Promise.race([bloom, wait(FLAT_AFTER).then(() => null)]);
-  if (!life) { if (stage) { try { stage.stop(); } catch { /* fine */ } } await flat(ready); return finish(); }
-  performance.mark('start:wake'); life.play('short');
-  { // the flower's own ray goes on from where the travelling one has got to
-    const r = box.querySelector('.ray').getBoundingClientRect(), W = box.clientWidth, H = box.clientHeight, unit = Math.min(W, H) / 2 / ((H > W ? 250 : 215) * .8), u = Math.max(30, Math.min(390, (r.top - H / 2) / unit)); life.edge = u; life.by = -u; box.classList.add('woke'); }
-  let there = false; ready.then(() => { there = true; }); const t = performance.now();
-  while (!(there && (skip && life.t > .7 || life.t > 1.3 || life.mode === 'awake' || performance.now() - t > 6000))) await frame();
-  await handoff(() => { stage.frozen = true; }); finish(); try { stage.stop(); } catch { /* fine */ }
+  const v = await Promise.race([bloom, wait(FLAT_AFTER).then(() => null)]); let on = false;
+  if (v) { performance.mark('start:wake'); box.classList.add('hit'); await wait(110); on = await Promise.race([v.play().then(() => true, () => false), wait(600).then(() => false)]); }
+  if (!on) { await flat(ready); return finish(); }
+  v.style.opacity = '1'; box.classList.add('woke'); let there = false; ready.then(() => { there = true; });
+  while (!(there && (v.currentTime > (skip ? .6 : 1.12) || v.ended))) { if (v.ended) box.classList.add('wait'); await frame(); }
+  await handoff(); finish(); URL.revokeObjectURL(v.src);
 }
 if (!box || quiet) { import('../main').then(({ ready }) => (box ? Promise.race([ready, wait(1500)]).then(() => { box.classList.add('fade'); return wait(200); }) : 0)).finally(finish); }
 else start().catch(e => { console.error('Apogee start:', e); finish(); if (!document.getElementById('app')?.childElementCount) import('../main').catch(() => {}); });
