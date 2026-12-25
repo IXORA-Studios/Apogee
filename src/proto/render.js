@@ -50,7 +50,7 @@ export default {
     const passOff = st.skyPreview || sc.startsWith('ISS') ? 236 : LP ? (LP.rise - (liveSky ? st.skyStart : st.start)) / 1000 : 6 * H + 720;
     const sky = (sc.startsWith('ISS') || st.skyPreview || liveSky) && !st.skyLeft;
     const Lb = this.passLabels();
-    const dark = !!this.props.dark || sky, ambient = !!this.props.ambient || st.amb;
+    const dark = !!this.props.dark || sky || (!!st.deepHall && st.tab === 'explore'), ambient = !!this.props.ambient || st.amb;
     const E = live0 || [
       { id: 'ss', name: 'Flight test', vehicle: 'Starship', site: 'Starbase, Texas', pad: 'STARBASE', lat: 25.997, lon: -97.157, tz: -6, tzn: 'CST', glyph: 'ic-rocket', off: S[0] },
       { id: 'f9', name: 'Starlink group', vehicle: 'Falcon 9', site: 'Cape Canaveral SLC-40', pad: 'CAPE CANAVERAL', lat: 28.56, lon: -80.58, tz: -5, tzn: 'EST', glyph: 'ic-rocket', off: 2 * D + 19 * H },
@@ -295,7 +295,7 @@ export default {
       openPath: (id, from) => this.openPath(id, from),
       ldPath: () => { const w = readWatch(), L = dayLaunches().find(x => w[x.id] && launchDayOn(x)); if (L) this.openPath(L.id); },
       ldHide: () => { const w = readWatch(), L = dayLaunches().find(x => w[x.id] && launchDayOn(x)); if (L) this.setState({ ldOff: L.id }); },
-      tabNow: !tabOrbit && !tabLaunches && !tabExplore, tabOrbit, tabLaunches, tabExplore, sayFn: this.sayFn || (this.sayFn = t => this.say(t)), darkOn: !!this.props.dark, od: od || { facts: [], chips: [] }, rp, rpEpoch: st.rpEpoch || 0,
+      tabNow: !tabOrbit && !tabLaunches && !tabExplore, tabOrbit, tabLaunches, tabExplore, onDeep: this.onDeep || (this.onDeep = on => { if (!!this.state.deepHall !== !!on) this.setState({ deepHall: !!on }); }), sayFn: this.sayFn || (this.sayFn = t => this.say(t)), darkOn: !!this.props.dark, od: od || { facts: [], chips: [] }, rp, rpEpoch: st.rpEpoch || 0,
       splitAsk: st.splitAsk && !st.closeOn ? { home: (() => { const L = this.lpSel(); return L && L.l && L.l.boosters && L.l.boosters[0] && L.l.boosters[0].landing && /catch|\bol[mp]\b|tower|launch mount/i.test((L.l.boosters[0].landing.kindAbbr || '') + ' ' + (L.l.boosters[0].landing.whereAbbr || '') + ' ' + (L.l.boosters[0].landing.where || '')) ? 'back to the tower' : 'down to the sea'; })(),
         yes: this.splitYes || (this.splitYes = () => { const id = this.state.splitAsk; (this.splitAsked = this.splitAsked || {})[id] = true; this.setState({ splitAsk: null }); this.openClose({ split: true }); }),
         no: this.splitNo || (this.splitNo = () => { (this.splitAsked = this.splitAsked || {})[this.state.splitAsk] = true; this.setState({ splitAsk: null }); }) } : null, orows, oUtc: this.p2(new Date().getUTCHours()) + ':' + this.p2(new Date().getUTCMinutes()),

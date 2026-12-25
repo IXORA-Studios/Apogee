@@ -12,6 +12,7 @@ import { launchById } from '../sky/launches';
 import { needCatalog } from '../sky/catalog';
 import { getHome } from '../sky/passes';
 import { logo, hasLogo, hasMark, monogram, LOGO } from './logos.js';
+import { Halls, hallsWork } from './halls/Halls.js';
 import { companyFlights, flightsOf, onArchive, archiveIndex } from '../launch/archive.js';
 // @ts-ignore plain JS shared with the data job
 import { shortRocket } from '../launch/ics.mjs';
@@ -39,7 +40,11 @@ const parse = () => { const m = location.hash.match(/^#explore\/?(.*)$/); return
 function distKm(a, b) { const r = Math.PI / 180, h = Math.sin((b.lat - a.lat) * r / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin((b.lon - a.lon) * r / 2) ** 2; return 12742 * Math.asin(Math.sqrt(h)); }
 
 export class Explore extends Component {
-  constructor(p) { super(p); this.state = { path: parse(), tick: 0 }; }
+  constructor(p) {
+    super(p); this.state = { path: parse(), tick: 0 };
+    this.onDeep = on => this.props.onDeep && this.props.onDeep(on); this.onOpen = p2 => this.open(p2); this.onFlat = () => this.setState({ flat: true });
+    this.onHall = (p2, push) => { setHash(explorePath(p2), push); if (p2 !== this.state.path) this.setState({ path: p2 }); };
+  }
   componentDidMount() {
     loadFleet();
     loadSatCounts();
@@ -55,6 +60,8 @@ export class Explore extends Component {
   top() { const sc = this.scroller(); if (sc) sc.scrollTop = 0; }
   scroller() { const el = this.el; if (!el) return null; return el.scrollHeight > el.clientHeight + 2 && getComputedStyle(el).overflowY !== 'visible' ? el : el.closest('.body'); }
   open(path) { setHash(explorePath(path), true); this.setState({ path }); this.top(); }
+  // the first page: the Gate and the halls, or the shelves where a device can't draw them
+  stage() { const p = this.state.path; return (!p || p.startsWith('hall/')) && !this.state.flat && hallsWork(); }
   link(path, label, cls = '') { return path ? html`<a class="xlink ${cls}" href=${explorePath(path)} onClick=${e => { e.preventDefault(); this.open(path); }}>${label}</a>` : label; }
 
   // ------------------------------------------------------------ pieces
@@ -335,8 +342,9 @@ export class Explore extends Component {
 
   render() {
     const path = this.state.path || '', parts = path.split('/');
+    if (this.stage()) return html`<${Halls} path=${path} dark=${!!this.props.dark} onDeep=${this.onDeep} onRoute=${this.onHall} onOpen=${this.onOpen} onFail=${this.onFlat} />`;
     let body;
-    if (!path) body = this.hub();
+    if (!path || path.startsWith('hall')) body = this.hub();
     else if (parts.length === 1 && SHELVES.some(s => s.id === parts[0])) body = this.shelfPage(parts[0]);
     else { const o = get(parts[0], parts.slice(1).join('/')); body = o ? this.page(o) : html`<div class="xhub"><button class="lback" onClick=${() => this.open('')}><svg width="18" height="18" aria-hidden="true" style="transform:rotate(90deg)"><use href="#ic-chev"></use></svg>Explore</button><div class="lempty"><span class="sunk lsock"><svg width="22" height="22" aria-hidden="true"><use href="#ic-search"></use></svg></span><div class="lemt">Nothing here yet</div><div class="lemd">This page needs data that hasn’t loaded, or the link is old. Search finds it if it exists.</div><button class="raised key" data-lit="1" onClick=${() => openSearch('explore')}>Search Explore</button></div></div>`; }
     return html`<div class="xwrap" ref=${n => (this.el = n)}>${body}</div>`;

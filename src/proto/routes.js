@@ -18,7 +18,7 @@ export default {
     if (sec) {
       let sub = '';
       if (tab === 'orbit') { const id = String(this.state.osel || ''); const o = id && id !== 'none' && !id.startsWith('L:') && !id.startsWith('g:') && id !== 'stl' && (this.OB || []).find(x => x.id === id); sub = o ? o.name : ''; }
-      else if ((tab === 'launches' && location.hash.startsWith('#launch/')) || (tab === 'explore' && location.hash.length > 9)) { const hs = this.rootEl ? [...this.rootEl.querySelectorAll('.lmain h1, .lside h1, .xwrap h1')] : []; const h = hs.find(e => e.offsetParent !== null && e.textContent.trim()); sub = h ? h.textContent.trim().replace(/\s+/g, ' ') : ''; }
+      else if ((tab === 'launches' && location.hash.startsWith('#launch/')) || (tab === 'explore' && location.hash.length > 9)) { const hs = this.rootEl ? [...this.rootEl.querySelectorAll('.lmain h1, .lside h1, .xwrap h1, .xh .h-pn h1')] : []; const h = hs.find(e => e.offsetParent !== null && e.textContent.trim() && getComputedStyle(e).visibility !== 'hidden'); sub = h ? h.textContent.trim().replace(/\s+/g, ' ') : ''; }
       t = (sub && sub !== sec ? sub + ' \u00b7 ' : '') + sec + ' \u00b7 Apogee';
     }
     if (document.title !== t) document.title = t;
