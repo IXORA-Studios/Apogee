@@ -269,14 +269,14 @@ export function missionStops(missions, now = Date.now()) {
 
 // ---------------------------------------------------------------- Makers
 
-function ownerOfRocket(fam, member, vehicles) {
+export function ownerOfRocket(fam, member, vehicles) {
   const veh = findCatalogueVehicleForMember(member, vehicles);
   if (veh && typeof veh.co === 'string' && veh.co.trim()) return veh.co.trim();
   if (Array.isArray(fam?.co) && typeof fam.co[0] === 'string' && fam.co[0].trim()) return fam.co[0].trim();
   return null;
 }
 
-function rocketsOfMaker(companyId, families, vehicles) {
+export function rocketsOfMaker(companyId, families, vehicles) {
   const seen = new Map();
   for (const fam of Array.isArray(families) ? families : []) {
     if (!fam || typeof fam !== 'object' || !fam.id) continue;

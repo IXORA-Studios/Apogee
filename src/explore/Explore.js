@@ -12,7 +12,7 @@ import { launchById } from '../sky/launches';
 import { needCatalog } from '../sky/catalog';
 import { getHome } from '../sky/passes';
 import { logo, hasLogo, hasMark, monogram, LOGO } from './logos.js';
-import { Halls, hallsWork } from './halls/Halls.js';
+import { Halls, hallsWork, hallPlace } from './halls/Halls.js';
 import { companyFlights, flightsOf, onArchive, archiveIndex } from '../launch/archive.js';
 // @ts-ignore plain JS shared with the data job
 import { shortRocket } from '../launch/ics.mjs';
@@ -52,7 +52,8 @@ export class Explore extends Component {
     this.offA = onArchive(() => this.setState({ tick: this.state.tick + 1 }));
     this.onPop = () => { if (/^#explore/.test(location.hash)) { const p = parse(); if (p !== this.state.path) { this.setState({ path: p }); this.top(); } } };
     addEventListener('popstate', this.onPop); addEventListener('hashchange', this.onPop);
-    this.offR = onRoute(this.onPop);
+    // found by the search while the halls are on the screen: walk to where it stands
+    this.offR = onRoute(() => { const at = this.stage() && hallPlace(parse()); if (at) { setHash(explorePath(at)); this.setState({ path: at }); } else this.onPop(); });
     // live numbers (Voyager's distance moves a step a minute, "in 2 h 5 min" too): a redraw every 20 s is plenty, none when hidden
     this.iv = setInterval(() => { if (!document.hidden) this.setState({ tick: this.state.tick + 1 }); }, 20000);
   }

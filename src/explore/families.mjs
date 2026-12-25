@@ -313,6 +313,13 @@ export function familyOfRocket(name) {
   if (typeof name !== 'string') return null;
   const raw = name.trim();
   if (!raw) return null;
+  // the same few hundred names are asked for again and again (every rocket in the halls against every launch): look each up once
+  let hit = SEEN.get(raw);
+  if (!hit) { hit = Object.freeze(findFamily(raw)); if (SEEN.size > 4000) SEEN.clear(); SEEN.set(raw, hit); }
+  return hit;
+}
+const SEEN = new Map();
+function findFamily(raw) {
   for (const fam of ROCKET_FAMILIES) {
     for (const [member, memberName, rx] of fam.members) {
       if (rx.test(raw)) return { family: fam.family, familyName: fam.familyName, member, memberName };

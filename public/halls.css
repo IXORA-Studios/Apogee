@@ -42,15 +42,18 @@
 
 /* the fins: which one of the family stands here, and how far down the hall you are */
 .h-fam{display:flex;align-items:center;gap:14px;margin-top:26px;pointer-events:auto;touch-action:none;cursor:pointer;width:max-content}
-.h-fam span{display:flex;align-items:flex-end;height:44px;padding:0 6px 8px;border-radius:13px;background:#141617;box-shadow:inset 0 3px 8px rgba(0,0,0,.75),0 1px 0 var(--lip)}
+.h-fam>span{display:flex;align-items:flex-end;height:44px;padding:0 6px 8px;border-radius:13px;background:#141617;box-shadow:inset 0 3px 8px rgba(0,0,0,.75),0 1px 0 var(--lip)}
 .h-fam i{width:4px;margin:0 6px;border-radius:2px 2px 0 0;background:#8d9294;position:relative;transition:background .25s,box-shadow .25s,height .3s}.h-fam i::after{content:"";position:absolute;left:-7px;right:-7px;bottom:-10px;height:46px}
 :is(.h-fam,.h-way) i.on{background:#fff}:is(.h-fam,.h-way).h-lit i.on{background:#8ff7bf;box-shadow:0 0 9px rgba(80,240,160,.8)}:is(.h-fam,.h-way).h-amb i.on{background:#ffcf7a;box-shadow:0 0 9px rgba(240,170,60,.8)}
 .h-fam em{font:400 14px/1.3 'Red Hat Text';color:var(--ink2)}
-.h-way{position:absolute;right:44px;bottom:28px;width:420px;height:46px;box-sizing:border-box;border-radius:14px;background:#141617;box-shadow:inset 0 3px 9px rgba(0,0,0,.75),0 1px 0 var(--lip);display:flex;align-items:flex-end;justify-content:space-between;padding:0 18px 9px;z-index:4;touch-action:none;cursor:pointer;transition:opacity .3s,transform .5s cubic-bezier(.3,.7,.2,1)}
-.h-way i{width:3px;border-radius:2px;background:#8d9294;transition:background .25s,box-shadow .25s}
-.gate :is(.h-way,.h-fam),.moving .h-way{opacity:0;pointer-events:none;transform:translateY(90px)}.ph .h-way{display:none}
+.h-way{position:absolute;right:44px;bottom:28px;width:420px;height:46px;box-sizing:border-box;border-radius:14px;background:#141617;box-shadow:inset 0 3px 9px rgba(0,0,0,.75),0 1px 0 var(--lip);display:flex;align-items:flex-end;justify-content:space-between;padding:0 18px 8px;z-index:4;touch-action:none;cursor:pointer;transition:opacity .3s,transform .5s cubic-bezier(.3,.7,.2,1)}
+.h-way b{position:absolute;bottom:54px;transform:translateX(-50%);padding:6px 12px;border-radius:13px;font:500 14px/1.3 'Red Hat Text';white-space:nowrap;color:var(--ink);background:rgba(240,237,230,.92);opacity:0;transition:opacity .2s;pointer-events:none}.dk .h-way b{background:rgba(30,35,37,.92)}.h-way.slid b{opacity:1}
+.h-way.few{width:calc(36px + var(--n)*20px)}.h-way i.was{background:#fff}
+.h-way i{flex:0 1 3px;min-width:0;margin:0 .7px;border-radius:1.5px 1.5px 0 0;background:#8d9294;transition:background .25s,box-shadow .25s}
+.gate :is(.h-way,.h-fam),.moving .h-way{opacity:0;pointer-events:none;transform:translateY(90px)}
+.ph .h-way,.ph .h-way.few{left:72px;right:14px;width:auto;bottom:calc(var(--b));padding:0 14px 8px}.xh.ph:not(.gate) .h-ask{right:auto;width:46px;padding:0;justify-content:center}.xh.ph:not(.gate) .h-ask span{display:none}
 .xh .h-ask{position:absolute;left:var(--l);bottom:var(--b);width:300px;display:flex;align-items:center;gap:10px;height:46px;border-radius:23px;padding:0 18px;background:var(--well);box-shadow:inset 0 3px 8px rgba(var(--sh),.22),inset 0 -1px 0 var(--lip);font-size:15px;color:var(--q);z-index:4;text-align:left;transition:opacity .3s}.h-ask svg{width:17px;height:17px;flex:none}.moving .h-ask{opacity:0;pointer-events:none}
-.xh.mid .h-way{width:auto;left:436px;right:28px}.xh.mid .h-way i:nth-child(n+13){display:none}
+.xh.mid .h-way{width:auto;left:436px;right:28px}
 
 /* names in the picture: over each gate, and over the walkway where the next stop stands */
 .h-tags{position:absolute;inset:0;pointer-events:none;z-index:2;overflow:hidden;visibility:hidden}.ready .h-tags{visibility:visible}
@@ -67,7 +70,7 @@
 .xh .h-ln{display:flex;align-items:center;width:100%;min-height:44px;border-top:1px solid rgba(var(--sh),.16);font-size:15px;text-align:left}.dk .xh .h-ln{border-color:rgba(255,255,255,.12)}.h-ln span{flex:1;color:var(--ink2)}.h-ln b{font-weight:600;text-align:right}.h-ln svg{width:16px;height:16px;margin-left:9px;transform:scaleX(-1);color:var(--q)}div.h-ln{padding-right:25px;box-sizing:border-box}
 .det :is(.h-ask,.h-way){transition:none}
 
-@media (max-width:1100px){.xh:not(.ph) .h-say h1:not(.g){font-size:64px}.xh:not(.ph):not(.mid) .h-way{width:auto;left:368px}.xh:not(.ph) .h-way i:nth-child(n+16){display:none}}
+@media (max-width:1100px){.xh:not(.ph) .h-say h1:not(.g){font-size:64px}.xh:not(.ph):not(.mid) .h-way{width:auto;left:368px}.xh:not(.ph) .h-way.few{left:auto;width:calc(36px + var(--n)*20px)}}
 @media (max-width:900px){.xh.mid .h-say h1:not(.g){font-size:52px}}
 @media (max-height:760px){.xh:not(.ph) .h-say{top:max(11%,78px)}.xh:not(.ph) :is(.h-say dl,.h-fam,.h-more){margin-top:18px}}
 @media (max-height:600px){.h-way{display:none}}
@@ -83,8 +86,13 @@
 .ph .h-sub{font-size:15px;max-width:285px}.ph .h-pn .h-sub{max-width:236px}
 .ph .h-say dl{margin-top:16px;gap:14px 20px}.ph .h-say dt{letter-spacing:.02em}.ph .h-say dd{font-size:17px}
 .ph .h-lb b{font-size:15px}.xh.ph .h-ask{left:14px;right:14px;width:auto}
-.ph .h-fam{position:absolute;left:14px;bottom:calc(148px + env(safe-area-inset-bottom));margin:0;gap:11px}.ph .h-fam span{height:40px;padding:0 8px 6px}.ph .h-fam em{padding:5px 11px;border-radius:13px;background:rgba(240,237,230,.86);color:var(--ink)}.dk .ph .h-fam em{background:rgba(30,35,37,.86)}
+.ph .h-fam{position:absolute;left:14px;bottom:calc(148px + env(safe-area-inset-bottom));margin:0;gap:11px}.ph .h-fam>span{height:40px;padding:0 8px 6px}.ph .h-fam em{padding:5px 11px;border-radius:13px;background:rgba(240,237,230,.86);color:var(--ink)}.dk .ph .h-fam em{background:rgba(30,35,37,.86)}
 .ph .h-more{margin:0}.ph .h-acts{position:absolute;right:14px;bottom:calc(146px + env(safe-area-inset-bottom))}.ph .h-key.h-key{padding:0 17px}
 .ph .h-bd{position:absolute;left:0;right:0;top:50.5%;bottom:calc(142px + env(safe-area-inset-bottom));box-sizing:border-box;max-width:none;padding:0 20px;margin:0}.ph.one .h-bd{bottom:calc(88px + env(safe-area-inset-bottom))}
 .ph .h-rd{display:flex;flex-direction:column}.ph .h-rd>*{flex:none}.ph .h-rd dl{margin:0 0 16px!important}.ph .h-tx{font-size:15px;line-height:1.45}
 @media (prefers-reduced-motion:reduce){.xh *{transition-duration:.01s!important}}
+
+.h-fam.many i{margin:0 4px}.ph .h-fam.many i{margin:0 2.5px;width:3px}.h-fam.many i::after{left:-4px;right:-4px}
+.h-fam em{transition:opacity .2s}.ph.sliding .h-fam em{opacity:0}
+.ph .h-fam.many em span{display:none}
+@media (max-height:480px){.h-fam.many em span{display:none}}
