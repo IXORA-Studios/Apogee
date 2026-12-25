@@ -71,6 +71,7 @@ describe('missionStops', () => {
     const stops = missionStops(MISSIONS, NOW);
     expect(stops.map(s => s.name)).toEqual([
       'Artemis',
+      'The Moon',
       'Constellations',
       'Deep space',
       'Mars',

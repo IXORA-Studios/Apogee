@@ -2,9 +2,11 @@
 // The halls of Explore hold the whole library: every rocket, station, mission and maker has a place, new ones get theirs by themselves.
 import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
-import { library, sizeOf, specFor } from '../src/explore/halls/library.js';
+import { library } from '../src/explore/halls/library.js';
 import { nature, people, LONG } from '../src/explore/halls/nature.js';
-import { isKnown } from '../src/explore/halls/outlines.js';
+import { isKnown, sizeOf, specFor, silhouetteFor, DRAWN } from '../src/silhouettes/index.js';
+import { SIZE } from '../src/silhouettes/sizes.js';
+import { outlineOf } from '../src/launch/ring/order.js';
 import { KNOWN } from '../src/explore/halls/places.js';
 import { STATIONS, MISSIONS, COMPANIES, VEHICLES } from '../src/explore/catalog.js';
 import { get } from '../src/explore/model.js';
@@ -18,8 +20,8 @@ const lib = library(data), w = lib.words, hall = id => lib.halls.find(h => h.id 
 
 describe('who stands in the halls', () => {
   it('everything: all rockets, stations, missions and every maker of a rocket, each once', () => {
-    for (const f of families) for (const m of f.members) expect(paths, m.id).toContain('vehicle/' + m.id);
-    for (const s of STATIONS) expect(paths).toContain('station/' + s.id); for (const s of MISSIONS) expect(paths).toContain('mission/' + s.id);
+    for (const f of families) for (const m of f.members) if (m.id !== 'chang-e') expect(paths, m.id).toContain('vehicle/' + m.id);
+    for (const s of STATIONS) expect(paths).toContain('station/' + s.id); for (const s of MISSIONS) for (const l of s.looks || [null]) expect(paths).toContain('mission/' + s.id + (l ? '-' + l.id : ''));
     for (const c of COMPANIES) if (families.some(f => f.co[0] === c.id)) expect(paths, c.id).toContain('company/' + c.id);
     for (const p of ['vehicle/neutron', 'company/vast', 'company/virgin-orbit', 'company/isar-aerospace']) expect(paths).toContain(p);
     expect(new Set(paths).size).toBe(paths.length); expect(paths.length).toBeGreaterThan(240);
@@ -32,12 +34,35 @@ describe('who stands in the halls', () => {
     expect(n.at['vehicle/nova-x']).toBeTruthy(); expect(n.at['mission/new-probe']).toBeTruthy(); expect(n.words['vehicle/nova-x'].text).toBe('Nova X has flown once, in 2026.'); expect(sizeOf('#nova-x')[1]).toBeGreaterThan(33); expect(specFor('#nova-x')).toBeTruthy();
     const [h, s, m] = n.at['company/nova-works']; expect(n.halls[h].stops[s].name).toBe('Elsewhere'); expect(n.halls[h].stops[s].m[m].n).toBe('Nova Works');
   });
+  it('a rocket that is only on the schedule stands there with its sizes, its words and its maker', () => {
+    const c = { name: 'Orbita 7', full: 'Orbita 7', height: 40, diameter: 4, maker: 'Orbita Works', launches: 0 }, n = library({ ...data, launches: [...launches, { ...L('n', 'Orbita 7', '2027-03-31T00:00:00Z', 'TBD'), prec: 'Q1', provider: 'Orbita Works' }, { ...L('m', 'Miura 5', '2027-06-30T00:00:00Z', 'TBD'), prec: 'H1', provider: 'Payload Aerospace S.L.' }], fleet: { ...data.fleet, configs: [c, { ...c, name: 'Miura 5', full: 'Miura 5', height: 35.81, diameter: 2, maker: 'Payload Aerospace S.L.' }] } });
+    const o = n.words['vehicle/orbita-7']; expect(o.line).toBeTruthy(); expect(o.text).toBe('Orbita 7 hasn’t flown yet.'); expect(o.facts).toContainEqual(['Height', '40 m']); expect(o.rows).toContainEqual(['Made by', 'Orbita Works', 'company/orbita-works']); expect(specFor('#orbita-7').slice(0, 2)).toEqual([40, 4]);
+    expect(n.at['company/orbita-works']).toBeTruthy(); expect(n.words['vehicle/miura-5'].rows).toContainEqual(['Made by', 'PLD Space', 'company/payload-aerospace-s-l']);
+    for (const t of things(n)) expect(n.words[t.path].text, t.path).toBeTruthy();
+  });
+  it('test rockets and their successors share one stop, oldest first, also when the data still lists them apart', () => {
+    const stop = id => hall('rockets').stops[lib.at['vehicle/' + id][1]].m.map(m => m.path.slice(8));
+    expect(families.some(f => f.id === 'momo-v0' || f.id === 'momo')).toBe(true);
+    for (const l of [['momo-v0', 'momo-v1'], ['kaituozhe-1', 'kaituozhe'], ['hanbit-tlv', 'hanbit-nano'], ['kslv-2-tlv', 'nuri'], ['terran-1', 'terran-r']]) expect(stop(l[1]), l[1]).toEqual(l);
+    const r = hall('rockets').stops.map(s => s.id); expect(r.indexOf('neutron')).toBeLessThan(6); expect(r.indexOf('terran')).toBeLessThan(6);   // still to come: behind what has a date, before what only looks back
+  });
+  it('what is not a rocket is not among the rockets, and old addresses still lead somewhere', () => {
+    expect(paths).not.toContain('vehicle/chang-e'); expect(lib.at['vehicle/chang-e']).toEqual(lib.at['mission/chang-e-5']); expect(w['mission/chang-e-6'].text).toMatch(/far side/); expect(paths).toContain('company/cnsa');
+  });
+  it('the constellation shows every Starlink that looks different, at one scale', () => {
+    const m = hall('missions').stops.find(s => s.id === 'constellations').m; expect(m.slice(0, 4).map(x => x.n)).toEqual(['Starlink V1', 'Starlink V1.5', 'Starlink V2 Mini', 'Starlink V3']); expect(new Set(m.slice(0, 4).map(x => x.c[0].s)).size).toBe(1); expect(new Set(m.slice(0, 4).map(x => x.c[0].k)).size).toBe(4);
+    expect(lib.at['mission/starlink']).toEqual(lib.at['mission/starlink-v1']); expect(things(lib).find(t => t.path === 'station/iss').n).toBe('International Space Station');
+  });
+  it('Launches and Explore take the same silhouette for the same rocket', () => {
+    for (const f of families) for (const m of f.members) if (m.id !== 'chang-e') { const t = things(lib).find(x => x.path === 'vehicle/' + m.id); expect(outlineOf({ rocket: m.names[0] }).k, m.id).toBe(t.c[0].k); }
+    for (const k of Object.values(DRAWN)) { expect(SIZE[k], k).toBeTruthy(); expect(existsSync(`public/silhouettes/${k}.webp`), k).toBe(true); } expect(silhouetteFor('Falcon 9 Block 5')).toBe('falcon9');
+  });
   it('every address points at its thing, and the family pages at their family', () => {
     for (const t of things(lib)) { const [a, b, c] = lib.at[t.path]; expect(lib.halls[a].stops[b].m[c].path).toBe(t.path); }
     for (const v of VEHICLES) expect(lib.at['vehicle/' + v.id], v.id).toBeTruthy();
   });
   it('every outline has a size, and a file or sizes to make it from', () => {
-    for (const t of things(lib)) for (const c of t.c) { expect(sizeOf(c.k)?.[1], c.k).toBeGreaterThan(0); expect(Number.isFinite(c.x + c.s)).toBe(true); if (c.k[0] === '#') { expect(specFor(c.k)).toBeTruthy(); expect(isKnown(c.k.slice(1)), c.k).toBe(true); } else expect(existsSync(`public/halls/o/${c.k}.webp`), c.k).toBe(true); }
+    for (const t of things(lib)) for (const c of t.c) { expect(sizeOf(c.k)?.[1], c.k).toBeGreaterThan(0); expect(Number.isFinite(c.x + c.s)).toBe(true); if (c.k[0] === '#') { expect(specFor(c.k)).toBeTruthy(); expect(isKnown(c.k.slice(1)), c.k).toBe(true); } else expect(existsSync(`public/silhouettes/${c.k}.webp`), c.k).toBe(true); }
     for (const h of lib.halls) { for (const f of ['.bin', '_day.webp', '_l0.jpg']) expect(existsSync(`public/halls/${h.id}${f}`)).toBe(true); for (const s of h.stops) for (const k of ['back', 'near', 'big', 'top', 'x', 'r']) expect(Number.isFinite(s[k]), s.id + k).toBe(true); }
   });
 });

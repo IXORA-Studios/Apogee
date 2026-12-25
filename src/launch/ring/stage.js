@@ -101,8 +101,8 @@ void main(){
   float out_ = (1. - body) * max(exp(d / 4.2) - .024, 0.) * (.16 + .74 * k) * (.35 + .65 * lit) * fogA * (white > .5 ? (D > .5 ? .5 : .75) : 1.);
   vec3 oc = D > .5 ? e : mix(e, vec3(1.), .12); float a = body * al * mix(1., fogA, .0) ; o = vec4(c * a + oc * out_ * (D > .5 ? .85 : .8), a + out_ * (D > .5 ? .25 : .8));
 }`;
-/** how many rockets nobody has drawn yet can stand on the ring at once */
-export const SPARE = 12;
+/** how many different silhouettes the ring can hold at once: 42 places of 96 points stay under the 4,096 every phone can take */
+export const CELLS = 42;
 export class Stage {
   constructor(cv) {
     const gl = this.gl = cv.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'low-power' }); if (!gl) throw new Error('no webgl2'); this.cv = cv; this.tris = 0;
@@ -122,14 +122,15 @@ export class Stage {
   go(m, mode) { const gl = this.gl; gl.bindVertexArray(m.v); if (m.idx) gl.drawElements(gl.TRIANGLES, m.n, gl.UNSIGNED_INT, 0); else gl.drawArrays(mode ?? gl.TRIANGLES, 0, m.n); if (mode === undefined) this.tris += m.n / 3; }
   strip(rows, xs) { const v = [], i = []; let k = 0; for (const [z0, y0, z1, y1, m] of rows) { const l = Math.hypot(z1 - z0, y1 - y0), nz = -(y1 - y0) / l, ny = (z1 - z0) / l; for (const [a, b, n] of xs) for (let s = 0; s <= n; s++) { const x = a + (b - a) * s / n; v.push(x, y0, z0, m, nz, ny, x, y1, z1, m, nz, ny); if (s) i.push(k - 2, k - 1, k, k, k - 1, k + 1); k += 2; } } return this.mesh(v, [[0, 4, 0], [1, 2, 16]], 24, i); }
   marks(list) { if (this.mk) { this.gl.deleteBuffer(this.mk.b); this.gl.deleteVertexArray(this.mk.v); } const v = [], i = []; let k = 0; for (const [s, y0, y1, w] of list) { for (const [x, y] of [[s - w / 2, y0], [s + w / 2, y0], [s + w / 2, y1], [s - w / 2, y1]]) v.push(x, y, 14.86, 3, 1, 0); i.push(k, k + 1, k + 2, k, k + 2, k + 3); k += 4; } this.mk = this.mesh(v, [[0, 4, 0], [1, 2, 16]], 24, i); }
-  image(t, img, ch) { const gl = this.gl, W = img.width, Ht = ch === 2 ? img.height / 2 : img.height, c = document.createElement('canvas'); c.width = W; c.height = img.height; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0); const d = x.getImageData(0, 0, W, img.height).data, n = W * Ht; gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    if (ch === 2) { const o = new Uint8Array(n * 2); for (let i = 0; i < n; i++) { o[i * 2] = d[i * 4]; o[i * 2 + 1] = d[(i + n) * 4]; } gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, W, Ht, 0, gl.RG, gl.UNSIGNED_BYTE, o); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); this.hasTex = true; }
-    else { this.SW = W + 96 * SPARE; const o = new Uint8Array(this.SW * Ht); for (let y = 0; y < Ht; y++) for (let q = 0; q < W; q++) o[y * this.SW + q] = d[(y * W + q) * 4]; gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, this.SW, Ht, 0, gl.RED, gl.UNSIGNED_BYTE, o); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); this.hasSil = true; this.cells = W / 96; }
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); if (ch === 2) gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, ch === 2 ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); }
-  relief(img) { this.image(this.relT, img, 2); }
-  shapes(img) { this.image(this.sil, img, 1); }
-/** a made outline goes into one of the free places behind the drawn ones; returns its place */
-  spare(n, data) { const gl = this.gl, c = this.cells + n; gl.bindTexture(gl.TEXTURE_2D, this.sil); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texSubImage2D(gl.TEXTURE_2D, 0, c * 96, 0, 96, 512, gl.RED, gl.UNSIGNED_BYTE, data); return c; }
+  relief(img) { const t = this.relT, gl = this.gl, W = img.width, Ht = img.height / 2, c = document.createElement('canvas'); c.width = W; c.height = img.height; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0); const d = x.getImageData(0, 0, W, img.height).data, n = W * Ht; gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    { const o = new Uint8Array(n * 2); for (let i = 0; i < n; i++) { o[i * 2] = d[i * 4]; o[i * 2 + 1] = d[(i + n) * 4]; } gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, W, Ht, 0, gl.RG, gl.UNSIGNED_BYTE, o); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); this.hasTex = true; }
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); }
+  /** a silhouette's picture of distances goes into its place, all of them side by side in one texture */
+  place(c, data) {
+    const gl = this.gl; gl.bindTexture(gl.TEXTURE_2D, this.sil); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    if (!this.hasSil) { this.SW = 96 * CELLS; gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, this.SW, 512, 0, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array(this.SW * 512)); for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, k, v); this.hasSil = true; }
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, c * 96, 0, 96, 512, gl.RED, gl.UNSIGNED_BYTE, data); return c;
+  }
   free() { this.gl.getExtension('WEBGL_lose_context')?.loseContext(); }
   size(w, h, dpr) { const W = Math.round(w * dpr), Hh = Math.round(h * dpr); if (this.cv.width !== W || this.cv.height !== Hh) { this.cv.width = W; this.cv.height = Hh; } this.W = W; this.H = Hh; }
   draw(f) {
@@ -142,14 +143,4 @@ export class Stage {
     if (!f.ring) sky(); else { const s = f.ring, u = deck(s, this.ringM, s.k); if (this.mk) { gl.enable(gl.BLEND); gl.uniform1f(u.uAbs, 1); this.go(this.mk); gl.disable(gl.BLEND); } sky(); sils(s); }
     gl.bindVertexArray(null);
   }
-}
-/** An outline made from a rocket's height and width alone, as a distance picture: what a new rocket gets on the day it is announced */
-export function outline(h, d, bd = 0, bh = 0) {
-  const W = 96, Hh = 512, P = 17, w = d + (bd ? 2 * bd : 0), m = Math.max(h / (Hh - 2 * P), w / (W - 2 * P)), S = 2, c = document.createElement('canvas'); c.width = W * S; c.height = Hh * S; const x = c.getContext('2d', { willReadFrequently: true });
-  x.setTransform(S / m, 0, 0, -S / m, W * S / 2, (Hh - P) * S); x.fillStyle = '#fff'; const body = (cx, r, H, nose) => { x.beginPath(); x.moveTo(cx - r, 0); x.lineTo(cx - r, H - nose); x.quadraticCurveTo(cx - r * .98, H - nose * .32, cx, H); x.quadraticCurveTo(cx + r * .98, H - nose * .32, cx + r, H - nose); x.lineTo(cx + r, 0); x.fill(); };
-  body(0, d / 2, h, Math.min(h * .2, d * 1.9)); if (bd) for (const s of [-1, 1]) body(s * (d / 2 + bd / 2 + .12), bd / 2, bh, bd * 1.6);
-  const im = x.getImageData(0, 0, W * S, Hh * S).data, n = W * S, q = Hh * S, INF = 1e9, edt = on => { const g = new Float32Array(n * q), f = new Float32Array(Math.max(n, q)), v = new Int32Array(Math.max(n, q)), z = new Float32Array(Math.max(n, q) + 1); for (let i = 0; i < n * q; i++) g[i] = (im[i * 4 + 3] > 127) === on ? INF : 0;
-    const run = (o, st, L) => { for (let i = 0; i < L; i++) f[i] = g[o + i * st]; let k = 0; v[0] = 0; z[0] = -INF; z[1] = INF; for (let i = 1; i < L; i++) { let s; do { const r = v[k]; s = (f[i] - f[r] + i * i - r * r) / (i - r) / 2; } while (s <= z[k] && --k > -1); k++; v[k] = i; z[k] = s; z[k + 1] = INF; } k = 0; for (let i = 0; i < L; i++) { while (z[k + 1] < i) k++; g[o + i * st] = (i - v[k]) ** 2 + f[v[k]]; } };
-    for (let i = 0; i < n; i++) run(i, n, q); for (let j = 0; j < q; j++) run(j * n, 1, n); return g; };
-  const a = edt(true), b = edt(false), o = new Uint8Array(W * Hh); for (let y = 0; y < Hh; y++) for (let i = 0; i < W; i++) { const k = (y * S + 1) * n + i * S + 1; o[y * W + i] = Math.max(0, Math.min(255, Math.round((.5 + (Math.sqrt(a[k]) - Math.sqrt(b[k])) / S / 32) * 255))); } return { data: o, m };
 }
