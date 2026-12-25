@@ -519,12 +519,91 @@ describe('fetchFleet, fetchRocketSizes, and retired heights in writeRockets', ()
       const shuttle = out.families.find(f => f.id === 'space-shuttle').members[0];
       const mystery = out.families.find(f => f.id === 'mystery-booster').members[0];
       expect(f9.h).toBe(70);
+      expect('d' in f9).toBe(false);
       expect(shuttle.h).toBe(56.1);
+      expect(shuttle.d).toBe(8.7);
       expect('h' in mystery).toBe(false);
+      expect('d' in mystery).toBe(false);
 
       // Retired rocket is not in fleet.json
       const fleetAfter = JSON.parse(readFileSync(join(p, 'fleet.json'), 'utf8'));
       expect(fleetAfter.configs.some(c => /Space Shuttle/i.test(c.name))).toBe(false);
+    } finally {
+      rmSync(p, { recursive: true, force: true });
+    }
+  });
+
+  it('adds diameter d to rockets.json from fleet.json first, else rocket-sizes.json, omitting non-positive/missing d while keeping h and v=1 unchanged', () => {
+    const { p, url } = tmpDir();
+    try {
+      mkdirSync(join(p, 'archive'), { recursive: true });
+      writeFileSync(join(p, 'archive', 'index.json'), JSON.stringify({
+        v: 1, at: '2026-05-01T00:00:00Z', cos: { spacex: { n: 2 }, usa: { n: 1 }, other: { n: 2 } },
+      }));
+      writeFileSync(join(p, 'archive', 'spacex.json'), JSON.stringify({
+        v: 1, co: 'spacex', tl: [],
+        L: [
+          row('1', '2026-01-01T00:00:00Z', 'Falcon 9 Block 5'),
+          row('2', '2026-02-01T00:00:00Z', 'Starship'),
+        ],
+      }));
+      writeFileSync(join(p, 'archive', 'usa.json'), JSON.stringify({
+        v: 1, co: 'usa', tl: [],
+        L: [row('3', '2011-07-08T15:29:00Z', 'Space Shuttle')],
+      }));
+      writeFileSync(join(p, 'archive', 'other.json'), JSON.stringify({
+        v: 1, co: 'other', tl: [],
+        L: [
+          row('4', '2024-01-01T00:00:00Z', 'No Width Active'),
+          row('5', '2020-01-01T00:00:00Z', 'No Width Retired'),
+        ],
+      }));
+
+      writeFileSync(join(p, 'fleet.json'), JSON.stringify({
+        v: 1, at: '2026-05-01T00:00:00Z', boosters: [],
+        configs: [
+          { name: 'Falcon 9', height: 70, diameter: 3.65, launches: 500 },
+          { name: 'Starship', height: 124.4, diameter: 9, launches: 5 },
+          { name: 'No Width Active', height: 42, diameter: 0, launches: 2 },
+        ],
+      }));
+      writeFileSync(join(p, 'rocket-sizes.json'), JSON.stringify({
+        v: 1, at: '2026-05-01T00:00:00Z', next: null,
+        sizes: {
+          'Falcon 9 v1.0': { h: 47.8, d: 3.66 },
+          'Space Shuttle': { h: 56.1, d: 8.7 },
+          'No Width Retired': { h: 31 },
+        },
+      }));
+
+      const out = writeRockets({ outDir: url });
+      expect(out.v).toBe(1);
+      expect(out.at).toBe('2026-05-01T00:00:00Z');
+
+      // Both h and d from fleet.json
+      const f9 = out.families.find(f => f.id === 'falcon').members[0];
+      expect(f9).toEqual({
+        id: 'falcon-9', name: 'Falcon 9', first: 2026, last: '2026-01-01T00:00:00Z',
+        n: 1, names: ['Falcon 9 Block 5'], h: 70, d: 3.65,
+      });
+      const ss = out.families.find(f => f.id === 'starship').members[0];
+      expect(ss.h).toBe(124.4);
+      expect(ss.d).toBe(9);
+
+      // Only in rocket-sizes.json -> gets both h and d
+      const shuttle = out.families.find(f => f.id === 'space-shuttle').members[0];
+      expect(shuttle).toEqual({
+        id: 'space-shuttle', name: 'Space Shuttle', first: 2011, last: '2011-07-08T15:29:00Z',
+        n: 1, names: ['Space Shuttle'], h: 56.1, d: 8.7,
+      });
+
+      // Without a positive diameter (0 in fleet.json or omitted in rocket-sizes.json) -> no "d", keeps "h"
+      const nwa = out.families.find(f => f.id === 'no-width-active').members[0];
+      expect(nwa.h).toBe(42);
+      expect('d' in nwa).toBe(false);
+      const nwr = out.families.find(f => f.id === 'no-width-retired').members[0];
+      expect(nwr.h).toBe(31);
+      expect('d' in nwr).toBe(false);
     } finally {
       rmSync(p, { recursive: true, force: true });
     }
