@@ -1,9 +1,16 @@
 // Now's planet: the limb and its relief, the contour field behind the hero, and the sky chart for passes.
 // Mixed into Logic (logic.js): `this` is the app.
-import { LimbFX, spring } from './limbfx.js';
+import { LimbFX, limbFrame, spring } from './limbfx.js';
+import { travel } from '../planet/travel.js';
 import { compass as cmp16, fists as fistsOf } from '../sky/passes';
 
 export default {
+  /** where the horizon stands in the window and which side of the Earth looks out of it (planet/travel.js) */
+  limbPlace() {
+    const cv = this.limbEl, p = this.lp, root = this.rootEl; if (!cv || !cv.isConnected || !p || !root) return null; const a = root.getBoundingClientRect(), b = cv.getBoundingClientRect(); if (!b.width || !b.height) return null;
+    const d = Math.min(2, window.devicePixelRatio || 1), f = limbFrame({ lat: p.lat, lon: p.lon, t: p.t, rF: 1.4, top: Math.round(10 * d) / d, padY: .3, vw: b.width - this.sideW() }, b.width, b.height), x = b.left - a.left, y = b.top - a.top;
+    return { cx: x + f.cx, cy: y + f.cy, r: f.R, turn: [...f.Rv, ...f.U, ...f.C], pin: f.P, seen: y > a.height * .35 && y < a.height - 40 };
+  },
   queueLimb() { cancelAnimationFrame(this.lq); this.lq = requestAnimationFrame(() => { this.drawLimb(); this.drawTopo(); this.drawOrb(); }); },
   // In orbit now: the same planet as a whole disc, drawn once (and every 10 min for the day-night edge)
   drawOrb() {
@@ -226,7 +233,7 @@ export default {
     });
   },
   drawLimb() {
-    const cv = this.limbEl, p = this.lp; if (!cv || !this.tex || !p) return;
+    const cv = this.limbEl, p = this.lp; if (!cv || !this.tex || !p || travel.busy('now')) return;   // the planet is still on its way here
     const W0 = cv.clientWidth, H0 = cv.clientHeight; if (!W0 || !H0) return;
     // on a wide window the side panel floats over the right of the planet: centre and size it in the part left visible
     const pw = this.sideW();
@@ -236,7 +243,7 @@ export default {
     // I1: the first planet of an opening gathers out of its points; a new pad turns the planet to it; anything else
     // (a resize, the time, the look, coming back to Now) just draws. Reduced motion: the planet fades in.
     const motion = this.motionOn(), prev = this.limbO, moved = prev && prev.site !== site && prev.W === W && prev.H === H && prev.Wv === Wv;
-    let mode = !prev && !this.gathered ? (motion ? 'gather' : 'fade') : moved && motion ? 'turn' : 'draw';
+    let mode = travel.on ? 'draw' : !prev && !this.gathered ? (motion ? 'gather' : 'fade') : moved && motion ? 'turn' : 'draw';
     this.limbO = { ...o, site, W, H, Wv };
     if (mode !== 'draw' && mode !== 'fade') { try { const host = cv.parentElement && cv.parentElement.parentElement; if (!this.fx || this.fx.host !== host) { this.fx && this.fx.remove(); this.fx = new LimbFX(host); } if (!this.fx.ensure(this.tex, this.TW, this.TH)) mode = 'draw'; } catch (e) { console.warn(e); mode = 'draw'; } }
     if (this.fx && mode === 'draw') this.fx.stop();
@@ -256,13 +263,13 @@ export default {
     // the drawn planet takes over once both it and the move are done
     const show = () => {
       if (tok !== this.limbTok || !fxDone || !r || done > 0 || drawn) return; drawn = true;
-      cv.width = W; cv.height = H; ctx.putImageData(new ImageData(buf, W, H), 0, 0);
+      cv.width = W; cv.height = H; ctx.putImageData(new ImageData(buf, W, H), 0, 0); travel.drawn('now');
       if (mode === 'fade') { cv.style.transition = 'none'; cv.style.opacity = '0'; void cv.offsetWidth; cv.style.transition = 'opacity .4s cubic-bezier(.45,.05,.35,1)'; cv.style.opacity = '1'; }
       else { cv.style.transition = ''; cv.style.opacity = ''; }
       if (mode === 'gather' || mode === 'turn') this.fx.fade(mode === 'turn' ? 160 : 220);
       land();
     };
-    if (mode === 'fade') this.gathered = true;
+    if (mode === 'fade' || travel.on) this.gathered = true;
     if (mode === 'gather') { this.gathered = true; this.fx.gather(o, W, H, () => { fxDone = true; show(); }); }
     else if (mode === 'turn') this.fx.turn(prev, o, W, H, () => { fxDone = true; show(); });
     const step = () => {

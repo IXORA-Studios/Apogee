@@ -9,6 +9,7 @@ import { station } from '../sky/stations';
 import { globeSand, globeSandSteer, globeSandStop } from '../sound/sand';
 import { replayIgnition, replayIgnitionStop } from '../sound/engine';
 import { P as exP } from '../explore/links.js';
+import { travel } from '../planet/travel.js';
 
 export default {
   gKick() { if (this.gTo && this.gLoop) { clearTimeout(this.gTo); this.gTo = 0; this.graf = requestAnimationFrame(this.gLoop); } if (this.closeV && this.closeV.alive) this.closeV.kick(); },
@@ -156,6 +157,15 @@ export default {
   // nothing chosen: every craft drawn alike, the panel gives the overview
   deselect() { if (this.state.osel === 'none') return; this.setState({ osel: 'none', follow: false, ddOpen: false }); if (this.gv) { this.gv.fly = false; this.gv.touch = performance.now(); } },
   gBasis() { const r = Math.PI / 180, la = this.gv.lat * r, lo = this.gv.lon * r, C = [Math.cos(la) * Math.cos(lo), Math.cos(la) * Math.sin(lo), Math.sin(la)], E = [-Math.sin(lo), Math.cos(lo), 0], N = [-Math.sin(la) * Math.cos(lo), -Math.sin(la) * Math.sin(lo), Math.cos(la)]; return { E, N, C }; },
+  /** where the globe stands in the window and which side of the Earth looks at you (planet/travel.js) */
+  globePlace() {
+    const cv = this.gEl, v = this.gv, root = this.rootEl; if (!cv || !cv.isConnected || !v || !root) return null; const a = root.getBoundingClientRect(), b = cv.getBoundingClientRect(), W0 = cv.clientWidth, H0 = cv.clientHeight; if (!W0 || !H0) return null;
+    // the first look goes to the chosen craft: the planet comes in already turned to it
+    if (v.fly && travel.busy('orbit') && !this.lpSel()) { const o = this.orbObjs().find(o => o.id === this.state.osel); if (o) { const p = this.satPos(o, Date.now()); v.lat = Math.max(-70, Math.min(70, Math.asin(p[2] / Math.hypot(...p)) * 180 / Math.PI)); v.lon = Math.atan2(p[1], p[0]) * 180 / Math.PI; v.fly = false; } }
+    this.pRc = null; const Wv = W0 - this.panelR(), m = this.gMid(W0, H0, Wv), B = this.gBasis(); return { cx: b.left - a.left + m[0], cy: b.top - a.top + m[1], r: Math.min(Wv * (Wv >= 640 ? .36 : .42), H0 * .4) * (v.zoom || 1), turn: [...B.E, ...B.N, ...B.C] };
+  },
+  /** the globe's page is leaving with its canvas still on the screen: draw it once more, since a canvas that is moved can lose its picture */
+  globeAgain() { if (!this.gEl || !this.gEl.isConnected || this.closeOn) return; this.gK = ''; this.gLast = 0; this.gFrame(performance.now()); },
   gInit(cv) {
     let gl = null; try { gl = cv.getContext('webgl2', { premultipliedAlpha: true, alpha: true, antialias: false }); } catch (e) {}
     if (!gl || !this.texImg) return null;
@@ -205,7 +215,7 @@ export default {
   gStart() {
     if (this.gRun) return; this.gRun = true; this.needTex();
     // fetch the near view's code while idle, so zooming in hands over at once
-    if (!this.closePre) { this.closePre = true; const pre = () => import('../close/Close.js').catch(() => {}); (window.requestIdleCallback || (f => setTimeout(f, 1500)))(pre); } if (!this.gv) { this.gv = { lon: -30, lat: 22, t0: performance.now(), last: performance.now(), rev: 0 }; const o0 = String(this.state.osel || ''); if (o0 && o0 !== 'none' && o0 !== 'stl' && !o0.startsWith('g:')) this.gv.fly = true; } /* the first look turns to whatever is selected, so it is never on the far side */ this.gv.t0 = performance.now(); this.gv.rev = 1; this.gArrive = this.motionOn(); this.gv.touch = performance.now(); this.gK = '';
+    if (!this.closePre) { this.closePre = true; const pre = () => import('../close/Close.js').catch(() => {}); (window.requestIdleCallback || (f => setTimeout(f, 1500)))(pre); } if (!this.gv) { this.gv = { lon: -30, lat: 22, t0: performance.now(), last: performance.now(), rev: 0 }; const o0 = String(this.state.osel || ''); if (o0 && o0 !== 'none' && o0 !== 'stl' && !o0.startsWith('g:')) this.gv.fly = true; } /* the first look turns to whatever is selected, so it is never on the far side */ this.gv.t0 = performance.now(); this.gv.rev = 1; this.gArrive = this.motionOn() && !travel.on;   /* it came here itself: no second arrival */ this.gv.touch = performance.now(); this.gK = '';
     // draws only when something changes: full rate under the hand, 24 a second for the idle turn (12 on low power), once a second when still, nothing off screen
     const loop = now => {
       this.graf = 0; this.gTo = 0; if (!this.gRun) return; if (!this.gEl || !this.gEl.isConnected) { this.gStop(); this.gEl = null; return; }
@@ -254,12 +264,12 @@ export default {
   panelR() {
     const now = performance.now(); if (this.pRc && now - this.pRc.t < 300) return this.pRc.r;
     let r = 0; const st = this.gEl && this.gEl.closest('.ostage'), root = this.rootEl;
-    if (st && root && (this.rw || root.clientWidth) >= 900) { const pn = root.querySelector(this.state.rpm ? '.rpanel' : '.oside');
+    if (st && root && (this.rw || root.clientWidth) >= 900) { const pn = (st.parentElement || root).querySelector(this.state.rpm ? '.rpanel' : '.oside');
       if (pn && pn.offsetParent) { const a = st.getBoundingClientRect(), b = pn.getBoundingClientRect(); if (b.width && b.left > a.left + a.width * .4 && b.top < a.bottom) r = Math.max(0, a.right - b.left + 8); } }
     this.pRc = { t: now, r }; return r;
   },
   gFrame(now) {
-    const cv = this.gEl, ov = this.ovEl; if (!cv || !ov || !this.tex) return 200;
+    const cv = this.gEl, ov = this.ovEl; if (!cv || !ov || !this.tex) return 200; if (travel.busy('orbit')) return 40;   // the planet is still on its way here
     // stage separation on a Starship flight whose booster comes home: offer to watch it and the ship side by side
     { const L = !this.closeOn ? this.lpSel() : null, B = L && L.P && L.P.starship && L.P.booster, t = B ? this.lpTime(L) : null, id = B ? L.l.id : null;
       const want = B && t != null && t > B.tSep - 1 && t < B.tSep + 50 && !(this.splitAsked || {})[id] ? id : null;
@@ -346,7 +356,7 @@ export default {
       if (sig !== this.gCpuSig) { this.gCpuSig = sig; const px = this.limbPx(this.tex, this.TW, this.TH, S2, S2, { lat: v.lat, lon: v.lon, t, dark, rF: .5, top: 0, padY: .5, relief: 9, s: dpr }).px; if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } const x = cv.getContext('2d'); x.clearRect(0, 0, W, H); const tmp = document.createElement('canvas'); tmp.width = S2; tmp.height = S2; tmp.getContext('2d').putImageData(new ImageData(px, S2, S2), 0, 0); x.drawImage(tmp, Math.round(cx0 * dpr - S2 / 2), Math.round(cy0 * dpr - S2 / 2)); }
     }
     if (!this.closeOn) this.gDrawOver(ov, W0, H0, dpr, cx0, cy0, R0, B, t, sel, dark, ga && ga.kind === 0 ? .6 + .4 * Math.max(0, Math.min(1, (tt - ga.spread - ga.dur) / .5)) : 1);
-    return hand || ga ? 0 : busy ? passive : toSec;
+    travel.drawn('orbit'); return hand || ga ? 0 : busy ? passive : toSec;
   },
   // what the swarm shows right now: the chosen craft, a focused group or Starlink shell, hidden groups
   swOpts(t, light, show) {

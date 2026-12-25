@@ -626,3 +626,7 @@ abbr[title]{text-decoration:underline dotted;text-decoration-thickness:1px;text-
 #boot.flat{background:#ece9e2;transition:background .25s}.bdk #boot.flat{background:#141617}#boot.flat>.bud,#boot.flat>canvas{opacity:0!important;transition:opacity .25s}
 #boot-light{position:fixed;inset:0;z-index:2001;pointer-events:none;overflow:hidden}#boot-light>*{position:absolute;left:0;top:0;border-radius:2px;opacity:0}#boot-light i{width:3px;transform-origin:50% 0;background:#7dffc4;box-shadow:0 0 12px 2px rgba(60,235,160,.75)}#boot-light b{height:3px;background:linear-gradient(90deg,transparent,#5ff0ae 30%,#c6ffe6 50%,#5ff0ae 70%,transparent);box-shadow:0 0 16px rgba(60,235,160,.7)}
 .ix-page{position:absolute;inset:0;min-height:60vh;display:grid;place-items:center}.xr>.ix-load{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5}
+/* the planet on its way from one page to another, below the app, and the page that is leaving in front of it (src/planet/travel.js) */
+.trv{display:none;position:absolute;left:0;right:0;overflow:hidden;pointer-events:none;isolation:isolate}.trv>canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.ap.on-way{background:none}.ap.on-way>.lbed{visibility:hidden}.trv>.ap.ghost{position:absolute;inset:0;height:auto;min-height:0;background:none}
+:is(.xr,.xh).way{background:none}.xh.way>canvas{transition:none}

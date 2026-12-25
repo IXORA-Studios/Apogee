@@ -1,6 +1,7 @@
 // Explore's first page: the Gate, and behind it four halls to walk through. One thing at a time stands in the light; press it
 // to step up to it and read. Springs move everything, and nothing is drawn while nothing moves. Halls.js puts this into the app.
-import { Engine, camera, GO, HOLD } from './engine.js';
+import { Engine, GO, HOLD } from './engine.js';
+import { gateView, beside, discOf, levelOf, BALL, GATES, CX } from './view.js';
 import { sizeOf } from './library.js';
 import { pictureOf } from '../../silhouettes/index.js';
 import { waiting } from '../../boot/Loader.js';
@@ -24,8 +25,7 @@ const $ = s => app.querySelector(s), cv = $('canvas');
 let lib = cb.library(), HALLS = lib.halls, AT = lib.at, words_ = lib.words, sel = HALLS.map(h => h.stops.map(() => 0));
 let hi = 0, cur = 0; const H = () => HALLS[hi], FM = () => H().stops[cur], N = () => H().stops.length, n_ = f => f.m.length;
 const spanOf = m => { let a = 1e9, b = -1e9, t = 0; for (const c of m.c) { const [w, h, p] = sizeOf(c.k); a = Math.min(a, c.x - (w / 2 - p) * c.s); b = Math.max(b, c.x + (w / 2 - p) * c.s); t = Math.max(t, (h - 2 * p) * c.s); } return [a, b, t]; };   // left, right, height
-const bayY = k => (2 + 9 * k) * 19 + 7.6, fold = u => Math.max(0, Math.floor(u + 1e-6) - 1),   // the hall has no end: from the second stop on, the same stretch of walls passes again and again, and everything in it is set out anew
-  GATES = [['Rockets', -142, 150, -20], ['Stations', -18, 92, -20], ['Missions', 92, 116, -20], ['Makers', 176, 72, -20]], CX = [-142, -18, 92, 176];
+const bayY = k => (2 + 9 * k) * 19 + 7.6, fold = u => Math.max(0, Math.floor(u + 1e-6) - 1);   // the hall has no end: from the second stop on, the same stretch of walls passes again and again, and everything in it is set out anew
 
 // ---- the state: springs, nothing else moves
 const S = {}, spring = (n, x, resp, damp = 1, eps = 1e-3) => { S[n] = { x, t: x, v: 0, k: (TAU / resp) ** 2, c: 2 * TAU * damp / resp, eps }; };
@@ -37,11 +37,12 @@ const deep = () => !!H().deep && (S.j.t > 0 ? S.j.x > .5 || S.w.x > .4 : S.w.x >
 function measure() { if (!app.isConnected) return; queueMicrotask(room); W = app.clientWidth || 1; HH = app.clientHeight || 1; ph = W < 620; rail = !ph && W < 900 ? 88 : 0; nar = ph || W / HH < 1.15; if (!inside) { S.pan.t = pans()[pick]; if (!app.classList.contains('ready')) S.pan.x = S.pan.t; } dpr = Math.min(devicePixelRatio || 1, ph ? 2.5 : 2); if (!ph && W * HH * dpr * dpr > 5.2e6) dpr = Math.sqrt(5.2e6 / (W * HH)); app.classList.toggle('ph', ph); app.classList.toggle('mid', !!rail); if (eng) { const a = Math.round(W * dpr), b = Math.round(HH * dpr); if (a !== eng.w || b !== eng.h) hold = 0; eng.size(a, b); } tags(); words(true); wake(); }
 
 // ---- cameras: the same as in the pictures
-const side = c => { if (rail) { const a = W / HH; c.sx -= rail / W * a / 2 / Math.max(1.2, Math.min(a, 1.6)); } return camera(c, W, HH); };
+const side = c => beside(c, W, HH);
 const HALF = .52;                                    // up to here the walk is at the Gate, after it in the hall
-function gateCam(t) {
-  const c = CX[pick], p0 = ph ? [-92 + S.pan.x, -400, 15] : [-20 + S.pan.x, -400, 15], p1 = [mix(p0[0], c, .72), -210, 13], p2 = [c - 3, 30, 12], a = t * t * (1.7 - .7 * t), at = [0, 1, 2].map(i => (1 - a) ** 2 * p0[i] + 2 * a * (1 - a) * p1[i] + a * a * p2[i]); at[0] += S.px.x * 5 * (1 - a); at[2] += S.py.x * 1.6 * (1 - a);
-  const ax = mix(at[0], c, ss(t, .02, .5) * .55), view = dy => side({ at, to: [ax, at[1] + 190, mix(at[2], at[2] + 14, a)], lens: mix(ph ? 33 : nar ? 20 : 24, ph ? 27 : 20, a), sx: mix(ph ? .02 : -.03, 0, a), sy: mix(ph ? .17 : .19, .17, a) + dy, tall: ph, low: ph ? 0 : mix(.19, .9, a) }); if (!ph || a > .5) return view(0); const top = Math.min(...GATES.map(([, x, h]) => view(0).put([x, -14, h + 27])[1])) - 34; return view(Math.min(.13, Math.max(0, 212 - top) / HH) * (1 - ss(a, 0, .4))); }
+const gateCam = t => gateView(W, HH, t, { pick, pan: S.pan.x, px: S.px.x, py: S.py.x, drop: ride ? (1 - ss(ride.p, .3, 1)) * .16 : 0 });
+// the planet on its way here or away from here (planet/travel.js): how far this page has come, and where the planet is in the picture.
+// The gates come out of the haze and go back into it, and the great disc behind them is the planet itself
+let ride = null;
 const K3 = (A, u) => { const n = A.length, i = cl(Math.floor(u), 0, Math.max(0, n - 2)), t = cl(u - i, -.3, 1.3); return n < 2 ? A[0] : mix(A[i], A[i + 1], t); }, one3 = {}, col = k => { const h = H(), key = h.id + k + (ph ? 1 : 0); if (one3[key]?.h !== h) one3[key] = { h, a: h.stops.map(f => (k === 'near' && ph && !h.tall ? 5 : f[k]) || 0) }; return one3[key].a; }, bigU = u => K3(col('big'), u);
 function hallCam(t) {
   const u = S.u.x, z = S.c.x, back = col('back'), near = col('near'), F = FM(), y = bayY(0) + LONG * (u - fold(u)) - K3(back, u), big = bigU(u), e = 1 - (1 - t) ** 2, ex = ph ? 8 : -2, at = [ex + S.px.x * 1.6, mix(y - 48, y, e) + (ph ? 4 : 0) + K3(near, u) * z, 11 + S.py.x * .8];
@@ -75,14 +76,14 @@ const veil = () => S.j.x > .001 && S.j.x < .999 ? mix(-.15, 3.45, S.j.x) : 0;
 
 // ---- drawing: only while something moves
 let raf = 0, last = 0, inFrame = false, was = 'gate';
-function wake() { if (!raf && !inFrame && eng && Zg && !asleep) { last = 0; raf = requestAnimationFrame(frame); } }
+function wake() { if (!raf && !inFrame && eng && Zg && !asleep && !ride) { last = 0; raf = requestAnimationFrame(frame); } }
 function frame(now) {
   raf = 0; inFrame = true; const dt = last ? Math.min(.05, (now - last) / 1000) : 1 / 60; last = now; let on = false; const calm = still.matches; if (calm) for (const k in S) { if (k === 'c') S.c.t = S.z.x; S[k].x = S[k].t; S[k].v = 0; } else for (const k in S) { if (k === 'c') S.c.t = S.z.x; on = step(S[k], dt) || on; }
   if (growing && !calm) on = true; growing = false;
   if (S.j.t > 0) travel(); if ((dark || deep()) !== night) theme();
   const w = S.w.x, here = w < HALF || !ZH[hi] ? 'gate' : 'hall'; if (here !== was) { eng.keep(); hold = 1; was = here; } if (hold > 0) { hold = Math.max(0, hold - dt / (calm ? .2 : .42)); on = true; }
-  const fog = Math.max(ss(w, HALF - .30, HALF), 0) * (w < HALF ? 1 : 1 - ss(w, HALF, HALF + .34)) * .92, o = here === 'gate' ? frameGate(cl(w / HALF), fog) : frameHall(cl((w - HALF) / (1 - HALF)), fog); o.f.hold = hold * hold * (3 - 2 * hold); o.f.zoom = 1 + (1 - hold) * .16 * (S.w.t > .5 ? 1 : -1); o.f.centre = [.5 + (ph ? 0 : .055), .40];
-  eng.draw(here === 'gate' ? Zg : ZH[hi], o.cam, o.f); placeTags(o.cam, here === 'gate' ? 1 - ss(w, .01, .12) : 0); placeAhead(o.cam, here === 'hall'); placeWords(); app.classList.toggle('moving', w > .02 && w < .93); const goal = Object.values(S).map(x => x.t).join(); if (goal !== Object.values(S).map(x => x.t).join()) on = true; inFrame = false; if (on) raf = requestAnimationFrame(frame);
+  const fog = Math.max(Math.max(ss(w, HALF - .30, HALF), 0) * (w < HALF ? 1 : 1 - ss(w, HALF, HALF + .34)) * .92, ride ? (1 - ss(ride.p, .42, 1)) * .95 : 0), o = here === 'gate' ? frameGate(cl(w / HALF), fog) : frameHall(cl((w - HALF) / (1 - HALF)), fog); o.f.hold = hold * hold * (3 - 2 * hold); o.f.zoom = 1 + (1 - hold) * .16 * (S.w.t > .5 ? 1 : -1); o.f.centre = [.5 + (ph ? 0 : .055), .40]; if (ride) { const d = ride.at; if (here === 'gate') { o.f.disc = [d.cx / W, d.cy / HH, d.r / HH]; o.f.level = levelOf(o.cam, HH); } cv.style.opacity = ss(ride.p, .3, .62).toFixed(3); }
+  eng.draw(here === 'gate' ? Zg : ZH[hi], o.cam, o.f); placeTags(o.cam, here === 'gate' ? 1 - ss(w, .01, .12) : 0); placeAhead(o.cam, here === 'hall'); placeWords(); app.classList.toggle('moving', w > .02 && w < .93); const goal = Object.values(S).map(x => x.t).join(); if (goal !== Object.values(S).map(x => x.t).join()) on = true; inFrame = false; if (on && !ride) raf = requestAnimationFrame(frame);
 }
 
 // the graphics chip gets the hall once before anyone walks in, so the first step isn't the slow one
@@ -94,7 +95,7 @@ function load(i, b = 0, c = null) { const scene = got[i] ||= (async () => { awai
 // the data can change who stands where; the halls are only set out anew while nobody walks in them
 function relay() { if (inside || trip || S.w.x > .02) return; const n = cb.library(); lib = n; words_ = n.words; AT = n.at; HALLS = n.halls; sel = HALLS.map(h => h.stops.map(() => 0)); }
 
-const quiet = () => { if (!cb.eager()) return; const next = () => { if (dead) return; const i = HALLS.findIndex((_, k) => !got[k]); if (i < 0) return; if (raf || D || asleep) return setTimeout(next, 500); load(i).then(() => setTimeout(next, 600)).catch(() => {}); }; setTimeout(next, 900); };
+const quiet = () => { if (!cb.eager()) return; const next = () => { if (dead) return; const i = HALLS.findIndex((_, k) => !got[k]); if (i < 0) return; if (raf || D || asleep || ride) return setTimeout(next, 500); load(i).then(() => setTimeout(next, 600)).catch(() => {}); }; setTimeout(next, 900); };
 
 // ---- words
 const chev = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>', esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]); let said = '', stale = false;
@@ -204,15 +205,19 @@ bed($('.h-way'), 'i', '', k => { slid = k; way(); }, k => { slid = -1; way(); if
 const fail = e => { ld?.free(); if (dead) return; console.error('Explore:', e); cb.fail(e); };
 on(cv, 'webglcontextlost', e => { e.preventDefault(); cancelAnimationFrame(raf); raf = 0; if (!dead) cb.lost(); });
 (async () => {
-  ld = waiting($('.h-load'), 'Opening Explore'); eng = new Engine(cv); const z = await eng.scene('gate'); ld.near(); const own = ['person', 'electron', 'iss', 'voyager', 'starship', 'heavy', 'falcon9', 'falcon1']; await eng.cards(own); own.forEach(n => { eng.used[n] = Infinity; }); if (dead) return;
+  ld = waiting($('.h-load'), 'Opening Explore'); eng = new Engine(cv); const z = await eng.scene('gate'); await eng.made(); ld.near(); const own = ['person', 'electron', 'iss', 'voyager', 'starship', 'heavy', 'falcon9', 'falcon1']; await eng.cards(own); own.forEach(n => { eng.used[n] = Infinity; }); if (dead) return;
   gateCards = z.H.sils.flatMap(s => s.n !== 'engine_dark' ? [card(z, s)] : [['starship', -10.4], ['heavy', -.6], ['falcon9', 6.6], ['falcon1', 12.2]].map(([k, x]) => { const [w, h, p] = sizeOf(k), q = s.h * .275; return { n: k, at: [s.x + x * q / .42, s.y, s.z], box: [-w / 2 * q, -p * q, w / 2 * q, (h - p) * q], show: 1 }; })).sort((a, b) => b.at[1] - a.at[1]); Zg = z; const [mw, mh] = z.H.I.person_dark; man = { n: 'person', box: [-mw / 2, -mh * .033, mw / 2, mh * .967], show: 1 };
   if (cb.path) { await cb.ready; if (dead) return; relay(); } const t = place(cb.path); if (t) { pick = hi = t.a; for (let k = 0; k < 4; k++) S['g' + k].x = S['g' + k].t = k === t.a ? 1 : 0; await load(t.a, t.b, t.c); if (dead) return; inside = true; cur = t.b; sel[t.a].fill(0); dress(t.a, t.b, t.c); S.w.x = S.w.t = 1; S.u.x = S.u.t = t.b; S.s.x = S.s.t = t.c; if (t.open) { open = true; S.z.x = S.z.t = S.c.x = S.c.t = 1; } was = 'hall'; told = cb.path; } 
-  await ld.done(); if (dead) return; theme(true); measure(); app.classList.add('ready'); if (!t) load(0).then(quiet).catch(fail); else quiet();
+  await ld.done(); if (dead) return; theme(true); measure(); app.classList.add('ready'); if (!t) { const first = () => (dead ? null : ride ? setTimeout(first, 200) : load(0).then(quiet).catch(fail)); first(); } else quiet();
 })().catch(fail);
 const ro = new ResizeObserver(() => measure()); ro.observe(app);
 return {
   el: app,
-  attach() { asleep = false; measure(); wake(); }, detach() { asleep = true; cancelAnimationFrame(raf); raf = 0; D = null; cb.deep(false); },
+  /** where the planet stands behind the gates; in a hall it can't be seen */
+  planet: () => ({ ...discOf(gateView(W, HH, 0, { pick, pan: S.pan.x, px: S.px.x, py: S.py.x }), BALL), gone: inside }), ready: () => app.classList.contains('ready'),
+  /** @param {{ p: number, at: { cx: number, cy: number, r: number } } | null} v this page while the planet is on its way: drawn now, in step with it; null when it has landed */
+  pass(v) { if (!v && !ride) return; ride = v; app.classList.toggle('way', !!v); if (v) { if (!eng || !Zg || asleep) return; cancelAnimationFrame(raf); raf = 0; frame(performance.now()); } else { cv.style.opacity = ''; wake(); } },
+  attach() { asleep = false; measure(); wake(); }, detach() { asleep = true; cancelAnimationFrame(raf); raf = 0; D = null; ride = null; app.classList.remove('way'); cv.style.opacity = ''; cb.deep(false); },
   dark(v) { if (v === dark) return; dark = v; if (Zg) theme(); }, retheme() { if (Zg) cb.deep(night && !dark); },
   refresh() { const n = cb.library(); if (JSON.stringify(n.words) === JSON.stringify(lib.words) && JSON.stringify(n.at) === JSON.stringify(lib.at)) return; lib = n; words_ = { ...words_, ...n.words }; relay(); wake(); if (!inside || open || D || S.j.t > 0 || S.w.x !== S.w.t || S.s.x !== S.s.t) { stale = true; return; } words(true); },
   show, act, where, find: path => { const q = AT[path]; return q && got[q[0]] !== null ? `hall/${HALLS[q[0]].id}/${HALLS[q[0]].stops[q[1]].m[q[2]].path.split('/')[1]}` : null; }, free() { dead = true; asleep = true; cancelAnimationFrame(raf); clearTimeout(words.t); clearTimeout(choose.t); ac.abort(); ro.disconnect(); try { eng?.free(); } catch { /* fine */ } app.remove(); },
