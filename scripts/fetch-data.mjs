@@ -544,7 +544,7 @@ export function writeSatCounts({ outDir = OUT } = {}) {
   return out;
 }
 
-/** Write data/rockets.json from the archive files already on disk (heights from fleet.json first, then rocket-sizes.json). No network; never throws. */
+/** Write data/rockets.json from the archive files already on disk (heights and diameters from fleet.json first, then rocket-sizes.json). No network; never throws. */
 export function writeRockets({ outDir = OUT } = {}) {
   let idx;
   try {
@@ -575,31 +575,33 @@ export function writeRockets({ outDir = OUT } = {}) {
     coFiles.push([co, f]);
   }
 
-  // Optional heights (in metres): fleet.json first, then rocket-sizes.json as fallback
+  // Optional heights and diameters (in metres): fleet.json first, then rocket-sizes.json as fallback
+  const posNum = x => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? x : null);
   const heightBest = new Map();
   const fleet = readJSON('fleet.json', null, outDir);
   for (const c of Array.isArray(fleet?.configs) ? fleet.configs : []) {
-    if (!c || typeof c.height !== 'number' || !Number.isFinite(c.height) || c.height <= 0) continue;
+    const h = posNum(c?.height);
+    if (h == null) continue;
     const info = familyOfRocket(c.name || c.full);
     if (!info) continue;
     const launches = typeof c.launches === 'number' && Number.isFinite(c.launches) ? c.launches : -1;
     const exact = c.name === info.memberName ? 1 : 0;
     const prev = heightBest.get(info.member);
-    if (!prev || launches > prev.launches || (launches === prev.launches && (exact > prev.exact || (exact === prev.exact && c.height > prev.h)))) {
-      heightBest.set(info.member, { h: c.height, launches, exact });
+    if (!prev || launches > prev.launches || (launches === prev.launches && (exact > prev.exact || (exact === prev.exact && h > prev.h)))) {
+      heightBest.set(info.member, { h, d: posNum(c.diameter), launches, exact });
     }
   }
   const retiredByMember = new Map();
   const sizesDoc = readJSON('rocket-sizes.json', null, outDir);
   if (isValidRocketSizes(sizesDoc)) {
     for (const [rkName, rec] of Object.entries(sizesDoc.sizes)) {
-      const h = rec && typeof rec.h === 'number' && Number.isFinite(rec.h) && rec.h > 0 ? rec.h : null;
+      const h = posNum(rec?.h);
       if (h == null) continue;
       const info = familyOfRocket(rkName);
       if (!info) continue;
       let list = retiredByMember.get(info.member);
       if (!list) { list = []; retiredByMember.set(info.member, list); }
-      list.push({ name: rkName, h });
+      list.push({ name: rkName, h, d: posNum(rec?.d) });
     }
   }
 
@@ -651,8 +653,10 @@ export function writeRockets({ outDir = OUT } = {}) {
             names: [...m.names].sort((a, b) => a.localeCompare(b)),
           };
           const hb = heightBest.get(m.id);
-          if (hb) out.h = hb.h;
-          else {
+          if (hb) {
+            out.h = hb.h;
+            if (hb.d != null) out.d = hb.d;
+          } else {
             const cands = retiredByMember.get(m.id);
             if (cands && cands.length) {
               const sorted = cands.slice().sort((a, b) => {
@@ -663,6 +667,7 @@ export function writeRockets({ outDir = OUT } = {}) {
                 return b.h - a.h || a.name.localeCompare(b.name);
               });
               out.h = sorted[0].h;
+              if (sorted[0].d != null) out.d = sorted[0].d;
             }
           }
           return out;
