@@ -73,9 +73,10 @@ const EXPECTED_METHODS = [
   'nsSlide', 'sideW', 'p2', 'hms', 'siteTime', 'siteDay', 'dayStr', 'inStr', 'frac',
   'profile', 'renderVals',
   // motion.js
-  '_mClearTimers', '_mAddTimer', '_mRemovePearl', '_mCancelAnims', '_mDetachOff',
-  'toggleMore', 'openMore', 'closeMore', '_shInit', 'sheetPanelRef', 'sheetScrimRef',
-  '_openPanel', '_closePanel', 'openAbout', 'closeAbout', 'openFb', 'closeFb', 'cleanupMotion',
+  '_mClearTimers', '_mAddTimer', '_mRemovePearl', '_mCancelAnims', '_mDetachOff', '_mStopTurn', '_mUntrap',
+  '_mFresh', 'plateRef', '_mParts', 'toggleMore', 'openMore', '_mPourOut', '_mListen', 'closeMore', 'winRef',
+  'openWin', 'backWin', '_mRight', '_mTurnTo', '_mHold', 'plateVals', 'openSnd', 'openAbout', 'openFb',
+  'cleanupMotion',
 ];
 
 describe('Finding 18: proto mixins and template contract', () => {
@@ -108,7 +109,7 @@ describe('Finding 18: proto mixins and template contract', () => {
   });
 
   it('supplies every v.<key> read by src/proto/template.js from renderVals()', () => {
-    const tpl = readFileSync(resolve(ROOT, 'src/proto/template.js'), 'utf8');
+    const tpl = ['template.js', 'windows.js'].map(f => readFileSync(resolve(ROOT, 'src/proto', f), 'utf8')).join('\n');   // windows.js: what the windows of the "…" menu hold
     const keys = new Set<string>();
     for (const m of tpl.matchAll(/\bv\.([a-zA-Z_$][a-zA-Z0-9_$]*)/g)) keys.add(m[1]);
     expect(keys.size).toBeGreaterThan(200);

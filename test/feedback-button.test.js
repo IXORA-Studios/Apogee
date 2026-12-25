@@ -10,7 +10,7 @@ import { setEndpoint } from '../src/report';
 
 function makeHost() {
   const host = Object.assign({
-    state: { fb: true, fbIn: true, fbClosing: false, fbText: '', fbTopic: 'idea', fbDetails: true, fbDone: '', fbSent: false },
+    state: { win: 'fb', winGo: '', moreIn: true, fbText: '', fbTopic: 'idea', fbDetails: true, fbDone: '', fbSent: false },
     say: vi.fn(),
     forceUpdate: vi.fn(),
     motionOn: () => false,
@@ -26,6 +26,7 @@ function drawSheet(host, container) {
   render(template({
     rootCls: '',
     tabs: [],
+    ...host.plateVals(),
     ...fb,
   }), container);
   const dialog = container.querySelector('[aria-label="Send feedback"]');
@@ -91,7 +92,8 @@ describe('Feedback button Sent state', () => {
     await host.fbVals().fbSend();
     expect(drawSheet(host, container).btn.textContent).toBe('Sent');
 
-    host.fbVals().closeFb();
+    host.closeMore();
+    expect(host.state.win).toBeNull();
     host.fbVals().openFb();
     const ui = drawSheet(host, container);
     expect(ui.btn.textContent).toBe('Send');

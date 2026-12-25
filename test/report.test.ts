@@ -397,7 +397,7 @@ describe('sendFeedback and flush', () => {
     setBuild('');
     location.hash = '';
 
-    const tpl = readFileSync(resolve(__dirname, '../src/proto/template.js'), 'utf8');
+    const tpl = readFileSync(resolve(__dirname, '../src/proto/windows.js'), 'utf8');
     expect(tpl).toContain("Sent on Wi-Fi where the browser can tell, posted publicly on Apogee's GitHub.");
   });
 
