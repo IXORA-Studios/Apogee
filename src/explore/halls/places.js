@@ -1,66 +1,60 @@
-// The four halls: what stands where, and the words that don't change. What changes (the next launch, records, who flies
-// what) comes from the app's data in words.js.
+// The entries somebody wrote by hand: their outline, facts, text and rows. Everything else in the library gets its words and
+// its outline from the data (library.js), and library.js also decides who stands where.
 // a row in "Details": [what, value, where it leads]; '' leads nowhere, otherwise an Explore path ("vehicle/falcon-9")
 
-// size of each outline in metres: width, height, the empty edge round it, and whether it stands on its foot
-export const SIZE = { falcon1: [4.28, 22.8, 0.753, 1], falcon9: [14.06, 74.98, 2.474, 1], heavy: [19.23, 102.56, 3.385, 1], starship: [26.14, 139.43, 4.601, 1], newglenn: [20.67, 110.26, 3.639, 1], vulcan: [14.15, 75.48, 2.491, 1], lm5: [16.89, 90.08, 2.973, 1], electron: [3.62, 19.28, 0.636, 1], atlas: [11.46, 61.11, 2.017, 1], sls: [27.1, 144.52, 4.769, 1], lm2c: [8.78, 46.81, 1.545, 1], lm4b: [9.2, 49.06, 1.619, 1], lvm3: [17.56, 93.64, 3.09, 1], h322: [16.66, 88.86, 2.932, 1], epsilon: [6.37, 33.97, 1.121, 1], ariane: [19.97, 106.53, 3.515, 1], iss: [114.904, 89.504, 3.252, 0], tiangong: [48.366, 59.466, 1.683, 0], haven1: [16.886, 19.186, 0.543, 0], starlab: [36.676, 20.576, 1.038, 0], axiom: [35.828, 31.628, 1.014, 0], skylab: [38.796, 27.53, 1.098, 0], salyut7: [31.588, 19.988, 0.894, 0], mir: [37.994, 31.848, 1.075, 0], voyager: [10.409, 9.633, 0.295, 0], newhorizons: [4.547, 2.987, 0.129, 0], perseverance: [3.956, 2.419, 0.112, 1], curiosity: [3.829, 2.412, 0.108, 1], hubble: [12.534, 17.387, 0.492, 0], jwst: [22.487, 13.523, 0.636, 0], chandra: [20.67, 17.552, 0.585, 0] };
 // one thing: its page, its name here, how tall it is, its outline(s), three facts, two sentences, its rows
 const T = (path, n, h, c, f, t, r = []) => ({ path, n, h, c, f, t, r });
 const one = (k, s = 1) => [{ k, s, x: 0 }];                     // a single outline at scale s
 const row = (...a) => a.map(([k, x, of]) => ({ k, s: .42, x, of }));   // a maker's rockets side by side, all at one scale; "of" names the rocket
 
-/* x, z: where it stands or hangs; r: the island; back: how far the eye stays away; near: the step towards it; top: the height the eye looks at */
-export const HALLS = [
-  { id: 'rockets', name: 'Rockets', shelf: 'vehicles', all: 'All rockets', back: [150, 172, 166], tall: 1, stops: [
-    { id: 'falcon', name: 'Falcon family', x: 22, r: 10, near: 34, top: 70, m: [
+const BY_HAND = [
+  // Rockets
+    
       T('vehicle/falcon-1', 'Falcon 1', 21, one('falcon1'), [['Launches', '5'], ['Since', '2006'], ['Height', '21 m']], 'The small rocket SpaceX began with. In 2008 it became the first privately built liquid-fuel rocket to reach orbit.', [['Reached orbit', '2 of 5 launches', ''], ['Engines', '1 + 1', ''], ['Followed by', 'Falcon 9', 'vehicle/falcon-9'], ['Made by', 'SpaceX', 'company/spacex']]),
       T('vehicle/falcon-9', 'Falcon 9', 70, one('falcon9'), [['Since', '2010'], ['Height', '70 m']], 'The workhorse of the decade. Its first stage lands on a ship or back at the Cape and flies again.', [['Carries crew to', 'Space Station', 'station/iss']]),
-      T('vehicle/falcon-heavy', 'Falcon Heavy', 70, one('heavy'), [['Since', '2018'], ['Height', '70 m']], 'Three Falcon 9 cores side by side, for heavy payloads and deep space. The two outer ones often land together.', [['Built from', 'Falcon 9', 'vehicle/falcon-9']])] },
-    { id: 'starship', name: 'Starship', x: 19, r: 12, near: 6, top: 123, m: [T('vehicle/starship', 'Starship', 124, one('starship'), [['Since', '2023'], ['Height', '124 m']], 'The largest rocket ever flown. Booster and ship are both built to be caught at the tower and flown again.', [['Will carry', 'Starlab', 'station/starlab']])] },
-    { id: 'new-glenn', name: 'New Glenn', x: 22, r: 10, near: 22, top: 98, m: [T('vehicle/new-glenn', 'New Glenn', 98, one('newglenn'), [['Since', '2025'], ['Height', '98 m']], 'Blue Origin’s first rocket to orbit. Its first stage lands on a ship at sea.')] },
-    { x: 22, ghost: one('vulcan') }, { x: 22, ghost: one('lm5') }] },
+      T('vehicle/falcon-heavy', 'Falcon Heavy', 70, one('heavy'), [['Since', '2018'], ['Height', '70 m']], 'Three Falcon 9 cores side by side, for heavy payloads and deep space. The two outer ones often land together.', [['Built from', 'Falcon 9', 'vehicle/falcon-9']]),
+    T('vehicle/starship', 'Starship', 124, one('starship'), [['Since', '2023'], ['Height', '124 m']], 'The largest rocket ever flown. Booster and ship are both built to be caught at the tower and flown again.', [['Will carry', 'Starlab', 'station/starlab']]),
+    T('vehicle/new-glenn', 'New Glenn', 98, one('newglenn'), [['Since', '2025'], ['Height', '98 m']], 'Blue Origin’s first rocket to orbit. Its first stage lands on a ship at sea.'),
 
-  { id: 'stations', name: 'Stations', shelf: 'stations', all: 'All stations', back: [150, 150, 150], stops: [
-    { id: 'crewed-now', name: 'Crewed now', x: 23, r: 9, near: 20, z: 38, m: [
+  // Stations
+    
       T('station/iss', 'Space Station', 109, one('iss', .47), [['Across', '109 m'], ['Height', '420 km'], ['Once round', '93 min']], 'Five space agencies built it, and somebody has been on board every day since the first crew arrived. NASA plans to bring it down around 2030.', [['Inclination', '51.6°', ''], ['Modules since', '1998', ''], ['Crews fly on', 'Falcon 9', 'vehicle/falcon-9'], ['Next in line', 'Axiom Station', 'station/axiom-station'], ['Led by', 'NASA', 'company/nasa']]),
-      T('station/tiangong', 'Tiangong', 56, one('tiangong', .47), [['Across', '56 m'], ['Height', '390 km'], ['Mass', '≈ 100 t']], 'China’s station: a core with a laboratory on either side. The only other place in orbit where people live.', [['Tianhe, core', 'April 2021', ''], ['Wentian, laboratory', 'July 2022', ''], ['Mengtian, laboratory', 'October 2022', ''], ['Usual crew', '3 people', ''], ['Flown up by', 'CASC', 'company/casc']])] },
-    { id: 'on-the-way', name: 'On the way', x: 23, r: 9, near: 20, z: 38, m: [
+      T('station/tiangong', 'Tiangong', 56, one('tiangong', .47), [['Across', '56 m'], ['Height', '390 km'], ['Mass', '≈ 100 t']], 'China’s station: a core with a laboratory on either side. The only other place in orbit where people live.', [['Tianhe, core', 'April 2021', ''], ['Wentian, laboratory', 'July 2022', ''], ['Mengtian, laboratory', 'October 2022', ''], ['Usual crew', '3 people', ''], ['Flown up by', 'CASC', 'company/casc']]),
+    
       T('station/haven-1', 'Haven-1', 10, one('haven1', 1.25), [['Length', '10.1 m'], ['Crew', '4'], ['Volume', '45 m³']], 'Meant to be the first commercial station: one module, paid for privately, for visits of up to 30 days.', [['Height', '425 km', ''], ['Built by', 'Vast', 'company/vast'], ['Flies on', 'Falcon 9', 'vehicle/falcon-9']]),
       T('station/axiom-station', 'Axiom Station', 30, one('axiom', 1.25), [['Modules', '5 planned'], ['Orbit', '51.6°'], ['Flies free', '2028']], 'Starts at the Space Station and leaves it to fly on its own. The outline follows the plan and may change.', [['First module', 'Power and heat', ''], ['Then', 'Habitat 1', ''], ['Starts at', 'Space Station', 'station/iss'], ['Built by', 'Axiom Space', 'company/axiom']]),
-      T('station/starlab', 'Starlab', 17, one('starlab', 1.25), [['Height', '17 m'], ['Width', '7.7 m'], ['Crew', '4']], 'One wide module that goes up whole, so nothing has to be put together in orbit. The outline follows the plan and may change.', [['Goes up on', 'Starship', 'vehicle/starship'], ['Launches needed', '1', ''], ['Built by', 'Voyager Technologies', 'company/voyager']])] },
-    { id: 'retired', name: 'Retired', x: 23, r: 9, near: 20, z: 38, m: [
+      T('station/starlab', 'Starlab', 17, one('starlab', 1.25), [['Height', '17 m'], ['Width', '7.7 m'], ['Crew', '4']], 'One wide module that goes up whole, so nothing has to be put together in orbit. The outline follows the plan and may change.', [['Goes up on', 'Starship', 'vehicle/starship'], ['Launches needed', '1', ''], ['Built by', 'Voyager Technologies', 'company/voyager']]),
+    
       T('station/skylab', 'Skylab', 36, one('skylab', 1.3), [['Length', '36 m'], ['Crews', '3'], ['Built from', 'Saturn V']], 'America’s first station, made from the third stage of a Moon rocket. One of its two wings was torn off on the way up.', [['Crews on board', '1973–74', ''], ['Came down', 'July 1979', ''], ['Run by', 'NASA', 'company/nasa']]),
       T('station/salyut-7', 'Salyut 7', 16, one('salyut7', 1.3), [['Length', '16 m'], ['Visits', '10'], ['Rescued', '1985']], 'The last Salyut. In 1985 it went dead, and two cosmonauts docked by hand and brought it back to life.', [['Rescued by', 'Soyuz T-13', ''], ['Came down', 'February 1991', ''], ['Followed by', 'Mir', 'station/mir']]),
-      T('station/mir', 'Mir', 31, one('mir', 1.3), [['Length', '33 m'], ['Modules', '7'], ['Longest stay', '437 days']], 'The first station put together in orbit, over ten years. Valeri Polyakov’s 437 days on board are still the longest single flight.', [['Core module', '1986', ''], ['Last module', '1996', ''], ['Came down', 'March 2001', ''], ['Before it', 'Salyut 7', 'station/salyut-7']])] }] },
+      T('station/mir', 'Mir', 31, one('mir', 1.3), [['Length', '33 m'], ['Modules', '7'], ['Longest stay', '437 days']], 'The first station put together in orbit, over ten years. Valeri Polyakov’s 437 days on board are still the longest single flight.', [['Core module', '1986', ''], ['Last module', '1996', ''], ['Came down', 'March 2001', ''], ['Before it', 'Salyut 7', 'station/salyut-7']]),
 
-  { id: 'missions', name: 'Missions', shelf: 'missions', all: 'All missions', back: [150, 150, 150], deep: 1, stops: [
-    { id: 'deep-space', name: 'Deep space', x: 17, r: 9.5, near: 24, z: 42, m: [
+  // Missions
+    
       T('mission/voyager-2', 'Voyager 2', 13, one('voyager', 3.6), [['Launched', '1977'], ['Worlds', '4'], ['Interstellar', '2018']], 'The only craft that has been to Uranus and Neptune. It flies so far south that only the dish in Canberra can still talk to it.', [['Flew by', 'Jupiter, Saturn, Uranus, Neptune', ''], ['Heard by', 'Canberra', ''], ['Its twin', 'Voyager 1', 'mission/voyager-1'], ['Flown by', 'NASA', 'company/nasa']]),
       T('mission/voyager-1', 'Voyager 1', 13, one('voyager', 3.6), [['Launched', '1977'], ['From Earth', '', 'voyager1'], ['Signal', '160 bps']], 'The furthest thing anyone has built. It left the bubble of the Sun in 2012 and still reports home.', [['Transmitter', '22 W', ''], ['Heard by', '70 m dishes', ''], ['Planned for', '4 years', ''], ['Its twin', 'Voyager 2', 'mission/voyager-2'], ['Flown by', 'NASA', 'company/nasa']]),
-      T('mission/new-horizons', 'New Horizons', 4, one('newhorizons', 3.6), [['Launched', '2006'], ['Pluto', '2015'], ['Arrokoth', '2019']], 'Gave us the first close look at Pluto, and then at Arrokoth, the most distant world ever visited.', [['Now', 'Kuiper Belt', ''], ['Flown by', 'NASA', 'company/nasa']])] },
-    { id: 'mars', name: 'On Mars', x: 17, r: 9.5, near: 40, top: 17, m: [
+      T('mission/new-horizons', 'New Horizons', 4, one('newhorizons', 3.6), [['Launched', '2006'], ['Pluto', '2015'], ['Arrokoth', '2019']], 'Gave us the first close look at Pluto, and then at Arrokoth, the most distant world ever visited.', [['Now', 'Kuiper Belt', ''], ['Flown by', 'NASA', 'company/nasa']]),
+    
       T('mission/curiosity', 'Curiosity', 2.1, one('curiosity', 7), [['Launched', '2011'], ['Where', 'Gale Crater'], ['Length', '3 m']], 'Still climbing Mount Sharp, layer by layer, and reading the planet’s history in the rock.', [['Planned for', '2 years', ''], ['Power', 'Nuclear', ''], ['Next to it', 'Perseverance', 'mission/perseverance'], ['Driven by', 'NASA', 'company/nasa']]),
-      T('mission/perseverance', 'Perseverance', 2.2, one('perseverance', 7), [['Launched', '2020'], ['Where', 'Jezero Crater'], ['Length', '3 m']], 'Looks for signs of old life in a dried-up river delta, and leaves samples for a later mission to bring home.', [['Brought', 'Ingenuity helicopter', ''], ['Collects', 'Rock samples', ''], ['Next to it', 'Curiosity', 'mission/curiosity'], ['Driven by', 'NASA', 'company/nasa']])] },
-    { id: 'observatories', name: 'Telescopes', x: 17, r: 9.5, near: 24, z: 42, m: [
+      T('mission/perseverance', 'Perseverance', 2.2, one('perseverance', 7), [['Launched', '2020'], ['Where', 'Jezero Crater'], ['Length', '3 m']], 'Looks for signs of old life in a dried-up river delta, and leaves samples for a later mission to bring home.', [['Brought', 'Ingenuity helicopter', ''], ['Collects', 'Rock samples', ''], ['Next to it', 'Curiosity', 'mission/curiosity'], ['Driven by', 'NASA', 'company/nasa']]),
+    
       T('mission/hubble', 'Hubble', 13.2, one('hubble', 1.6), [['Mirror', '2.4 m'], ['Height', '515 km'], ['Serviced', '5 times']], 'More than thirty years of pictures that changed how we see the universe.', [['Went up on', 'The Shuttle', ''], ['Planned for', '15 years', ''], ['After it', 'James Webb', 'mission/jwst'], ['Run by', 'NASA', 'company/nasa']]),
       T('mission/chandra', 'Chandra', 13.8, one('chandra', 1.6), [['Sees', 'X-rays'], ['Length', '13.8 m'], ['Planned for', '5 years']], 'NASA’s X-ray eye on black holes and exploded stars. Built for five years, and still working.', [['Went up on', 'The Shuttle', ''], ['Orbit', 'Long ellipse', ''], ['Run by', 'NASA', 'company/nasa']]),
-      T('mission/jwst', 'James Webb', 14, one('jwst', 1.6), [['Mirror', '6.5 m'], ['From Earth', '1,500,000 km'], ['Sunshield', '21 m']], 'Sees in infrared, from a place five light-seconds away. Nobody can go there to repair it as they did with Hubble.', [['Sends', '28 Mbps', ''], ['Went up on', 'Ariane 5', ''], ['Before it', 'Hubble', 'mission/hubble'], ['Run by', 'NASA', 'company/nasa']])] }] },
+      T('mission/jwst', 'James Webb', 14, one('jwst', 1.6), [['Mirror', '6.5 m'], ['From Earth', '1,500,000 km'], ['Sunshield', '21 m']], 'Sees in infrared, from a place five light-seconds away. Nobody can go there to repair it as they did with Hubble.', [['Sends', '28 Mbps', ''], ['Went up on', 'Ariane 5', ''], ['Before it', 'Hubble', 'mission/hubble'], ['Run by', 'NASA', 'company/nasa']]),
 
-  { id: 'makers', name: 'Makers', shelf: 'companies', all: 'All makers', back: [150, 150, 150], stops: [
-    { id: 'united-states', name: 'United States', x: 27, r: 16.5, near: 28, top: 52, m: [
+  // Makers
+    
       T('company/nasa', 'NASA', 98, row(['sls', 0, 'sls']), [['Since', '1958'], ['Tallest', '98 m']], 'Flies Artemis to the Moon, buys rides to the Space Station and runs the fleet from the Mars rovers to the Voyagers.', [['Leads', 'Space Station', 'station/iss'], ['Drives', 'Perseverance', 'mission/perseverance'], ['Hears', 'Voyager 1', 'mission/voyager-1'], ['Runs', 'James Webb', 'mission/jwst']]),
       T('company/blue-origin', 'Blue Origin', 98, row(['newglenn', 0, 'new-glenn']), [['Since', '2000'], ['Tallest', '98 m']], 'Flies the large, reusable New Glenn and the small New Shepard, and builds the Blue Moon lander for Artemis.'),
       T('company/spacex', 'SpaceX', 124, row(['starship', -10.4, 'starship'], ['heavy', -.6, 'falcon-heavy'], ['falcon9', 6.6, 'falcon-9'], ['falcon1', 12.2, 'falcon-1']), [['Since', '2002'], ['Tallest', '124 m']], 'Flies Falcon 9, Falcon Heavy and Starship, runs Starlink, and takes crews to the Space Station. Lands and reflies its boosters as a matter of routine.'),
       T('company/ula', 'ULA', 62, row(['vulcan', -5, 'vulcan'], ['atlas', 5, 'atlas-v']), [['Since', '2006'], ['Tallest', '62 m']], 'United Launch Alliance, founded by Boeing and Lockheed Martin. Vulcan takes over from Atlas V and Delta IV.'),
-      T('company/rocket-lab', 'Rocket Lab', 18, row(['electron', 0, 'electron']), [['Since', '2006'], ['Tallest', '18 m']], 'Flies the small Electron from New Zealand and Virginia, and is building the larger Neutron.')] },
-    { id: 'asia', name: 'Asia', x: 27, r: 16.5, near: 28, top: 40, m: [
+      T('company/rocket-lab', 'Rocket Lab', 18, row(['electron', 0, 'electron']), [['Since', '2006'], ['Tallest', '18 m']], 'Flies the small Electron from New Zealand and Virginia, and is building the larger Neutron.'),
+    
       T('company/isro', 'ISRO', 43, row(['lvm3', 0, 'lvm3']), [['Since', '1969']], 'India’s space agency. It went to the Moon with Chandrayaan and is getting ready to fly its first crew.'),
       T('company/casc', 'CASC', 57, row(['lm5', -8, 'long-march-5'], ['lm4b', 2, 'long-march-4b'], ['lm2c', 9, 'long-march-2c']), [['Since', '1999']], 'China’s state space company and the builder of the Long March family, which flies more often than any rockets outside SpaceX.', [['Flew up', 'Tiangong', 'station/tiangong']]),
-      T('company/jaxa', 'JAXA', 57, row(['h322', -5, 'h3'], ['epsilon', 5, 'epsilon']), [['Since', '2003']], 'Japan’s space agency. It flies H3 from Tanegashima and sends HTV-X to the Space Station.', [['Supplies', 'Space Station', 'station/iss']])] },
-    { id: 'europe', name: 'Europe', x: 27, r: 16.5, near: 28, top: 28, m: [T('company/arianespace', 'Arianespace', 56, row(['ariane', 0, 'ariane-6']), [['Since', '1980']], 'Sells and flies Ariane 6 from Kourou in French Guiana.')] }] },
+      T('company/jaxa', 'JAXA', 57, row(['h322', -5, 'h3'], ['epsilon', 5, 'epsilon']), [['Since', '2003']], 'Japan’s space agency. It flies H3 from Tanegashima and sends HTV-X to the Space Station.', [['Supplies', 'Space Station', 'station/iss']]),
+    T('company/arianespace', 'Arianespace', 56, row(['ariane', 0, 'ariane-6']), [['Since', '1980']], 'Sells and flies Ariane 6 from Kourou in French Guiana.'),
 ];
 
-// where a page of Explore stands: [hall, stop, thing]
-export const AT = {};
-HALLS.forEach((h, a) => h.stops.forEach((s, b) => (s.m || []).forEach((t, c) => { AT[t.path] = [a, b, c]; })));
-export const STOPS = 3;
+/** path → the entry written by hand */
+export const KNOWN = Object.fromEntries(BY_HAND.map(t => [t.path, t]));

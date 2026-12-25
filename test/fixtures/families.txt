@@ -1,0 +1,84 @@
+long-march|Long March|casc|long-march-3a,Long March 3A,2000,2018-07-09,24,52.5;long-march-3,Long March 3,2000,2000-06-25,1,;long-march-4b,Long March 4B,2000,2026-12-11,59,44.1;long-march-2f,Long March 2F,2001,2026-11-25,29,62;long-march-2d,Long March 2D,2003,2026-11-26,105,38.3;long-march-2c,Long March 2C,2003,2026-12-24,72,42;long-march-3b,Long March 3B,2005,2026-07-23,112,56.3;long-march-4c,Long March 4C,2006,2026-04-17,60,;long-march-3c,Long March 3C,2008,2025-09-05,20,55.64;long-march-6,Long March 6,2015,2026-04-25,15,29;long-march-11,Long March 11,2015,2025-11-08,18,20;long-march-7,Long March 7,2016,2026-05-11,11,53.1;long-march-5,Long March 5,2016,2026-06-11,11,57;long-march-7a,Long March 7A,2020,2026-08-10,18,;long-march-5b,Long March 5B,2020,2025-08-13,7,53.66;long-march-8,Long March 8,2020,2026-06-05,7,50.34;long-march-6a,Long March 6A,2022,2026-12-18,30,50;long-march-6c,Long March 6C,2024,2026-11-29,3,43;long-march-12,Long March 12,2024,2026-12-14,11,62;long-march-8a,Long March 8A,2025,2026-12-21,14,50.5;long-march-12a,Long March 12A,2025,2025-12-23,1,69;long-march-12b,Long March 12B,2026,2026-06-01,1,72;long-march-10b,Long March 10B,2026,2026-07-10,1,63
+electron|Electron|rocket-lab|,,2017,2026-12-23,104,18
+starship|Starship|spacex|starship-prototypes,Starship prototypes,2019,2021-05-05,9,;,,2023,2026-12-21,16,124.4
+kuaizhou|Kuaizhou|expace+china-aerospace-science-and-industry-corporation|,,2013,2014-11-21,2,;kuaizhou-1a,Kuaizhou 1A,2017,2026-12-21,32,19.4;kuaizhou-11,Kuaizhou 11,2020,2026-12-02,8,
+falcon|Falcon|spacex|falcon-1,Falcon 1,2006,2009-07-14,5,;falcon-9,Falcon 9,2010,2026-12-19,715,70;falcon-heavy,Falcon Heavy,2018,2026-10-02,14,70
+kinetica|Kinetica|cas-space|kinetica-1,Kinetica 1,2022,2026-12-16,18,30;kinetica-2,Kinetica 2,2026,2026-11-03,2,52
+angara|Angara|roscosmos+khrunichev-state-research-and-production-space-center|angara-1-2,Angara 1.2,2014,2026-12-11,9,41.5;angara-a5,Angara A5,2014,2025-06-19,5,55.4
+soyuz|Soyuz|roscosmos+arianespace+russian-aerospace-defence-forces+progress-rocket-space-center+starsem-sa+gk-launch-services+strategic-rocket-forces|soyuz-u,Soyuz-U,2000,2017-02-22,95,;,,2001,2024-02-09,64,;molniya-m,Molniya-M,2001,2010-09-30,12,;soyuz-fg,Soyuz-FG,2003,2012-07-22,10,;soyuz-2-1a,Soyuz 2.1a,2004,2026-07-14,90,46.3;soyuz-2-1b,Soyuz 2.1b,2006,2026-12-03,111,46.3;soyuz-2-1v,Soyuz 2.1v,2013,2025-02-05,9,
+ariane|Ariane|arianespace+esa+lockheed-martin|ariane-4,Ariane 4,2000,2003-02-15,23,58.7;ariane-5,Ariane 5,2000,2023-07-05,113,57.7;ariane-6,Ariane 6,2024,2026-11-24,10,63
+vulcan|Vulcan|ula|,,2024,2026-11-15,5,61.6
+ceres|Ceres|galactic-energy|ceres-1,Ceres-1,2020,2026-10-21,24,;ceres-2,Ceres-2,2026,2026-11-06,2,
+gslv|GSLV|isro|,,2001,2026-10-30,20,49;lvm3,LVM3,2014,2025-12-24,9,43.4
+h-series|H series|jaxa|h-iia,H-IIA,2001,2025-06-28,50,;h-iib,H-IIB,2009,2020-05-20,9,;h3,H3,2023,2026-10-19,10,63
+zhuque|Zhuque|landspace|zhuque-1,Zhuque-1,2018,2018-10-27,1,;zhuque-2,Zhuque-2,2022,2026-10-14,10,55.9;zhuque-3,Zhuque-3,2025,2026-08-18,2,76.6
+nuri|Nuri|korea-aerospace-research-institute|,,2021,2026-10-07,5,47.2
+gravity-1|Gravity-1|orienspace-technology|,,2024,2026-09-15,4,
+vega|Vega|arianespace+avio+esa|,,2012,2024-09-05,22,;vega-c,Vega C,2022,2026-09-15,8,34.8
+spectrum|Spectrum|isar-aerospace|,,2025,2026-09-05,2,28
+pallas-1|Pallas-1|galactic-energy|,,2026,2026-09-01,1,49.6
+smart-dragon|Smart Dragon|china-rocket-co-ltd|smart-dragon-1,Smart Dragon 1,2019,2019-08-17,1,19.2;smart-dragon-3,Smart Dragon 3,2022,2026-08-05,12,32
+vikram-i|Vikram-I|skyroot-aerospace|,,2026,2026-07-18,1,20
+pegasus|Pegasus|orbital-sciences-corporation+northrop+orbital-atk|,,2000,2026-07-03,19,17.6
+atlas|Atlas|ula+lockheed-martin|atlas-ii,Atlas II,2000,2004-08-31,19,47.54;atlas-iii,Atlas III,2000,2005-02-03,6,52.8;atlas-v,Atlas V,2002,2026-07-02,110,58
+soyuz-5|Soyuz-5|rkk-energiya|,,2026,2026-04-30,1,65.258
+new-glenn|New Glenn|blue-origin|,,2025,2026-04-19,3,98
+minotaur|Minotaur|orbital-sciences-corporation+northrop+orbital-atk|minotaur-i,Minotaur I,2000,2021-06-15,12,19.21;minotaur-c,Minotaur-C,2000,2009-02-24,4,27.9;minotaur-iv,Minotaur IV,2010,2026-04-07,7,23.9;,,2011,2017-10-31,2,;minotaur-v,Minotaur V,2013,2013-09-07,1,23.9
+tianlong|Tianlong|space-pioneer|tianlong-2,Tianlong-2,2023,2023-04-02,1,32.8;tianlong-3,Tianlong-3,2026,2026-04-03,1,72
+sls|SLS|nasa|,,2022,2026-04-01,2,98
+alpha|Alpha|firefly|,,2021,2026-03-12,7,29.6
+kairos|KAIROS|space-one|,,2024,2026-03-05,3,18
+proton|Proton|khrunichev-state-research-and-production-space-center+international-launch-services+roscosmos|proton-k,Proton-K,2000,2006-06-17,28,;,,2000,2012-03-30,17,;proton-m,Proton-M,2001,2026-02-12,116,53
+new-shepard|New Shepard|blue-origin|,,2015,2026-01-22,38,
+pslv|PSLV|isro+antrix-corporation-limited|,,2001,2026-01-12,59,44
+hanbit-nano|HANBIT-Nano|innospace|,,2025,2025-12-23,1,21.8
+shavit-2|Shavit-2|israel-aerospace-industries+israeli-space-agency|,,2002,2025-09-02,9,
+eris-1|Eris-1|gilmour-space-technologies|,,2025,2025-07-29,1,25
+hyperbola|Hyperbola|i-space|hyperbola-1,Hyperbola-1,2019,2025-07-29,8,38
+safir|Safir|iranian-space-agency|,,2008,2019-02-05,8,22;simorgh,Simorgh,2017,2024-12-06,7,
+qaem-100|Qaem 100|islamic-revolutionary-guard-corps-aerospace-force|,,2023,2024-09-14,3,
+sslv|SSLV|isro|,,2022,2024-08-16,3,34
+spaceshiptwo|SpaceShipTwo|virgin-galactic|,,2010,2024-06-08,67,18
+chang-e|Chang'e|china-national-space-administration|,,2020,2024-06-03,2,
+chollima-1|Chollima-1|national-aerospace-development-administration|,,2023,2024-05-27,4,
+sr75|SR75|hyimpulse|,,2024,2024-05-03,1,
+delta|Delta|ula+united-states-air-force+boeing|delta-ii,Delta II,2000,2018-09-15,68,;delta-iii,Delta III,2000,2000-08-23,1,;delta-iv,Delta IV,2002,2019-08-22,29,;delta-iv-heavy,Delta IV Heavy,2004,2024-04-09,16,
+mir-3-stage|Mir (3 stage)|agency-for-defense-development|,,2023,2023-12-04,1,
+gaganyaan-abort-test-booster|Gaganyaan Abort Test Booster|isro|,,2023,2023-10-21,1,
+miura-1|Miura 1|payload-aerospace-s-l|,,2023,2023-10-07,1,12.7
+qased|Qased|islamic-revolutionary-guard-corps-aerospace-force|,,2020,2023-09-27,3,
+antares|Antares|northrop+orbital-sciences-corporation+orbital-atk|antares-110,Antares 110,2013,2013-09-18,2,40.5;antares-120,Antares 120,2014,2014-07-13,2,40.5;antares-130,Antares 130,2014,2014-10-28,1,41.9;antares-230,Antares 230,2016,2023-08-02,13,42.5
+terran-1|Terran 1|relativity|,,2023,2023-03-23,1,
+hanbit-tlv|HANBIT-TLV|innospace|,,2023,2023-03-19,1,
+rs1|RS1|long-wall|,,2023,2023-01-10,1,
+launcherone|LauncherOne|virgin-orbit|,,2020,2023-01-09,6,
+epsilon|Epsilon|jaxa|,,2013,2022-10-12,6,24.4
+black-brant-ix|Black Brant IX|equatorial-launch-australia|,,2022,2022-07-11,3,12.2
+astra-rocket-3|Astra Rocket 3|astra-space|,,2020,2022-06-12,7,11.6
+hapith-i|Hapith I|tispace|,,2021,2021-09-16,1,10.2
+momo-v1|MOMO v1|interstellar-technologies|,,2021,2021-07-31,2,10.1
+momo-v0|MOMO v0|interstellar-technologies|,,2017,2020-06-13,5,
+rokot-briz-km|Rokot/Briz-KM|eurockot-launch-services+roscosmos+russian-aerospace-defence-forces|,,2000,2019-12-26,31,29
+sarge|SARGE|exos-aerospace|,,2018,2019-10-26,4,11
+orion-abort-test-booster|Orion Abort Test Booster|nasa|,,2019,2019-07-02,1,
+os-m1|OS-M1|onespace|,,2019,2019-03-27,1,
+kslv-2-tlv|KSLV 2 TLV|korea-aerospace-research-institute|,,2018,2018-11-28,1,
+ss-520|SS-520|jaxa|,,2017,2018-02-03,2,
+zenit|Zenit|sea-launch+roscosmos|zenit-2,Zenit-2,2000,2011-11-08,6,;,,2000,2014-05-26,40,;zenit-3,Zenit-3,2011,2017-12-26,4,
+kaituozhe|Kaituozhe|casc|,,2017,2017-03-02,1,
+unha|Unha|korean-committee-of-space-technology+national-aerospace-development-administration|,,2009,2016-02-07,2,;unha-3,Unha-3,2012,2012-12-12,2,
+spark|SPARK|sandia-national-laboratories|,,2015,2015-11-04,1,
+dnepr|Dnepr|isc-kosmotras|,,2000,2015-03-25,21,
+strela|Strela|khrunichev-state-research-and-production-space-center|,,2003,2014-12-19,3,
+naro-1|Naro-1|korea-aerospace-research-institute|,,2009,2013-01-30,3,
+space-shuttle|Space Shuttle|united-space-alliance+lockheed-space-operations-company|,,2000,2011-07-08,39,
+kosmos-3m|Kosmos-3M|production-corporation-polyot+roscosmos|,,2000,2010-04-27,25,
+ares-i-x|Ares I-X|nasa|,,2009,2009-09-28,1,99.7
+tsiklon|Tsiklon|roscosmos+strategic-rocket-forces|tsiklon-3,Tsiklon-3,2000,2009-01-30,5,;tsiklon-2,Tsiklon-2,2001,2006-06-25,3,
+m-v|M-V|jaxa+institute-of-space-and-astronautical-science|,,2000,2006-09-22,5,
+shtil-1|Shtil'-1|makeyev-rocket-design-bureau|,,2006,2006-05-26,1,
+start-1|Start-1|roscosmos+strategic-rocket-forces|,,2000,2006-04-25,3,
+titan|Titan|united-states-air-force|titan-iv,Titan IV,2000,2005-10-19,11,;titan-ii,Titan II,2000,2003-10-18,4,
+volna|Volna|makeyev-rocket-design-bureau|,,2005,2005-06-21,1,
+kaituozhe-1|Kaituozhe-1|casc|,,2002,2005-06-09,3,
+athena-i|Athena I|lockheed-martin|,,2001,2001-09-30,1,18.9

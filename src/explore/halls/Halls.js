@@ -3,7 +3,7 @@
 import { Component } from 'preact';
 import { html } from '../../proto/html.js';
 import { hallScene } from './scene.js';
-import { hallWords } from './words.js';
+import { library } from './library.js';
 import { COMPANIES, STATIONS, MISSIONS, VEHICLES } from '../catalog.js';
 import { deep, fleetData, get, onModel } from '../model.js';
 import { allLaunches, recentLaunches } from '../../sky/launches';
@@ -15,7 +15,9 @@ const waiting = new Set();
 
 function loadFamilies() { return asked || (asked = fetch('data/rockets.json', { cache: 'no-cache' }).then(r => (r.ok ? r.json() : null)).catch(() => null).then(d => { families = (d && Array.isArray(d.families) && d.families) || []; waiting.forEach(f => f()); })); }
 const has = p => !!get(...p.split('/'));
-const words = () => hallWords({ families: families || [], launches: [...allLaunches(), ...recentLaunches()], fleet: fleetData(), stations: STATIONS, missions: MISSIONS, companies: COMPANIES, vehicles: VEHICLES, has, distance: k => { const d = deep(DEEP_KEY[k]); return d ? d.km : null; } });
+const lay = () => library({ families: families || [], launches: [...allLaunches(), ...recentLaunches()], fleet: fleetData(), stations: STATIONS, missions: MISSIONS, companies: COMPANIES, vehicles: VEHICLES, has, distance: k => { const d = deep(DEEP_KEY[k]); return d ? d.km : null; } });
+/** the address of a thing's place in the halls, while they are on the screen */
+export const hallPlace = p => (host && scene ? scene.api.find(p) : null);
 /** Can this device draw them at all? (WebGL 2, and a browser that can unpack their files) */
 export const hallsWork = (() => { let ok = null; return () => { if (ok === null) { try { const c = document.createElement('canvas').getContext('webgl2'); ok = !!c && typeof DecompressionStream === 'function'; c?.getExtension('WEBGL_lose_context')?.loseContext(); } catch { ok = false; } } return ok; }; })();
 // load the other halls while you stand at the Gate, unless the connection is a mobile one or saves data
@@ -30,14 +32,15 @@ export class Halls extends Component {
     if (scene && scene.path !== this.props.path) scene.api.show(this.props.path);
     if (!scene) scene = this.make();
     this.el.appendChild(scene.el); this.place(); scene.api.dark(!!this.props.dark); scene.api.attach(); scene.api.retheme(); scene.api.refresh();
-    const news = () => scene?.api.refresh(); waiting.add(news); this.offM = onModel(news); this.off = () => { waiting.delete(news); this.offM(); };
+    let t = 0; const news = () => { t ||= setTimeout(() => { t = 0; scene?.api.refresh(); }, 600); };   // several files arrive at once: one look at them all
+    waiting.add(news); this.offM = onModel(news); this.off = () => { clearTimeout(t); waiting.delete(news); this.offM(); };
     this.iv = setInterval(() => { if (!document.hidden) news(); }, 60000);
     this.ro = new ResizeObserver(() => this.place()); if (this.ap) this.ro.observe(this.ap); this.ro.observe(this.el.parentElement);
   }
   make() {
     const s = { path: this.props.path, free() { this.api.free(); } };
     s.api = hallScene({
-      dark: !!this.props.dark, path: this.props.path, words, has, eager,
+      dark: !!this.props.dark, path: this.props.path, library: lay, ready: loadFamilies(), has, eager,
       deep: on => host?.props.onDeep(on), route: (p, push, name) => { s.path = p; if (!host) return; host.props.onRoute(p, push); document.title = (name ? name + ' · ' : '') + 'Explore · Apogee'; }, open: p => host?.props.onOpen(p),
       go, search: () => openSearch('explore'), fail: () => { if (scene === s) scene = null; host?.props.onFail(); }, lost: () => { if (scene === s) { drop(); if (host) { scene = host.make(); host.el.appendChild(scene.el); host.place(); scene.api.attach(); } } },
     });
