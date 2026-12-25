@@ -1,17 +1,24 @@
-// Draws the IXORA flower's wake for the app's start, picture by picture, and packs it into four short films (computer and phone,
-// light and dark). Needs Chrome, playwright and ffmpeg:  node scripts/start-film/render.mjs [folder for the pictures]
+// Draws the IXORA flower's wake for the app's start, picture by picture: four short films (computer and phone, light and dark) and the
+// closed bud of each as a still. Needs Chrome, playwright and ffmpeg:
+//   node scripts/start-film/render.mjs draw [work folder] [name]     draws the pictures (half as large again as the film, for clean edges)
+//   node scripts/start-film/render.mjs pack [work folder] [name]     packs them into public/start
 // Films, not live 3D: preparing the 3D programs keeps a graphics chip busy for seconds the first time, and everything on the screen stands still.
-import { createServer } from 'node:http'; import { createRequire } from 'node:module'; import { readFileSync, mkdirSync, writeFileSync } from 'node:fs'; import { execFileSync, execSync } from 'node:child_process'; import { tmpdir } from 'node:os';
-const require = createRequire(import.meta.url); let pw; try { pw = require('playwright'); } catch { pw = require(execSync('npm root -g').toString().trim() + '/playwright'); }
-const here = new URL('.', import.meta.url), out = new URL('../../public/start/', here).pathname, work = process.argv[2] || tmpdir() + '/start-film', only = process.argv[3]; mkdirSync(out, { recursive: true });
-const srv = createServer((q, r) => { if (q.url === '/spear.js') { r.setHeader('content-type', 'text/javascript'); r.end(readFileSync(new URL('spear.js', here))); } else { r.setHeader('content-type', 'text/html'); r.end('<body style="margin:0"><div id="b" style="position:absolute"><canvas style="position:absolute"></canvas></div>'); } }).listen(5188);
-const b = await pw.chromium.launch({ channel: 'chrome', args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
-const FILMS = [['tall-light', 1080, 2340, 250, 0], ['tall-dark', 1080, 2340, 250, 1], ['wide-light', 1920, 1200, 215, 0], ['wide-dark', 1920, 1200, 215, 1]], FPS = 60, LEN = 1.5, HIT = .17;
-for (const [name, W, H, half, dark] of FILMS) { if (only && !name.startsWith(only)) continue; const dir = `${work}/${name}`; mkdirSync(dir, { recursive: true }); const p = await b.newPage({ viewport: { width: W, height: H } }); await p.goto('http://localhost:5188/');
-  await p.evaluate(async ([W, H, half, dark]) => { const { Stage } = await import('/spear.js'), box = document.getElementById('b'); box.style.cssText += `;width:${W}px;height:${H}px`; const st = window.st = new Stage(box.firstChild, { form: 'spear', seed: 1234, lit: 1, W, H, slate: 2048, manual: true, cap: 9e6, views: [{ x: 0, y: 0, w: W, h: H, half, dark }], ready() {} });
-    while (!st.life) await new Promise(r => setTimeout(r, 100)); const l = st.life; l.kind = 'short'; l.zoom = .8; cancelAnimationFrame(st.raf); st.alive = false; st.place(performance.now() + 1e4); window.shot = () => { st.R.draw(l.state(), st.views(), 1400); st.cv.style.opacity = 1; return st.cv.toDataURL('image/jpeg', .97); }; }, [W, H, half, dark]);
-  const save = async f => writeFileSync(f, Buffer.from((await p.evaluate(() => window.shot())).split(',')[1], 'base64'));
-  await save(`${dir}/bud.jpg`); await p.evaluate(h => { const l = window.st.life; l.play('short'); l.step(h); }, HIT);
-  for (let i = 0; i < LEN * FPS; i++) { await save(`${dir}/${String(i).padStart(3, '0')}.jpg`); await p.evaluate(d => window.st.life.step(d), 1 / FPS); }
-  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', FPS, '-i', `${dir}/%03d.jpg`, '-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p', '-c:v', 'libx264', '-preset', 'veryslow', '-crf', '28', '-profile:v', 'high', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-movflags', '+faststart', '-an', `${out}${name}.mp4`].map(String)); console.log(name, new Date().toISOString().slice(11, 19)); await p.close(); }
-await b.close(); srv.close();
+// Sizes: one picture point of the film is one point of the screen on a 2560 px wide monitor and on a large phone, so nothing is blown up.
+import { createServer } from 'node:http'; import { createRequire } from 'node:module'; import { readFileSync, mkdirSync, writeFileSync, existsSync } from 'node:fs'; import { execFileSync, execSync } from 'node:child_process'; import { tmpdir } from 'node:os';
+const require = createRequire(import.meta.url), here = new URL('.', import.meta.url), out = new URL('../../public/start/', here).pathname, [,, what = 'draw', work = tmpdir() + '/start-film', only] = process.argv; mkdirSync(out, { recursive: true });
+const FILMS = [['wide-dark', 2560, 1600, 215, 1], ['wide-light', 2560, 1600, 215, 0], ['tall-dark', 1290, 2796, 250, 1], ['tall-light', 1290, 2796, 250, 0]].filter(f => !only || f[0].startsWith(only)), FPS = 60, LEN = 1.5, HIT = .17, OVER = 1.5;
+const BT = ['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709'];
+
+if (what === 'draw') {
+  let pw; try { pw = require('playwright'); } catch { pw = require(execSync('npm root -g').toString().trim() + '/playwright'); }
+  const spear = readFileSync(new URL('spear.js', here)), srv = createServer((q, r) => { if (q.url === '/spear.js') { r.setHeader('content-type', 'text/javascript'); r.end(spear); } else { r.setHeader('content-type', 'text/html'); r.end('<body style="margin:0"><div id="b" style="position:absolute"><canvas style="position:absolute"></canvas></div>'); } }).listen(5188);
+  const b = await pw.chromium.launch({ channel: 'chrome', args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
+  for (const [name, W, H, half, dark] of FILMS) { const dir = `${work}/${name}`; mkdirSync(dir, { recursive: true }); const p = await b.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: OVER }); await p.goto('http://localhost:5188/');
+    await p.evaluate(async ([W, H, half, dark]) => { const { Stage } = await import('/spear.js'), box = document.getElementById('b'); box.style.cssText += `;width:${W}px;height:${H}px`; const st = window.st = new Stage(box.firstChild, { form: 'spear', seed: 1234, lit: 1, W, H, slate: 4096, manual: true, cap: 2e7, views: [{ x: 0, y: 0, w: W, h: H, half, dark }], ready() {} });
+      while (!st.life) await new Promise(r => setTimeout(r, 100)); const l = st.life; l.kind = 'short'; l.zoom = .8; cancelAnimationFrame(st.raf); st.alive = false; st.place(performance.now() + 1e4); window.shot = () => { st.R.draw(l.state(), st.views(), 1400); st.cv.style.opacity = 1; return st.cv.toDataURL('image/jpeg', .98); }; }, [W, H, half, dark]);
+    const save = async f => { if (!existsSync(f)) writeFileSync(f, Buffer.from((await p.evaluate(() => window.shot())).split(',')[1], 'base64')); };
+    await save(`${dir}/bud.jpg`); await p.evaluate(h => { const l = window.st.life; l.play('short'); l.step(h); }, HIT);
+    for (let i = 0; i < LEN * FPS; i++) { await save(`${dir}/${String(i).padStart(3, '0')}.jpg`); await p.evaluate(d => window.st.life.step(d), 1 / FPS); }
+    console.log(name, new Date().toISOString().slice(11, 19)); await p.close(); }
+  await b.close(); srv.close();
+}
