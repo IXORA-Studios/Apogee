@@ -39,9 +39,9 @@ s.r-rose.r-rose{box-shadow:inset 1.2px 0 1.5px -.3px rgba(255,205,205,.95),inset
 /* a phone on its side */
 .xr.flat .r-say{top:68px;width:50%}.xr.flat .r-say h1{font-size:34px;margin:8px 0 6px!important;-webkit-line-clamp:2}.xr.flat .r-clk{font-size:28px;margin:10px 0 4px}.xr.flat .r-acts{margin-top:10px}.xr.flat .r-bed{display:none}
 /* phones: the picture above, the words below it, the days near the thumb */
-.xr.ph .r-say{right:20px;width:auto;top:calc(var(--by) + 66px)}.xr.ph.wide .r-say{top:74px;right:120px}
+.xr.ph .r-say{right:20px;width:auto;top:calc(var(--by) + var(--gap,66px))}.xr.ph.wide .r-say{top:74px;right:120px}
 .ph .r-say h1{font-size:clamp(34px,10.4vw,46px);margin:10px 0 8px!important;-webkit-line-clamp:2}.xr.ph.wide .r-say h1{font-size:34px}
 .ph .r-sub{font-size:15px}.ph .r-clk{margin:16px 0 6px;font-size:36px}.ph .r-acts{margin-top:14px;gap:8px}.xr.ph .r-key{padding:0 17px}.ph .r-xt{display:none}.ph .r-k{line-height:1}
 .xr.ph .r-bed{left:14px;right:14px;bottom:calc(90px + env(safe-area-inset-bottom));height:46px}
-.xr.ph.low .r-say{top:calc(var(--by) + 48px)}.xr.ph.low .r-say h1{font-size:30px;margin:6px 0 4px!important}.xr.ph.low .r-clk{margin:8px 0 3px;font-size:28px}.xr.ph.low .r-acts{margin-top:9px}
+.xr.ph.low .r-say h1{font-size:30px;margin:6px 0 4px!important}.xr.ph.low .r-clk{margin:8px 0 3px;font-size:28px}.xr.ph.low .r-acts{margin-top:9px}
 @media (max-width:619px){.r-top>*{right:14px;top:70px}.r-top .r-note{top:124px;left:20px;right:14px;max-width:none;font-size:13px}.r-top .r-note+.r-note{display:none}}

@@ -32,3 +32,11 @@ describe('state edges', () => {
     expect(plain).toEqual(['.dk .seam:not(.lit,.amb,.rose,.pearl)']);
   });
 });
+
+describe('touch', () => {
+  const css = readFileSync('public/styles.css', 'utf8');
+  it('two taps are no zoom, two fingers still are, and iOS has no reason to zoom into a field', () => {
+    expect(css).toMatch(/:where\(\*\)\{touch-action:manipulation\}/); expect(css).toMatch(/@media \(pointer:coarse\)\{\.ap :is\(input,textarea,select\)\{font-size:16px!important\}\}/);
+    expect(readFileSync('index.html', 'utf8')).not.toMatch(/user-scalable=no|maximum-scale/);
+  });
+});
