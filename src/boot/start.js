@@ -41,7 +41,7 @@ function handoff(stop) {
 /** S2, the flat mark: where the film can't play or isn't there in time */
 async function flat(ready) {
   box.classList.add('flat', 'woke'); const svg = box.querySelector('svg'), K = springs(); let s = 0, last = performance.now(), on = true, done = false; svg.style.opacity = '1';
-  const tick = now => { if (!on) return; const dt = Math.min(.05, (now - last) / 1000); last = now; s += dt; const k = K.step(dt, s - .15); drawMark(svg, K.at(-2.35 - 3.6 * (1 - ss(s, .1, 1.05)) + (s > 1.05 && !done ? .5 * Math.sin((s - 1.05) * 1.6) : 0)), mix(CORE.slats, CORE.flower, k)); requestAnimationFrame(tick); }; requestAnimationFrame(tick);
+  const tick = now => { if (!on) return; const dt = Math.max(0, Math.min(.05, (now - last) / 1000)); last = now; s += dt; const k = K.step(dt, s - .15); drawMark(svg, K.at(-2.35 - 3.6 * (1 - ss(s, .1, 1.05)) + (s > 1.05 && !done ? .5 * Math.sin((s - 1.05) * 1.6) : 0)), mix(CORE.slats, CORE.flower, k)); requestAnimationFrame(tick); }; requestAnimationFrame(tick);
   await Promise.all([ready, wait(1150)]); done = true; await handoff(() => { on = false; });
 }
 

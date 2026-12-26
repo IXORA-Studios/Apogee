@@ -294,8 +294,7 @@ export class CloseView {
   open(from, how = {}) {
     this.size(); this.ins = this.api.inset ? this.api.inset() : null; this.oy = this.oy0 = -(1 - 2 * (from.cy / this.H)); this.rise = 0; // the flat globe sits a little below centre
     snap(this.lon, from.lon); snap(this.lat, from.lat); snap(this.ld, CloseView.ldFor(from.R, this.H)); snap(this.tilt, 0); snap(this.head, 0); this.alt = 0; this.focus = null;
-    this.from = from; this.alive = true; this.leaving = false; this.fadeIn = 0; this.cv.style.opacity = this.ov.style.opacity = '0'; this.hud.style.opacity = '0';
-    this.host.classList.add('gc-on');
+    this.from = from; this.alive = true; this.leaving = false; this.fadeIn = 0; this.first = 2; this.cv.style.opacity = this.ov.style.opacity = '0'; this.hud.style.opacity = '0';
     if (how.ship) this.flyTo(how.target || 'ship');
     if (how.sat) this.flyTo('sat');
     if (how.split) { this.F = this.flight(); this.startSplit(); }
@@ -610,7 +609,7 @@ export class CloseView {
     cancelAnimationFrame(this.raf); clearTimeout(this.to);
     const f = now => {
       this.raf = 0; if (!this.alive) return;
-      const dt = Math.min(.1, (now - (this.last || now)) / 1000); this.last = now;
+      const dt = Math.max(0, Math.min(.1, (now - (this.last || now)) / 1000)); this.last = Math.max(this.last || 0, now);   // after heavy loading the browser's frame time can lie before the start: never step back
       const busy = this.frame(dt, now);
       if (busy) this.raf = requestAnimationFrame(f); else this.to = setTimeout(() => { this.last = performance.now(); this.raf = requestAnimationFrame(f); }, 250);
     };
@@ -621,13 +620,16 @@ export class CloseView {
     // the textures the app has by now
     this.texSet('elev', this.api.elev, false); if (this.hiImg && !this.tex.elevHi) { this.texSet('elevHi', this.hiImg, false); this.hiAt = performance.now(); } this.texSet('day', this.api.day && this.api.day(), true); this.texSet('night', this.api.night && this.api.night(), true);
     const F = this.F = this.flight();
-    let mv = this.stepCam(dt, F);
+    // the first pictures prepare everything unseen; the globe below stays until the same view is ready above it, and only then does the camera leave
+    if (this.first && this.tex.elev) this.first--; const wait = this.first > 0 || this.fadeIn < 1 && !this.leaving;
+    let mv = this.stepCam(wait ? 0 : dt, F);
     // beside a craft its middle belongs in the room the panel leaves free (on a phone the panel covers the lower half); back on the globe the view hands over where it began
     if (!this.split) { const want = (this.focus || this.fl && this.fl.ship) && !this.far && !this.leaving ? 1 : 0, was = this.rise || 0; this.rise = Math.abs(want - was) < .002 || !this.api.motion() ? want : was + (want - was) * (1 - Math.exp(-dt * 9)); if (this.rise !== was) { mv = true; this.dirty = true; } this.oy = (this.oy0 || 0) * (1 - this.rise) - (this.ins && this.ins.b && this.H ? Math.min(.75, this.ins.b / this.H) : 0) * this.rise; }
     if (this.split) mv = this.inPane(1, () => this.stepCam(dt, F)) || mv;
     // fades: in when opened, out when handed back
     if (this.leaving) { this.leaveT += dt; const a = 1 - ease(this.leaveT / .2); this.cv.style.opacity = this.ov.style.opacity = String(a); this.hud.style.opacity = String(a); if (a <= 0) { this.api.done && this.api.done(); return false; } mv = true; }
-    else if (this.fadeIn < 1) { this.fadeIn = Math.min(1, this.fadeIn + dt / .18); const a = ease(this.fadeIn); this.cv.style.opacity = this.ov.style.opacity = String(a); this.hud.style.opacity = String(a); mv = true; }
+    else if (this.first) mv = true;
+    else if (this.fadeIn < 1) { this.fadeIn = Math.min(1, this.fadeIn + Math.min(dt, .034) / .18); if (this.fadeIn >= 1) this.host.classList.add('gc-on'); const a = ease(this.fadeIn); this.cv.style.opacity = this.ov.style.opacity = String(a); this.hud.style.opacity = String(a); mv = true; }
     const tk = F ? F.c.toFixed(2) : '', mode = this.api.mode(), key = [this.W, this.H, this.camKey(), this.split ? this.inPane(1, () => this.camKey()) + '|' + this.split.ratio.toFixed(3) + this.split.active : '', tk, mode, (this.target === 'sat' && (this.focus || this.fl)) || (this.satA > 0) ? this.api.now() : Math.floor(this.api.now() / 1000), !!this.tex.day, !!this.tex.night, this.api.overKey ? this.api.overKey() : ''].join('|');
     if (key === this.fkey && !this.dirty && !this.ramping) return mv || !!this.g;
     if (this.near && F && this.fkey && now - this.lastDraw < 250) this.near.tick(now - this.lastDraw); this.lastDraw = now; this.fkey = key; this.dirty = false;
