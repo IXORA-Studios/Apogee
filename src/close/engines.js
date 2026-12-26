@@ -2,7 +2,7 @@
 // exit: nozzle exit radius; vac: a vacuum nozzle. The plume engine and the replay panel's engine maps both read it.
 export const ENGINES = {
   superHeavy: { prop: 'methalox', exitY: 0.05, rings: [{ n: 3, r: 1.1, exit: 0.64, a: 0 }, { n: 10, r: 2.5, exit: 0.64, a: 0.2 }, { n: 20, r: 4.2, exit: 0.64, a: 0.05 }] },
-  starship: { prop: 'methalox', exitY: -0.45, rings: [{ n: 3, r: 1.35, exit: 0.65, a: 0, y: 0.5 }, { n: 3, r: 3.0, exit: 1.17, a: Math.PI / 3, vac: 1 }] },
+  starship: { prop: 'methalox', exitY: 0, rings: [{ n: 3, r: 0.91, exit: 0.65, a: Math.PI / 2 }, { n: 3, r: 3.09, exit: 1.17, a: -Math.PI / 2, vac: 1 }] },
   // for later rockets: the same shape of description
   falcon9: { prop: 'kerolox', exitY: -0.3, rings: [{ n: 1, r: 0, exit: 0.46, a: 0 }, { n: 8, r: 1.25, exit: 0.46, a: 0 }] },
   falcon9Upper: { prop: 'kerolox', exitY: -0.3, rings: [{ n: 1, r: 0, exit: 1.6, a: 0, vac: 1 }] }, // used by the replay panel's engine map only

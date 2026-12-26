@@ -100,19 +100,25 @@ function gridFin(g, deg, pin) {
   const inside = (u, w) => u > u0 && u < u1 && Math.abs(w) < W && u + Math.abs(w) < u1 + W - cut;
   for (const k of [1, -1]) for (let c = -8; c < 12; c += .62) { let a = null, b = null; for (let u = u0; u <= u1; u += .02) { const w = k * (u - u0 - c); if (inside(u, w)) { a = a || [u, w]; b = [u, w]; } } if (a && b[0] - a[0] > .15) bar(at(...a), at(...b), .05, th * .92, U, MAT.fin); }
   bar(at(4.3, 0), at(5, 0), 1.5, .95, U, MAT.bare); bar(at(4.4, 0), at(u1 - .1, 0), .2, th * .7, U, MAT.fin);
-  if (pin) lathe([[.01, BOOSTER.pin], [.2, BOOSTER.pin], [.2, y - th / 2 + .1]], MAT.bare, { cx: d[0] * 4.85, cz: d[2] * 4.85, seg: 16 });
+  if (pin) catchPin(g, deg);
 }
+/** the pin the tower's arms carry the booster by, under a side fin */
+function catchPin(g, deg) { const d = around(deg); g.lathe([[.01, BOOSTER.pin], [.2, BOOSTER.pin], [.2, BOOSTER.fin[0] + .1]], MAT.bare, { cx: d[0] * 4.85, cz: d[2] * 4.85, seg: 16 }); }
+/** one grid fin as a piece of its own, for the near stage, where the fins turn: about `around(deg)` at the height of its shaft */
+export const FINS = [0, 90, 270], finY = (BOOSTER.fin[0] + BOOSTER.fin[1]) / 2;
+export function buildFin(deg) { const g = maker(); gridFin(g, deg, false); return g.out(); }
 
-export function buildBooster() {
+/** bare: without its engines and fins, which the near stage draws itself */
+export function buildBooster(bare = false) {
   const g = maker(), { lathe, bar, onHull, raptor } = g, R = BOOSTER.r, B = BOOSTER;
   lathe([[R, B.skirt], [R, B.truss]], MAT.steel, { seg: 96 });
   // the thrust plate with 33 Raptor 3s in the open under it, and the pipework band round the skirt
   lathe([[.01, B.skirt], [R, B.skirt]], MAT.dark, { inside: false }); lathe([[R, 3.45], [4.66, 3.55], [4.66, 4.85], [R, 4.95]], MAT.bare);
   const ring = (n, r, a0, exit) => { for (let k = 0; k < n; k++) { const a = a0 + k * Math.PI * 2 / n; raptor(Math.cos(a) * r, Math.sin(a) * r, B.skirt, exit, .64, false); } };
-  ring(3, 1.1, 0, 0); ring(10, 2.5, .2, .3); ring(20, 4.2, .05, .5);
+  if (!bare) { ring(3, 1.1, 0, 0); ring(10, 2.5, .2, .3); ring(20, 4.2, .05, .5); }
   for (let k = 0; k < 20; k++) onHull(9 + k * 18, 2.75, 3.4, .5, .12, MAT.dark);   // the hold-down points
   // three grid fins: the rudder on the belly side, two on the sides that the tower catches it by
-  gridFin(g, 0, false); gridFin(g, 90, true); gridFin(g, 270, true);
+  if (bare) { catchPin(g, 90); catchPin(g, 270); } else { gridFin(g, 0, false); gridFin(g, 90, true); gridFin(g, 270, true); }
   // the built-in hot stage: the tank's dome under an open truss, 40 struts between two rings
   { const p = []; for (let i = 0; i <= 14; i++) { const a = i / 14 * Math.PI / 2; p.push([4.36 * Math.cos(a), B.truss + (B.dome - B.truss) * Math.sin(a)]); } lathe(p, MAT.dark, { smooth: true }); }
   lathe([[R, B.truss], [4.36, B.truss]], MAT.bare); lathe([[R, B.h - .55], [R, B.h], [4.15, B.h], [4.15, B.h - .55], [R, B.h - .55]], MAT.bare);

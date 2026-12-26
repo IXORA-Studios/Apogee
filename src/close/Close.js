@@ -3,6 +3,9 @@ import { Starbase } from './starbase';
 import { Vehicles } from './vehicle.js';
 import { SHIP } from '../launch/starship.js';
 import { Plumes, Trails, Puffs, ENGINES } from './plume';
+import { NearStage } from './near/stage.js';
+import { partsAt } from './near/parts.js';
+import { padCloud, catchCloud, breath, vent } from './near/smoke.js';
 import { Imagery, IMAGERY_GLSL, EOX } from './imagery';
 import { makeSwarm } from '../sky/swarm';
 import { flightAt, add, sub, mul, dot, cross, nrm, v3, toLL, yup, frame, ease, CATCH, lookLimit } from './flight';
@@ -289,7 +292,7 @@ export class CloseView {
   // ---------------- open, leave ----------------
   /** from: { lon, lat, R (px), cy (px) }; how: { ship: fly in to the ship } or { grab: pointer event to continue as a tilt } */
   open(from, how = {}) {
-    this.size(); this.ins = this.api.inset ? this.api.inset() : null; this.oy = 1 - 2 * (from.cy / this.H); this.oy = -this.oy; // the flat globe sits a little below centre
+    this.size(); this.ins = this.api.inset ? this.api.inset() : null; this.oy = this.oy0 = -(1 - 2 * (from.cy / this.H)); this.up = 0; // the flat globe sits a little below centre
     snap(this.lon, from.lon); snap(this.lat, from.lat); snap(this.ld, CloseView.ldFor(from.R, this.H)); snap(this.tilt, 0); snap(this.head, 0); this.alt = 0; this.focus = null;
     this.from = from; this.alive = true; this.leaving = false; this.fadeIn = 0; this.cv.style.opacity = this.ov.style.opacity = '0'; this.hud.style.opacity = '0';
     this.host.classList.add('gc-on');
@@ -316,7 +319,7 @@ export class CloseView {
     this.alive = false; cancelAnimationFrame(this.raf); clearTimeout(this.to);
     (this.offs || []).forEach(f => f()); try { this.ro && this.ro.disconnect(); } catch (e) {}
     this.host.classList.remove('gc-on', 'gc-split'); this.cv.remove(); this.ov.remove(); this.hud.remove();
-    if (this.crEl) this.crEl.remove(); if (this.promptEl) this.promptEl.remove(); if (this.paneEls) this.paneEls.forEach(e => e.remove()); if (this.img) { try { this.img.dispose(); } catch (e) {} this.img = null; } if (this.sb) { try { this.sb.dispose(); } catch (e) {} this.sb = null; } if (this.veh) { try { this.veh.dispose(); } catch (e) {} this.veh = null; }
+    if (this.crEl) this.crEl.remove(); if (this.promptEl) this.promptEl.remove(); if (this.paneEls) this.paneEls.forEach(e => e.remove()); if (this.img) { try { this.img.dispose(); } catch (e) {} this.img = null; } if (this.sb) { try { this.sb.dispose(); } catch (e) {} this.sb = null; } if (this.veh) { try { this.veh.dispose(); } catch (e) {} this.veh = null; } if (this.near) { try { this.near.dispose(); } catch (e) {} this.near = null; }
     const x = this.gl && this.gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext();
   }
   // ---------------- the flight ----------------
@@ -348,7 +351,7 @@ export class CloseView {
     if (this.target === 'tower') { if (!f.pad) return; const ll = toLL(this.tgtPos()), Fr = frame(ll[0], ll[1]), hd = Math.atan2(dot(f.pad.Z, Fr.E), dot(f.pad.Z, Fr.N)) / D2R;
       this.fly({ ship: true, ld: Math.log(.34 / RE_KM), tilt: 76, head: hd + 200, alt: () => Math.hypot(...this.tgtPos()) - 1 }); this.api.say && this.api.say('Watching from the tower. Escape to leave.'); return; }
     const T = this.target === 'booster' && f.boost ? f.boost : f.ship, ll = toLL(T.p), F = frame(ll[0], ll[1]);
-    const hd = Math.atan2(dot(T.Y, F.E), dot(T.Y, F.N)) / D2R, dist = this.target === 'booster' || f.stacked ? .26 : .17;
+    const hd = Math.atan2(dot(T.Y, F.E), dot(T.Y, F.N)) / D2R, dist = (f.stacked && this.target !== 'booster' ? .42 : this.target === 'booster' ? .30 : .20) / Math.max(.45, 1 - (!this.split && this.ins && this.ins.b && this.H ? this.ins.b / this.H : 0));   // far enough to see the fire under it, in whatever room there is
     this.fly({ ship: true, ld: Math.log(dist / RE_KM), tilt: 74, head: hd + 160, alt: () => Math.hypot(...this.tgtPos()) - 1 });
     this.api.say && this.api.say('Flying to ' + (this.target === 'booster' ? 'Super Heavy' : f.stacked ? 'the stack' : 'Starship') + '. Escape to leave.');
   }
@@ -619,13 +622,15 @@ export class CloseView {
     this.texSet('elev', this.api.elev, false); if (this.hiImg && !this.tex.elevHi) { this.texSet('elevHi', this.hiImg, false); this.hiAt = performance.now(); } this.texSet('day', this.api.day && this.api.day(), true); this.texSet('night', this.api.night && this.api.night(), true);
     const F = this.F = this.flight();
     let mv = this.stepCam(dt, F);
+    // beside a craft its middle belongs in the room the panel leaves free (on a phone the panel covers the lower half); back on the globe the view hands over where it began
+    if (!this.split) { const want = (this.focus || this.fl && this.fl.ship) && !this.far && !this.leaving ? 1 : 0, was = this.up || 0; this.up = Math.abs(want - was) < .002 || !this.api.motion() ? want : was + (want - was) * (1 - Math.exp(-dt * 9)); if (this.up !== was) { mv = true; this.dirty = true; } this.oy = (this.oy0 || 0) * (1 - this.up) - (this.ins && this.ins.b && this.H ? Math.min(.75, this.ins.b / this.H) : 0) * this.up; }
     if (this.split) mv = this.inPane(1, () => this.stepCam(dt, F)) || mv;
     // fades: in when opened, out when handed back
     if (this.leaving) { this.leaveT += dt; const a = 1 - ease(this.leaveT / .2); this.cv.style.opacity = this.ov.style.opacity = String(a); this.hud.style.opacity = String(a); if (a <= 0) { this.api.done && this.api.done(); return false; } mv = true; }
     else if (this.fadeIn < 1) { this.fadeIn = Math.min(1, this.fadeIn + dt / .18); const a = ease(this.fadeIn); this.cv.style.opacity = this.ov.style.opacity = String(a); this.hud.style.opacity = String(a); mv = true; }
-    const tk = F ? F.t.toFixed(2) : '', mode = this.api.mode(), key = [this.W, this.H, this.camKey(), this.split ? this.inPane(1, () => this.camKey()) + '|' + this.split.ratio.toFixed(3) + this.split.active : '', tk, mode, (this.target === 'sat' && (this.focus || this.fl)) || (this.satA > 0) ? this.api.now() : Math.floor(this.api.now() / 1000), !!this.tex.day, !!this.tex.night, this.api.overKey ? this.api.overKey() : ''].join('|');
+    const tk = F ? F.c.toFixed(2) : '', mode = this.api.mode(), key = [this.W, this.H, this.camKey(), this.split ? this.inPane(1, () => this.camKey()) + '|' + this.split.ratio.toFixed(3) + this.split.active : '', tk, mode, (this.target === 'sat' && (this.focus || this.fl)) || (this.satA > 0) ? this.api.now() : Math.floor(this.api.now() / 1000), !!this.tex.day, !!this.tex.night, this.api.overKey ? this.api.overKey() : ''].join('|');
     if (key === this.fkey && !this.dirty && !this.ramping) return mv || !!this.g;
-    this.fkey = key; this.dirty = false;
+    if (this.near && F && this.fkey && now - this.lastDraw < 250) this.near.tick(now - this.lastDraw); this.lastDraw = now; this.fkey = key; this.dirty = false;
     this.promptCheck(F);
     if (this.split) { this.renderSplit(F, mode); this.api.over && this.api.over(() => [0, 0, false], this.W, this.H, this.dpr); this.api.onChange && this.api.onChange(); return true; }
     this.vpR = null; this.po = null;
@@ -698,10 +703,12 @@ export class CloseView {
       this.fadeS = 1 - Math.min(1, Math.max(0, (Math.hypot(...sub(v.eye, F.ship.p)) * RE_KM - .9) / 3.2));
       this.fadeB = F.boost ? (1 - Math.min(1, Math.max(0, (Math.hypot(...sub(v.eye, F.boost.p)) * RE_KM - 1.2) / 4))) * (F.boost.fade ?? 1) : 0;
       this.trail(v, F, md, sun);
+      // one depth range, from `n` to `f` (in Earth radii): the matrix for the drawings in the world, and the same in metres for the near stage
+      const range = (n, f) => ({ n: n / M, f: f / M, w: m4(persp(30 * D2R, this.W / this.H, n, f, this.oy, this.ox), v.V), m: m4(persp(30 * D2R, this.W / this.H, n / M, f / M, this.oy, this.ox), v.V) }), own = p => { const d = Math.hypot(...sub(p, v.eye)); return range(Math.max(1e-11, d * .01), d * 60); };
       const plume = (cfg, S, a, PSg) => {
         if (a < .01 || !S.thr || !S.thr.some(x => x > 0) || this.occl(v, S.p)) return;
         if (!this.plumes && !this.plOff) { try { this.plumes = new Plumes(gl); } catch (e) { console.warn(e); this.plOff = true; } } if (!this.plumes) return;
-        const dS = Math.hypot(...sub(S.p, v.eye)), PS = PSg || m4(persp(30 * D2R, this.W / this.H, Math.max(1e-11, dS * .01), dS * 60, this.oy, this.ox), v.V), d = mul(sub(v.eye, S.p), 1 / M);
+        const PS = (PSg || own(S.p)).w, d = mul(sub(v.eye, S.p), 1 / M);
         const h = Math.max(0, (Math.hypot(...S.p) - 1) * RE_KM);
         this.plumes.draw(cfg, { thr: S.thr.map(x => x * a), each: S.each, air: Math.exp(-h / 7), t: this.api.now() / 1000, gain: md === 1 ? 1 : .85, over: md === 0 }, { VP: PS, O: sub(S.p, v.eye), X: S.X, Y: S.Y, Z: S.Z, S: M, cam: [dot(d, S.X), dot(d, S.Y), dot(d, S.Z)] });
       };
@@ -709,31 +716,46 @@ export class CloseView {
       const dist = p => Math.hypot(...sub(p, v.eye)), near = (a, b) => Math.hypot(...sub(a, b)) * RE_KM < 5;
       const padOn = F.pad && dist(F.pad.p) * RE_KM < 40 && !this.occl(v, add(F.pad.p, mul(F.pad.Y, 60 * M)));
       if (padOn && !this.sb && !this.sbOff) { this.sb = new Starbase(gl); this.sb.load().then(() => { this.dirty = true; this.kick(); }, e => { console.warn(e); this.sbOff = true; this.sb = null; }); }
-      const groupPS = pts => { let dn = 1e9, df = 0; for (const p of pts) { const d = dist(p); dn = Math.min(dn, d); df = Math.max(df, d); } const pad2 = 260 * M; return m4(persp(30 * D2R, this.W / this.H, Math.max(1e-11, Math.max(dn - pad2, dn * .02, .5 * M)), (df + pad2) * 1.6, this.oy, this.ox), v.V); };
+      const groupPS = pts => { let dn = 1e9, df = 0; for (const p of pts) { const d = dist(p); dn = Math.min(dn, d); df = Math.max(df, d); } const pad2 = 260 * M; return range(Math.max(1e-11, Math.max(dn - pad2, dn * .02, .5 * M)), (df + pad2) * 1.6); };
       const bNear = F.boost && padOn && near(F.boost.p, F.pad.p), sNear = F.boost && near(F.ship.p, F.boost.p);
-      const g = [padOn && F.pad.p, bNear && F.boost.p, bNear && sNear && F.ship.p].filter(Boolean);
-      const PSg = g.length ? groupPS(g) : null; if (PSg) gl.clear(gl.DEPTH_BUFFER_BIT);
+      const shipNear = padOn && near(F.ship.p, F.pad.p), g = [padOn && F.pad.p, bNear && F.boost.p, (shipNear || bNear && sNear) && F.ship.p].filter(Boolean);
+      const PSg = g.length ? groupPS(g) : null, bIn = !!bNear, sIn = !!(shipNear || bNear && sNear), pair = !bIn && !sIn && sNear ? groupPS([F.ship.p, F.boost.p]) : null;   // pair: away from the pad the two still share one range while they are near each other
+      if (PSg) gl.clear(gl.DEPTH_BUFFER_BIT);
+      // the real models and their fire, smoke and plasma: loaded the first time a craft is near
+      if (!this.near && !this.nearOff && (this.fadeS > .01 || this.fadeB > .01) && !(this.dbg && this.dbg.noNear)) { try { this.near = new NearStage(gl, { base: 'models/near/', small: (navigator.deviceMemory || 8) < 4 || Math.min(this.FW, this.FH) < 500 || !!(navigator.connection && navigator.connection.saveData), wake: () => { this.dirty = true; this.kick(); } }); } catch (e) { console.warn(e); this.nearOff = true; } }
+      const ns = this.near, Q = ns && !ns.bad ? partsAt(this.api.launch(), F.c, F) : null, real = md === 1 || inSp, vp = this.vpR || [0, 0, this.cv.width, this.cv.height];
+      if (Q && Q.ship && this.fadeS > .01) ns.pics(Q.ship.wear, dist(F.ship.p) / M - 26);
+      const stage = (who, S, a, rg) => { if (a < .01 || this.occl(v, S.p)) return; if (!rg) gl.clear(gl.DEPTH_BUFFER_BIT); const r = rg || own(S.p); ns.draw(who, S, Q[who], { eye: v.eye, VP: r.m, n: r.n, f: r.f, vp, fade: a, sun, up: nrm(S.p), studio: real ? 0 : md === 2 ? .82 : 1, paper: so.paper && !inSp, view: { x: v.xA, y: v.yA, z: v.zA }, t: F.c, floor: F.pad && near(S.p, F.pad.p) ? -dot(sub(S.p, F.pad.p), F.pad.Y) / M : -1e6, scissor: !!this.vpR }); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); };
+      const smoke = (rows, p, fr, rg, ground, fires, white, split) => { if (!rows.length) return; const e2 = this.env(md, p, sun), lit = white || md === 0 ? (real ? e2[3].map(x => Math.min(1, x * .96)) : [.985, .98, .965]) : md === 2 ? [.62, .64, .655] : e2[3].map(x => x * .92), shade = white ? lit.map(x => x * .74) : real ? lit.map((x, i) => x * .46 + e2[0][i] * .28) : lit.map(x => x * (md === 0 ? .70 : .46)); ns.smoke.draw(rows, { ...fr, p: sub(p, v.eye) }, M, rg.w, { x: v.xA, y: v.yA, z: v.zA }, { sun: real ? sun : Ls, lit, shade, up: nrm(p) }, ground, fires, split); };
       if (padOn && this.sb && this.sb.ready) {
         const env2 = this.env(md, F.pad.p, sun), aP = 1 - Math.min(1, Math.max(0, (dist(F.pad.p) * RE_KM - 6) / 10));
-        this.sb.draw({ VP: PSg, O: sub(F.pad.p, v.eye), X: F.pad.X, Y: F.pad.Y, Z: F.pad.Z, S: M }, { Ls: md === 1 ? sun : Ls, Up: F.pad.Y, env: env2, a: aP, mode: md }, F.arms);
+        this.sb.draw({ VP: PSg.w, O: sub(F.pad.p, v.eye), X: F.pad.X, Y: F.pad.Y, Z: F.pad.Z, S: M }, { Ls: md === 1 ? sun : Ls, Up: F.pad.Y, env: env2, a: aP, mode: md }, F.arms);
         gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.enable(gl.DEPTH_TEST);
       }
       // a vehicle and its engines, in the shared depth range or one of its own
       const vehicle = (k, S, a, PSg) => {
         if (a < .01 || !this.veh || this.occl(v, S.p)) return;
-        const dS = dist(S.p), PS = PSg || m4(persp(30 * D2R, this.W / this.H, Math.max(1e-11, dS * .01), dS * 60, this.oy, this.ox), v.V);
+        const PS = (PSg || own(S.p)).w;
         if (!PSg) gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
         this.veh.draw(k, { VP: PS, O: sub(S.p, v.eye), X: S.X, Y: S.Y, Z: S.Z, S: M }, { Ls: Lm, Up: nrm(S.p), env, a, mode: inSp ? 2 : md });
       };
-      if (F.boost) { vehicle('booster', F.boost, this.fadeB, bNear ? PSg : null); plume(ENGINES.superHeavy, F.boost, this.fadeB, bNear ? PSg : null); }
-      const sIn = bNear && sNear; vehicle('ship', F.ship, this.fadeS, sIn ? PSg : null);
-      if (F.pez && this.fadeS > .02 && !this.occl(v, F.ship.p)) { const dS = dist(F.ship.p), PSs = sIn ? PSg : m4(persp(30 * D2R, this.W / this.H, Math.max(1e-11, dS * .01), dS * 60, this.oy, this.ox), v.V); this.drawPez(F, v, PSs, { L: md === 1 ? sun : Ls, env, md }); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); }
-      plume(ENGINES.starship, F.ship, this.fadeS, sIn ? PSg : null);
-      // the cloud at the pad, after the vehicles so it can veil them (drawn far to near)
-      if (padOn && PSg && F.t > -3 && F.t < 110) {
+      const craft = (who, rg) => { const S = who === 'ship' ? F.ship : F.boost, a = who === 'ship' ? this.fadeS : this.fadeB; if (Q && ns.ready(who)) return stage(who, S, a, rg); vehicle(who === 'ship' ? 'ship' : 'booster', S, a, rg); plume(who === 'ship' ? ENGINES.starship : ENGINES.superHeavy, S, a, rg); };
+      // the clouds on the ground: those behind the craft are drawn before it, the others after it
+      const cloud = Q && ns.engOk, fire = S => { if (!S || !S.thr) return []; const d = mul(sub(S.p, F.pad.p), 1 / M), h = dot(d, F.pad.Y), n = S === F.boost ? 33 : 6, s = S === F.boost ? (S.thr[0] * 3 + S.thr[1] * 10 + (S.thr[2] || 0) * 20) / n : S.thr[0] * .12; return s > .02 && h < 400 ? [[dot(d, F.pad.X), Math.max(8, h - 26), dot(d, F.pad.Z), 2.1 * Math.sqrt(s) * (1 - ease((h - 120) / 260))]] : []; };
+      const clouds = far => { if (!cloud || !padOn || !PSg) return; const sp = { d: dist(F.pad.p), far };
+        smoke(padCloud(F.c, ns.o.small ? 70 : 110), F.pad.p, F.pad, PSg, 0, fire(F.boost), false, sp); if (F.catchAt != null) smoke(catchCloud(F.t - F.catchAt), F.pad.p, F.pad, PSg, 0, fire(F.boost), false, sp); if (F.shipCatchAt != null) smoke(catchCloud(F.t - F.shipCatchAt, 54), F.pad.p, F.pad, PSg, 0, fire(F.ship), false, sp); };
+      clouds(true); if (pair) gl.clear(gl.DEPTH_BUFFER_BIT);
+      if (F.boost) craft('boost', bIn ? PSg : pair);
+      const sRg = sIn ? PSg : pair; craft('ship', sRg);
+      if (F.pez && this.fadeS > .02 && !this.occl(v, F.ship.p)) { this.drawPez(F, v, (sRg || own(F.ship.p)).w, { L: md === 1 ? sun : Ls, env, md }, ns && ns.ready('ship')); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); }
+      // gas let out by the craft
+      if (cloud) { const k = Q.breath, S = F.ship; if (k.pad > .02 && PSg) { smoke(breath(F.c, k.pad, 'boost'), F.boost.p, F.boost, PSg, null, [], true); smoke(breath(F.c, k.pad, 'ship'), S.p, S, PSg, null, [], true); } if (k.back > .02 && this.fadeS > .02 && !this.occl(v, S.p)) smoke(vent(F.c, k.back), S.p, S, sRg || own(S.p), null, [], true); }
+      clouds(false);
+      // until then the simple cloud at the pad, after the vehicles so it can veil them (drawn far to near)
+      if (!cloud && padOn && PSg && F.c > -3 && F.t < 110) {
         if (!this.puffs && !this.pfOff) { try { this.puffs = new Puffs(gl); } catch (e) { console.warn(e); this.pfOff = true; } }
         if (this.puffs) { const e2 = this.env(md, F.pad.p, sun), lit = md === 0 ? [.98, .97, .95] : md === 2 ? [.6, .62, .64] : e2[3].map(x => x * .92), shade = lit.map(x => x * (md === 0 ? .74 : .5));
-          gl.enable(gl.DEPTH_TEST); this.puffs.draw(F.t, { p: sub(F.pad.p, v.eye), X: F.pad.X, Y: F.pad.Y, Z: F.pad.Z }, M, PSg, v.xA, v.yA, lit, shade); }
+          gl.enable(gl.DEPTH_TEST); this.puffs.draw(F.c, { p: sub(F.pad.p, v.eye), X: F.pad.X, Y: F.pad.Y, Z: F.pad.Z }, M, PSg.w, v.xA, v.yA, lit, shade); }
       }
     }
     // the chosen Starlink, in orbit, wings spread
@@ -783,15 +805,15 @@ export class CloseView {
     gl.drawElements(gl.TRIANGLES, m.n, gl.UNSIGNED_INT, 0); gl.bindVertexArray(null);
   }
   // the payload bay's slot and its door, then each Starlink: sliding out, then drifting away and turning slowly
-  drawPez(F, v, PS, look) {
+  drawPez(F, v, PS, look, real) {
     const z = F.pez, S = F.ship; if (!z || this.fadeS < .02) return;
     const tr = (o, X, Y, Z) => ({ p: add(S.p, add(add(mul(S.X, o[0] * M), mul(S.Y, o[1] * M)), mul(S.Z, o[2] * M))), X, Y, Z });
-    this.drawSat('slot', { p: S.p, X: S.X, Y: S.Y, Z: S.Z }, this.fadeS, PS, v, look);
-    this.drawSat('door', tr([0, 1.02 * z.door, .02 * z.door], S.X, S.Y, S.Z), this.fadeS, PS, v, look);
+    if (!real) this.drawSat('slot', { p: S.p, X: S.X, Y: S.Y, Z: S.Z }, this.fadeS, PS, v, look);
+    if (!real) this.drawSat('door', tr([0, 1.02 * z.door, .02 * z.door], S.X, S.Y, S.Z), this.fadeS, PS, v, look);
     if (z.door < .05) return;
     for (let i = 0; i < z.n; i++) {
       const s0 = F.t - (z.t0 + i * z.dT); if (s0 < -1 || s0 > 1500) continue;
-      const out = s0 < 0 ? 0 : s0 < 4 ? ease(s0 / 4) : 1, zz = 2.6 + 2.2 * out + (s0 > 4 ? .35 * (s0 - 4) : 0), sg = i % 2 ? 1 : -1, yy = 35.75 + (s0 > 4 ? .015 * (s0 - 4) * sg : 0);
+      const out = s0 < 0 ? 0 : s0 < 4 ? ease(s0 / 4) : 1, zz = 2.6 + 2.2 * out + (s0 > 4 ? .35 * (s0 - 4) : 0), sg = i % 2 ? 1 : -1, yy = (SHIP.door[0] + SHIP.door[1]) / 2 + (s0 > 4 ? .015 * (s0 - 4) * sg : 0);
       const ang = s0 > 4 ? .0035 * (s0 - 4) * ((i % 3) - 1 || .6) : 0, c = Math.cos(ang), sn = Math.sin(ang);
       const X = add(mul(S.X, c), mul(S.Y, sn)), Y = add(mul(S.Y, c), mul(S.X, -sn));
       if (s0 < 0 && z.door < .99) continue;
