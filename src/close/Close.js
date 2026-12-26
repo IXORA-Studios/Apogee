@@ -772,7 +772,7 @@ export class CloseView {
     const pts = [], n = 72;
     for (let i = 0; i < n; i++) {
       const ts = t1 - (t1 - t0) * Math.pow(i / (n - 1), 1.6), age = F.t - ts, a = P.at(ts), h = a.h, wM = 9 + 16 * Math.sqrt(Math.max(0, age)) + h * 2;
-      const op = (.35 + .65 * Math.exp(-h / 12)) * (1 - ease((h - 28) / 18)) * Math.min(1, (ts + 1) / 3) * (1 - ease(age / 300)) * Math.min(1, (F.t - ts) / .8 + .1);
+      const op = (.35 + .65 * Math.exp(-h / 12)) * (1 - ease((h - 28) / 18)) * Math.min(1, (ts + 1) / 3) * (1 - ease(age / 300)) * ease((F.t - ts) / 1.1);   // it grows out of the flame: a trail that starts at once shows a flat edge at the engines
       const wp = yup(a.p); pts.push({ p: sub(wp, v.eye), w: wM * M, a: this.occl(v, wp) ? 0 : op * .85, s: ts * 400 });
     }
     const side = (p, tg) => { const c = cross(tg, p), l = Math.hypot(...c); return l > 0 ? mul(c, 1 / l) : [1, 0, 0]; };
