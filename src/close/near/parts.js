@@ -72,9 +72,9 @@ export function partsAt(L, t, F = flightAt(L, t)) {
     }
     out[who] = r;
   }
-  // cold gas: tanks breathing on the pad until liftoff, and the vent on the ship's back before the landing burn (seen on Flight 16 at T-37 s)
-  const pad = F.stacked && P.starship ? cl(1 - ease((t + 2) / 4)) * ease((t + 122) / 12) : 0, x = home == null ? -1e9 : t - home;
-  out.breath = { pad, back: ease((x + 38) / 1) * (1 - ease((x + 32.5) / 1.5)) }; return out;
+  // cold gas: tanks breathing on the pad until liftoff. The ship also vents once before the landing burn (Flight 16, T-37 s), left out on purpose: at this distance it looked as if the ship were on fire
+  const pad = F.stacked && P.starship ? cl(1 - ease((t + 2) / 4)) * ease((t + 122) / 12) : 0;
+  out.breath = { pad }; return out;
 }
 
 /** the light a craft's own flames throw on it, and the shared plume below its jets. eng: [{ x, z, y, R, thr, tx, tz }] */
