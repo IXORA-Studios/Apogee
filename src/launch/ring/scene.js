@@ -44,7 +44,7 @@ export function ringScene(cb) {
     const d = new Date(LS.length ? LS[0].t : now); d.setHours(0, 0, 0, 0); b0 = +d; DAYS = cl(Math.ceil(((LS.length ? LS[LS.length - 1].t : now) - b0) / DAY) + 4, 24, 120); dcount = Array.from({ length: DAYS }, (_, i) => LS.filter(l => Math.floor((l.t - b0) / DAY) === i));
     tags.textContent = ''; tL = LS.map(o => { const e = document.createElement('div'); e.className = 'r-tag'; e.innerHTML = `<span><b>${dayS(o.t)}</b> ${o.gone ? 'flown' : o.day ? 'open' : (o.l.prec === 'HR' || !o.state ? '~' : '') + hm(o.t)}</span>`; tags.append(e); return e; });
     const mk = []; if (LS.length) for (let i = 0; i < DAYS + 3; i++) { const t = b0 + i * DAY; mk.push([placeOf(LS, t), -5.5, -4.42, .3]); if (i < 14) for (let h = 6; h < 24; h += 6) mk.push([placeOf(LS, t + h * 36e5), -5.0, -4.42, .2]); }
-    stage.marks(mk); bedS = ''; aim(); say(true); wake(); shapes();
+    stage.marks(mk); bedS = ''; fit(); aim(); say(true); wake(); shapes();
   }
   // The silhouettes come out of the library one at a time, the nearest first, and keep their place in one picture. Until its own
   // is there a place on the ring is empty
@@ -67,10 +67,21 @@ export function ringScene(cb) {
 
   function measure() {
     if (!app.isConnected) return; W = app.clientWidth || 1; HH = app.clientHeight || 1; ph = W < 620; rail = !ph && W < 900 ? 88 : 0; dpr = Math.min(devicePixelRatio || 1, ph ? 2.5 : 2);
-    app.classList.toggle('ph', ph); app.classList.toggle('mid', !!rail); app.classList.toggle('low', HH < 700 && (HH < 640 || ph)); app.classList.toggle('flat', !ph && HH < 480);
-    G = { bx: ph ? .5 : W < 1000 ? .72 : .655, by: ph ? (HH < 640 ? .34 : HH < 740 ? .41 : .435) : .775, wy: ph ? .60 : .765 }; G.band = HH * G.by - (ph ? 70 : 74); app.style.setProperty('--by', HH * G.by + 'px');
+    app.classList.toggle('ph', ph); app.classList.toggle('mid', !!rail); app.classList.toggle('low', !ph && HH < 640); app.classList.toggle('flat', !ph && HH < 480);
+    G = { bx: ph ? .5 : W < 1000 ? .72 : .655, by: .775, wy: ph ? .60 : .765 }; fit();
     stage.size(W, HH, dpr); const r = bedEl.getBoundingClientRect(); bw = r.width; bh = r.height; bc.width = Math.max(1, bw * dpr); bc.height = Math.max(1, bh * dpr); bedS = ''; planet(true); wake();
   }
+  // On a phone the words stand between the ring and the days. How much room that is depends on the phone's own bars, so the ring goes
+  // as high as the tallest words on it need: the same height for every launch, and never a key under the days
+  function fit() {
+    if (ph) {
+      const low = v => app.classList.toggle('low', v), was = app.classList.contains('wide'), p = document.createElement('section'); p.className = 'r-say'; p.style.visibility = 'hidden'; p.setAttribute('aria-hidden', 'true'); app.classList.remove('wide'); app.append(p);
+      const T = (LS.length ? LS : [null]).map(o => cb.words(o, false, ring)), need = () => { let h = 0; for (const t of T) { p.innerHTML = t; h = Math.max(h, p.offsetHeight); } return h; }, by = gap => (bedEl.offsetTop - 14 - need() - gap) / HH;
+      let g = 66; low(false); G.by = by(g); if (G.by < .345) { low(true); g = HH < 620 ? 50 : 60; G.by = by(g); } G.by = cl(G.by, .26, .435); app.style.setProperty('--gap', g + 'px'); p.remove(); app.classList.toggle('wide', was);
+    }
+    G.band = HH * G.by - (ph ? 70 : 74); app.style.setProperty('--by', HH * G.by + 'px');
+  }
+  document.fonts?.ready.then(() => { if (!dead && ph) measure(); });
   // the planet: where it stands
   function planet(snap) {
     const q = ringPlace(W, HH, wide), v = { cx: q.cx, cy: q.cy, lr: Math.log(q.r), nx: q.at[0], ny: q.at[1] }; for (const k in v) { S[k].t = v[k]; if (snap) { S[k].x = v[k]; S[k].v = 0; } }
