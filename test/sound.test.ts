@@ -698,4 +698,15 @@ describe('sound engine, cues, and sand (#48 G4)', () => {
       expect(eng.listening()).toBeNull();
     }
   });
+
+  it('stays silent, and breaks nothing, while the audio clock has no time yet (an iPhone whose sound output is not ready, #121)', async () => {
+    const strict = () => { const p = makeParam(), f = (v: number, t = 0) => { if (!Number.isFinite(v) || !Number.isFinite(t)) throw new TypeError('The provided value is non-finite'); p.value = v; }; return { ...p, setValueAtTime: f, linearRampToValueAtTime: f, exponentialRampToValueAtTime: f }; };
+    class NoClock extends FakeAudioContext { currentTime = NaN; createOscillator() { return { ...super.createOscillator(), frequency: strict() } as any; } createGain() { return { ...super.createGain(), gain: strict() } as any; } }
+    (window as any).AudioContext = NoClock; (globalThis as any).AudioContext = NoClock;
+    const eng = await import('../src/sound/engine'), sand = await import('../src/sound/sand'); uninstallSound = eng.installSound(); window.dispatchEvent(new Event('pointerdown')); window.dispatchEvent(new Event('pointerup')); eng.listenStart('x', () => ({ t0: Date.now() + 1e6, status: 'Go' }));
+    vi.advanceTimersByTime(500);
+    const all = () => { for (const k of ['tick', 'press', 'confirm', 'alert', 'error']) { vi.advanceTimersByTime(100); eng.uiSound(k as any); } eng.hoverSound(); eng.sting('liftoff' as any); eng.liftoffHero(Date.now()); eng.replayIgnition(0); sand.globeSand({ kind: 0, t0: performance.now(), spread: 1, dur: 2 } as any); };
+    expect(all).not.toThrow(); const C = FakeAudioContext.instances[0]; expect(C).toBeTruthy(); expect(C.oscStarts).toEqual([]);
+    C.currentTime = 1; vi.advanceTimersByTime(100); eng.uiSound('confirm' as any); expect(C.oscStarts.length).toBeGreaterThan(0);   // and it plays again as soon as there is one
+  });
 });
