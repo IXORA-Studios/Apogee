@@ -122,8 +122,10 @@ function wake(): AudioContext | null {
   clearTimeout(sleepT);
   if (ac && ac.state !== 'running') ac.resume().catch(() => {});
   sleepSoon();   // the timer only acts if nothing is playing when it fires
-  return ac;
+  return clocked() ? ac : null;
 }
+/** does the audio clock have a time yet? An iPhone whose sound output isn't ready gives none, and a sound timed by it would throw */
+const clocked = () => !!ac && Number.isFinite(ac.currentTime) && ac.sampleRate > 0;
 let awakeUntil = 0;
 function sleepSoon() {
   clearTimeout(sleepT);
@@ -133,7 +135,7 @@ function sleepSoon() {
 // for procedural voices (the globe's sand): the events bus, if events may play now, kept awake for `sec`
 export function eventsHost(sec: number): { C: AudioContext; bus: GainNode } | null {
   if (!ac || !S.on || document.hidden) return null;
-  awakeUntil = Math.max(awakeUntil, performance.now() + sec * 1000); wake(); return { C: ac, bus: ev };
+  awakeUntil = Math.max(awakeUntil, performance.now() + sec * 1000); return wake() ? { C: ac, bus: ev } : null;
 }
 function recordFetchFail(path: string) {
   const prev = failInfo.get(path) || { tries: 0, nextAt: 0 };
@@ -220,7 +222,7 @@ export function sting(k: Sting) {
 export function liftoffHero(t0: number) {
   if (!S.on || !ac || document.hidden || L.armed || isSaveData()) return;
   get('launch/ign.mp3').then(b => {
-    if (!b || !ac || !S.on || L.armed) return; wake();
+    if (!b || !ac || !S.on || L.armed || !wake()) return;
     const off = LAUNCH_T0.ign + (Date.now() - t0) / 1000; if (off > 12 || off < 0) return;
     const played = play(b, ev, .9, { off, fadeAt: ac.currentTime + Math.max(0, 9 - off) });
     played.s.addEventListener('ended', () => { if (!rpIgn) releaseBuffer('launch/ign.mp3'); });
@@ -233,7 +235,7 @@ export function replayIgnition(tPlus: number) {
   if (!S.on || document.hidden || L.armed || isSaveData() || !wake()) return;
   const off = LAUNCH_T0.ign + tPlus; if (off < 0 || off > 10) return;
   get('launch/ign.mp3').then(b => {
-    if (!b || !ac || rpIgn || !S.on || L.armed) return; wake();
+    if (!b || !ac || rpIgn || !S.on || L.armed || !wake()) return;
     rpIgn = play(b, ev, .9, { off, fadeAt: ac.currentTime + Math.max(0, 8 - off) });
     rpIgn.s.addEventListener('ended', () => { rpIgn = null; releaseBuffer('launch/ign.mp3'); });
   });
@@ -361,7 +363,8 @@ function listenTick() {
   if (!L.src && now >= start - 1500) {
     const path = SCORE;
     const b = bufs.get(path); if (!b) { get(path); return; }
-    wake(); const off = Math.max(0, (now - start) / 1000), at = ac.currentTime + Math.max(0, (start - now) / 1000);
+    if (!wake()) return;   // no clock yet: the next look, half a second on, tries again
+    const off = Math.max(0, (now - start) / 1000), at = ac.currentTime + Math.max(0, (start - now) / 1000);
     if (off >= b.duration - .5) return listenStop();
     const playing = play(b, launch, 1, { at, off });
     L.src = playing; L.startedFor = L.t0;
