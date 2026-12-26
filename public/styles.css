@@ -51,7 +51,7 @@ body{margin:0}
 @keyframes beadA{0%{transform:scale(1)}38%{transform:scale(1.28,.82)}72%{transform:scale(.94,1.06)}100%{transform:scale(1)}}@keyframes beadB{0%{transform:scale(1)}38%{transform:scale(1.28,.82)}72%{transform:scale(.94,1.06)}100%{transform:scale(1)}}
 .swb{position:relative;flex:0 0 auto;width:60px;height:32px;border:0;padding:0;background:none;cursor:pointer;border-radius:16px}.swb canvas{position:absolute;left:-24px;top:-24px;width:108px;height:80px;pointer-events:none}
 .nav{position:relative;height:44px;padding:0 14px;border:0;background:none;font:inherit;font-size:14px;color:var(--ink);cursor:pointer;display:flex;align-items:center;gap:8px}
-.nav .sg{position:absolute;left:10px;right:10px;bottom:2px;height:3px;border-radius:2px}.nav .sg::after{content:"";position:absolute;inset:-2px 20% -2px 20%;border-radius:3px;background:linear-gradient(90deg,#b896f0,#82b4fa,#5adcaa,#fad76e,#faa078);filter:blur(2px);opacity:0;transition:opacity .2s}.nav:hover .sg::after{opacity:.85}
+/* the prism on hover: with the keys, further down */
 .dg{display:inline-block;width:.6em;text-align:center}.co{display:inline-block;width:.32em;text-align:center;color:var(--q)}.un{font-size:.42em;color:var(--ink2);margin:0 .5em 0 .12em;font-weight:500}
 .breath{animation:br 10s cubic-bezier(.45,.05,.35,1) infinite}@keyframes br{50%{opacity:.45}}
 :focus-visible{outline:2px solid #1d2021;outline-offset:4px;animation:ringIn .16s cubic-bezier(.45,.05,.35,1)}.dk :focus-visible{outline-color:#ece8df}@keyframes ringIn{from{outline-offset:10px}to{outline-offset:4px}}
@@ -137,7 +137,6 @@ body{margin:0}
    a dark seam runs along the lip, open at the doorway, with spring green leaking along its walls (about 120 px),
    and light falling through the doorway fans into the page as a spectrum that leans away from the one light. */
 .xhead .nav{z-index:1;height:44px;border-radius:22px;padding:0 16px;margin:0 3px;align-self:flex-end;margin-bottom:6px}
-.xhead .nav.raised:hover{transform:translateY(-1px)}
 .xhead .nav.on{background:none;box-shadow:none;margin-bottom:0;height:50px;border-radius:18px 18px 0 0}
 .xhead .toptabs{align-self:stretch;align-items:flex-end}
 .dw{position:absolute;left:var(--dx,-999px);width:var(--dw,0);top:var(--dy,8px);height:var(--dh,52px);pointer-events:none;border-radius:18px 18px 0 0;background:var(--well);
@@ -380,6 +379,18 @@ body{margin:0}
 .key.raised:hover{transform:translateY(.5px);box-shadow:inset calc(var(--sx,0)*2px) calc(1px + var(--sy,0)*2px) 5px rgba(36,48,44,.2),inset calc(var(--hx,0)*1px) calc(var(--hy,0)*1px) 0 rgba(255,255,255,.9),calc(var(--sx,0)*1px) calc(var(--sy,0)*1px) 3px rgba(36,48,44,.12)}
 .dk .key.raised:hover{box-shadow:inset calc(var(--sx,0)*2px) calc(1px + var(--sy,0)*2px) 6px rgba(0,0,0,.55),inset calc(var(--hx,0)*1px) calc(var(--hy,0)*1px) 0 rgba(255,255,255,.1),calc(var(--sx,0)*1px) calc(var(--sy,0)*1px) 3px rgba(0,0,0,.4)}
 .key>*{position:relative;z-index:1}
+/* the four tabs and the way back wear the round keys' prism: the spectrum lies in the rim on the side away from the one light and swings round as the
+   pointer moves, while the key gives way a little. On the open tab it runs along the doorway and is open at the bottom, where the page comes in. */
+.xhead .nav,.xret{overflow:hidden}
+.rim{position:absolute;inset:0;border-radius:inherit;opacity:0;pointer-events:none;filter:blur(2px);--hx:inherit;--hy:inherit;transition:opacity .2s cubic-bezier(.45,.05,.35,1)}   /* softened after it is cut out, so its inner edge is soft too */
+.rim i{position:absolute;inset:0;border-radius:inherit;padding:4px;--hx:inherit;--hy:inherit;-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+.xhead .nav.on .rim{bottom:-8px}
+:focus-visible>.rim{opacity:.95}
+@media (hover:hover){
+  :hover>.rim{opacity:.95}
+  .xhead .nav.raised:hover,.xret.raised:hover{transform:translateY(.5px);box-shadow:inset calc(var(--sx,0)*2px) calc(1px + var(--sy,0)*2px) 5px rgba(36,48,44,.2),inset calc(var(--hx,0)*1px) calc(var(--hy,0)*1px) 0 rgba(255,255,255,.9),calc(var(--sx,0)*1px) calc(var(--sy,0)*1px) 3px rgba(36,48,44,.12)}
+  .dk .xhead .nav.raised:hover,.dk .xret.raised:hover{box-shadow:inset calc(var(--sx,0)*2px) calc(1px + var(--sy,0)*2px) 6px rgba(0,0,0,.55),inset calc(var(--hx,0)*1px) calc(var(--hy,0)*1px) 0 rgba(255,255,255,.1),calc(var(--sx,0)*1px) calc(var(--sy,0)*1px) 3px rgba(0,0,0,.4)}
+}
 /* ---------- Now side window (N2, Round 3): S2's next-up slice beside S3's floating islands, in G3.2 lens glass ----------
    Each tile is its own pane of glass: 18% fill, a deep 34 px blur so the page behind shows only as colour and light, a
    fine grain you can always see (quieter in dark), a prism fringe on the side away from the one light, and a top sheen.
