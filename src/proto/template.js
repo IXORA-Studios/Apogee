@@ -177,13 +177,17 @@ ${v.nslice ? html`<div class="gt nslice" role="group" aria-roledescription="caro
 <div class="gt ntile nhome">
 <div class="xsech"><span class="mono">${v.passHead}</span><button class="xgo" onClick=${v.nav.orbit} aria-label="The ISS on the globe">The globe ›</button></div>
 ${v.passNeedHome ? html`<div class="ntb">
+<div class="nsky nskyq"><div ref=${v.skyMiniRef} class="nskyc" aria-hidden="true"></div><div style="min-width:0">
 <div style="font-weight:600;font-size:15px">See the ISS cross your sky</div>
 <div style="font-size:13px;color:var(--ink2);margin-top:4px;line-height:1.4">Apogee works out when it passes over and whether you can see it. Your location stays on this device.</div>
+</div></div>
 <button class="raised key" data-lit="1" onClick=${v.askHome} style="margin-top:12px;font-weight:600;min-height:44px;padding:0 18px">Use my location</button>
 </div>
 ` : v.passNone ? html`<div class="ntb">
+<div class="nsky nskyq"><div ref=${v.skyMiniRef} class="nskyc" aria-hidden="true"></div><div style="min-width:0">
 <div style="font-weight:600;font-size:15px">No visible ISS pass in the next 4 days</div>
 <div style="font-size:13px;color:var(--ink2);margin-top:4px;line-height:1.4">It crosses in daylight or in Earth’s shadow for now. This updates by itself.</div>
+</div></div>
 </div>
 ` : html`<div class="ntb">
 <div class="nsky">

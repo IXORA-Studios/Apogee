@@ -142,7 +142,7 @@ export default {
     }
     const pad = st.texOn && st.pad;
     const pinX = pad ? pad.x.toFixed(1) + 'px' : '50%', pinY = pad ? pad.y.toFixed(1) + 'px' : '34px', padLabelTop = pad ? (pad.y + 12).toFixed(1) + 'px' : '50px';
-    { const rise = sky ? tms : st.start + passOff * 1000, hm = ms => { const d = new Date(ms); return this.p2(d.getHours()) + ':' + this.p2(d.getMinutes()); }; this.skyArgs = { kind: +String(this.props.chart || '01').slice(0, 2) || 1, q: up ? Math.min(1, -rem / pDur) : 0, dark: true, cardDark: dark, times: LP ? [hm(rise), hm(rise + (LP.max - LP.rise)), hm(rise + (LP.set - LP.rise))] : [hm(rise), hm(rise + 165e3), hm(rise + 330e3)] }; }
+    { const rise = sky ? tms : st.start + passOff * 1000, hm = ms => { const d = new Date(ms); return this.p2(d.getHours()) + ':' + this.p2(d.getMinutes()); }; this.skyArgs = { kind: +String(this.props.chart || '01').slice(0, 2) || 1, q: up ? Math.min(1, -rem / pDur) : 0, dark: true, cardDark: dark, quiet: sc !== 'Live' ? '' : !home ? 'ask' : !LP ? 'none' : '', times: LP ? [hm(rise), hm(rise + (LP.max - LP.rise)), hm(rise + (LP.set - LP.rise))] : [hm(rise), hm(rise + 165e3), hm(rise + 330e3)] }; }
     const skyBead = (() => { const q = up ? Math.min(1, -rem / 300) : 0, a = (1 - q) * (1 - q), b = 2 * q * (1 - q), c = q * q; return { x: (a * 368 + b * 210 + c * 40).toFixed(1), y: (a * 126 + b * -30 + c * 120).toFixed(1) }; })();
     // alerts
     const w = st.watched[ev.id];
