@@ -39,9 +39,9 @@ export default function template(v) {
 <div style="display:flex;align-items:center;gap:28px">
 <span class="wm" style="font-family:'Red Hat Display',sans-serif;font-weight:700;font-size:15px;letter-spacing:.24em">APOGEE</span>
 <nav class="toptabs" aria-label="Main">
-${(v.tabs || []).map((t) => html`<button class="nav ${t.cur === 'page' ? 'on' : 'raised'}" data-lit="1" onClick=${t.go} aria-current=${t.cur} style="font-weight:${t.weight}"><svg width="18" height="18" aria-hidden="true"><use href="#${t.ic}"></use></svg>${t.label}<span class="sg"></span></button>`)}
+${(v.tabs || []).map((t) => html`<button class="nav ${t.cur === 'page' ? 'on' : 'raised'}" data-lit="1" onClick=${t.go} aria-current=${t.cur} style="font-weight:${t.weight}"><span class="rim" aria-hidden="true"><i class="spec"></i></span><svg width="18" height="18" aria-hidden="true"><use href="#${t.ic}"></use></svg>${t.label}</button>`)}
 </nav>
-${v.ret ? html`<button class="raised xret" data-lit="1" onClick=${v.ret.back} aria-label=${'Back to ' + v.ret.label}><svg width="16" height="16" aria-hidden="true" style="transform:rotate(90deg)"><use href="#ic-chev"></use></svg><span>${v.ret.label}</span></button>` : null}
+${v.ret ? html`<button class="raised xret" data-lit="1" onClick=${v.ret.back} aria-label=${'Back to ' + v.ret.label}><span class="rim" aria-hidden="true"><i class="spec"></i></span><svg width="16" height="16" aria-hidden="true" style="transform:rotate(90deg)"><use href="#ic-chev"></use></svg><span>${v.ret.label}</span></button>` : null}
 </div>
 <div style="display:flex;gap:10px">
 <button class="lens xambk" data-lit="1" aria-label="Ambient view" data-tip="Ambient view" onClick=${v.enterAmbient}><span class="pr spec"></span><span class="gl"><svg class="hi" width="20" height="20" aria-hidden="true"><use href="#ic-ambient"></use></svg><svg class="ink" width="20" height="20" aria-hidden="true"><use href="#ic-ambient"></use></svg></span></button>
@@ -292,7 +292,7 @@ ${r.hideId ? html`<button class="oeye" aria-label=${r.eyeLabel} title=${r.eyeLab
 
 <nav class="tabs glass xbar" aria-label="Main" style="flex:0 0 auto;justify-content:space-around;height:76px;padding:6px 8px 10px;box-sizing:border-box;border-radius:22px 22px 0 0">
 <span class="dsl" aria-hidden="true"></span><span class="dsr" aria-hidden="true"></span><span class="dw up" aria-hidden="true"><span class="dwg"></span></span>
-${(v.tabs || []).map((t) => html`<button onClick=${t.go} aria-current=${t.cur} style="position:relative;z-index:1;flex:1;border:0;background:none;font:inherit;color:var(--ink);display:flex;flex-direction:column;align-items:center;gap:4px;padding-top:6px;cursor:pointer;min-height:56px"><svg width="22" height="22" aria-hidden="true"><use href="#${t.ic}"></use></svg><span style="font-size:12px;font-weight:${t.weight}">${t.label}</span></button>`)}
+${(v.tabs || []).map((t) => html`<button data-lit="1" onClick=${t.go} aria-current=${t.cur} style="position:relative;z-index:1;flex:1;border:0;background:none;font:inherit;color:var(--ink);display:flex;flex-direction:column;align-items:center;gap:4px;padding-top:6px;cursor:pointer;min-height:56px"><span class="rim" aria-hidden="true"><i class="spec"></i></span><svg width="22" height="22" aria-hidden="true"><use href="#${t.ic}"></use></svg><span style="font-size:12px;font-weight:${t.weight}">${t.label}</span></button>`)}
 </nav>
 
 ${v.sheetOpen ? html`<${Pane} eyebrow="Watching" title=${v.ev.vehicle + ' · ' + v.ev.name} label="Alerts for this launch" motion=${v.motionOn} onClose=${v.closeSheet}>${close => html`<div style="font-size:13px;color:var(--ink2);margin:2px 0 4px">Apogee tells you only about launches you watch.</div>
