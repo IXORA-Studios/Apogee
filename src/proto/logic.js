@@ -122,7 +122,7 @@ export class Logic extends Component {
     const loop = now => {
       this.raf = 0; this.lto = 0;
       if (!this.vis || document.hidden) { this.last = now; this.lto = setTimeout(() => { this.raf = requestAnimationFrame(loop); }, 600); return; }
-      const dt = Math.min(.05, (now - this.last) / 1000); this.last = now; this.t += dt; const wait = this.step(dt, now) || 0;
+      const dt = Math.max(0, Math.min(.05, (now - this.last) / 1000)); this.last = now; this.t += dt; const wait = this.step(dt, now) || 0;
       if (wait <= 0) this.raf = requestAnimationFrame(loop); else this.lto = setTimeout(() => { this.lto = 0; this.raf = requestAnimationFrame(loop); }, wait);
     };
     this.lloop = loop; this.raf = requestAnimationFrame(loop);

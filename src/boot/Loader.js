@@ -25,7 +25,7 @@ export class Loader {
   done() { if (this.over) return this.over; if (this.calm || this.s < .25) { this.free(); return this.over = Promise.resolve(); } return this.over = new Promise(ok => { this.back = true; this.end = this.s; this.ok = ok; setTimeout(() => { ok(undefined); this.free(); }, 900); }); }
   free() { cancelAnimationFrame(this.raf); this.raf = 0; this.gone = true; this.el.remove(); }
   tick(now) {
-    if (this.gone) return; const dt = Math.min(.05, (now - this.last) / 1000); this.last = now; this.s += dt;
+    if (this.gone) return; const dt = Math.max(0, Math.min(.05, (now - this.last) / 1000)); this.last = now; this.s += dt;
     const to = this.s > LONG && !this.back ? 1 : 0; for (let i = 0; i < 6; i++) { const h = dt / 6; this.mv += ((to - this.m) * 42 - this.mv * 12) * h; this.m += this.mv * h; }
     const m = Math.max(0, Math.min(1, this.m)), k = this.K.step(dt, this.end === null ? this.s : 9, this.end === null ? 1 : 0);
     drawMark(this.svg, this.K.at(START + this.s * Math.PI * 2 / TURN, m), mix(CORE.slats, CORE.flower, k) * (1 - m));

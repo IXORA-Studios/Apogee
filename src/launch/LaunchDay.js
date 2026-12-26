@@ -97,8 +97,10 @@ export class Drum extends Component {
   clampT(t) { const [a, b] = this.span(); return Math.max(a, Math.min(b, t)); }
   // ---- scale: flat in the middle, it only curves toward the ends (sine, 72°) ----
   W() { return this.cv ? this.cv.clientWidth : 0; }
-  spt() { return Z[this.state.z][0]; }
-  pps() { return 16 / this.spt(); }
+  // the scale runs smoothly between the levels (k: points for a second); the marks are the finest that still stand 9 points apart
+  lev() { const k = this.pps(), i = Z.findIndex(z => z[0] * k >= 9); return i < 0 ? Z.length - 1 : i; }
+  spt() { return Z[this.lev()][0]; }
+  pps() { return this.k || (this.k = 16 / Z[this.state.z][0]); }
   R() { return this.W() / 2 - 6; }
   half() { return this.R() * TH / SIN / this.pps(); }
   xOf(t) { let u = (t - this.s) / this.half(); if (Math.abs(u) > 1 + 1e-9) return null; u = Math.max(-1, Math.min(1, u)); return this.W() / 2 + this.R() * Math.sin(u * TH) / SIN; }
@@ -111,14 +113,14 @@ export class Drum extends Component {
   autoZoom() { // until you zoom, the drum shows the next event
     if (this.zoomed || !this.W()) return; const s = this.s, nx = this.ev().find(e => e[0] > s + .5); let z = 2;
     while (nx && z < Z.length - 1 && nx[0] - s > (this.R() * TH / SIN / (16 / Z[z][0])) * .8) z++;
-    if (z !== this.state.z) { this.state.z = z; this.setState({ z }); }
+    if (z !== this.state.z) { this.state.z = z; this.setState({ z }); this.run(); }
   }
   // ---- drawing: one canvas, only when something changed ----
   draw() {
     const cv = this.cv, l = this.props.l; if (!cv || !l) return;
     const Wd = this.W(); if (!Wd) return; this.autoZoom();
     const dpr = Math.min(2, devicePixelRatio || 1); if (cv.width !== Math.round(Wd * dpr)) { cv.width = Math.round(Wd * dpr); cv.height = CH * dpr; }
-    const c = cv.getContext('2d'), dk = this.props.dark, s = this.s, spt = this.spt(), maj = Z[this.state.z][1], H = this.half(), CX = Wd / 2, ev = this.ev(), met = this.flown();
+    const c = cv.getContext('2d'), dk = this.props.dark, s = this.s, spt = this.spt(), maj = Z[this.lev()][1], H = this.half(), CX = Wd / 2, ev = this.ev(), met = this.flown();
     const [A, B] = this.span(), starship = /starship/i.test(l.rocket || ''), INK = dk ? '236,232,223' : '29,32,33', GRV = dk ? '200,204,206' : '64,68,82';
     if (!PATHS) { PATHS = {}; for (const k in GL) PATHS[k] = new Path2D(GL[k]); }
     c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, Wd, CH);
@@ -192,7 +194,10 @@ export class Drum extends Component {
     this.off = t - this.met(); this.draw(); this.tell();
   }
   // ---- motion: inertia and eased jumps run in a frame loop only while something moves ----
-  run() { if (this.raf) return; let last = performance.now(); const f = now => { const dt = Math.min(.05, (now - last) / 1000); last = now; this.tick(dt); this.raf = this.mo ? requestAnimationFrame(f) : 0; }; this.raf = requestAnimationFrame(f); }
+  // a picture can come late, or carry a time from before the start: playing counts every second of it (up to 2 s, as after a sleeping tab), a glide only small steps
+  run() { if (this.raf) return; let last = performance.now(); const f = now => { const dt = Math.max(0, (now - last) / 1000); last = Math.max(last, now); this.tick(Math.min(dt, this.mo && this.mo.k === 'play' ? 2 : .05)); const more = this.rescale(Math.min(dt, .05)); this.raf = this.mo || more ? requestAnimationFrame(f) : 0; }; this.raf = requestAnimationFrame(f); }
+  /** the scale glides to its level; while a finger holds the drum it stands still, or the marks would slip away under it. True while there is more to do */
+  rescale(dt) { const to = 16 / Z[this.state.z][0], k = this.pps(); if (this.drag) return true; if (k === to) return false; const d = Math.log(to / k); this.k = this.reduce || Math.abs(d) < .004 ? to : k * Math.exp(d * (1 - Math.exp(-dt * 3.2))); if (!this.mo) this.draw(); return true; }
   tick(dt) {
     const m = this.mo; if (!m) return; const [A, B] = this.span();
     if (m.k === 'play') { const n = this.s + dt * SPEEDS[this.state.sp]; if (n >= B) { this.setS(B); this.stopPlay(); } else this.setS(n); return; }
@@ -243,9 +248,9 @@ export class Drum extends Component {
       addEventListener('pointermove', mv); addEventListener('pointerup', upf);
     } else this.goTo(this.otAt(x), .5);
   };
-  zoom(dir) { const z = Math.max(0, Math.min(Z.length - 1, this.state.z + dir)); this.zoomed = true; if (z === this.state.z) return; this.state.z = z; this.setState({ z }); this.draw(); }
+  zoom(dir) { const z = Math.max(0, Math.min(Z.length - 1, this.state.z + dir)); this.zoomed = true; if (z === this.state.z) return; this.state.z = z; this.setState({ z }); this.run(); }
   key = e => {
-    const s = this.s, spt = this.spt(), maj = Z[this.state.z][1], ev = this.ev(), [A, B] = this.span(), k = e.key; let n = null;
+    const s = this.s, spt = this.spt(), maj = Z[this.lev()][1], ev = this.ev(), [A, B] = this.span(), k = e.key; let n = null;
     if (k === 'ArrowRight' || k === 'ArrowUp') n = s + (e.shiftKey ? maj : spt); else if (k === 'ArrowLeft' || k === 'ArrowDown') n = s - (e.shiftKey ? maj : spt);
     else if (k === 'PageUp') n = s + 600; else if (k === 'PageDown') n = s - 600; else if (k === 'Home') n = A; else if (k === 'End') n = B;
     else if (k === 'n' || k === 'N') { const x = ev.find(v => v[0] > s + .5); if (x) { e.preventDefault(); this.goTo(x[0], .4); } return; }

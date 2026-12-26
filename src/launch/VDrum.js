@@ -23,7 +23,7 @@ export class VDrum extends Drum {
     const cv = this.cv, l = this.props.l; if (!cv || !l) return;
     const H = this.W(), Wd = cv.clientWidth; if (!H || !Wd) return; this.autoZoom();
     const dpr = Math.min(2, devicePixelRatio || 1); if (cv.width !== Math.round(Wd * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(Wd * dpr); cv.height = Math.round(H * dpr); }
-    const c = cv.getContext('2d'), dk = this.props.dark, s = this.s, spt = this.spt(), maj = Z[this.state.z][1], HF = this.half(), CY = H / 2, ev = this.ev(), met = this.flown();
+    const c = cv.getContext('2d'), dk = this.props.dark, s = this.s, spt = this.spt(), maj = Z[this.lev()][1], HF = this.half(), CY = H / 2, ev = this.ev(), met = this.flown();
     const [A, B] = this.span(), starship = /starship/i.test(l.rocket || ''), INK = dk ? '236,232,223' : '29,32,33', GRV = dk ? '200,204,206' : '64,68,82', GREEN = dk ? '#8ff7bf' : '#157a47';
     if (!PATHS) { PATHS = {}; for (const k in GL) PATHS[k] = new Path2D(GL[k]); }
     c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, Wd, H);
