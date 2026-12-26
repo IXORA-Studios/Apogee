@@ -66,6 +66,17 @@ describe('from one page to the next', () => {
   it('does not lose the planet when a launch site has no coordinates', () => { app.limbPlace = () => ({ ...place.now, turn: Array(9).fill(NaN), pin: [NaN, NaN, NaN] }); go('now', 'orbit'); run(.5); expect([...drawn.at(-1).turn, ...drawn.at(-1).planet].every(Number.isFinite)).toBe(true); });
 });
 
+describe('a replay that begins while the planet is on its way', () => {
+  const shown = () => { const e = app.bodyEl.querySelector('.oglobe'), o = (e.style.transformOrigin || '0px 0px').split(' ').map(parseFloat), m = e.style.transform.match(/translate\((.+)px,(.+)px\) scale\((.+)\)/), [x, y, k] = m ? m.slice(1).map(Number) : [0, 0, 1]; return [o[0] + (app.gC[0] - o[0]) * k + x, o[1] + (app.gC[1] - o[1]) * k + y, app.gR * k]; };   // where the globe's own picture is on the screen
+  it('keeps the planet to be seen when the app writes its classes anew', () => { go('now', 'orbit'); run(.5); app.rootEl.className = 'ap rpm'; run(.05); expect(app.rootEl.classList.contains('on-way')).toBe(true); run(8); expect(T.on).toBe(false); expect(app.rootEl.className).toBe('ap rpm'); });
+  it('never slides the globe away while it zooms and follows the flight, and is done although it goes on moving', () => {
+    let g = { cx: 420, cy: 430, r: 300 }, lon = 60; app.gv = { lon, lat: 10, zoom: 1 }; app.gC = [g.cx, g.cy]; app.gR = g.r; app.globePlace = () => ({ ...g, turn: turnOf(10, lon) });
+    go('now', 'orbit'); run(2.2); T.drawn('orbit'); let off = 0, t = 0;
+    for (; T.on && t < 6; t += 1 / 60) { lon += .05; const z = Math.min(1.9, 1 + t * 1.5); g = { cx: 420 + Math.min(1, t) * 60, cy: 430, r: 300 * z }; Object.assign(app.gv, { lon, zoom: z }); app.gC = [g.cx, g.cy]; app.gR = g.r; run(1 / 60); const s = shown(); off = Math.max(off, Math.abs(s[0] - g.cx), Math.abs(s[1] - g.cy), Math.abs(s[2] - g.r)); }
+    expect(off).toBeLessThan(5); expect(t).toBeLessThan(2.5); expect(app.bodyEl.querySelector('.oglobe').style.transform).toBe('');
+  });
+});
+
 describe('the globe in its Earth skin', () => {
   const earth = real => { app.gMode = () => 'earth'; T.sky.real = real; };
   it('is Earth on the way there and stays Earth on the way out, without a jump', () => {
