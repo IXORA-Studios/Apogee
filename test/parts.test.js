@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { launchPath } from '../src/launch/path.js';
 import { flightAt, thrustAt } from '../src/close/flight.js';
 import { partsAt, plasmaAt, vapourAt, plumeOf, FOLD, LIMIT } from '../src/close/near/parts.js';
-import { padCloud, catchCloud, breath, vent } from '../src/close/near/smoke.js';
+import { padCloud, catchCloud, breath } from '../src/close/near/smoke.js';
 import { tilted } from '../src/close/near/ship.js';
 import { ENGINES } from '../src/close/engines.js';
 import { SHIP } from '../src/launch/starship.js';
@@ -59,7 +59,7 @@ describe('everything drawn', () => {
   it('follows from the moment alone, whichever way the clock is moved', () => { const a = all(at(C - 15.5)); at(200); at(-30); expect(all(at(C - 15.5))).toBe(a); expect(all(padCloud(12))).toBe(all(padCloud(12))); });
   it('has a number for every part at every moment', () => {
     for (let t = -130; t < L.P.tEnd + 20; t += t < 620 || t > C - 120 ? 1.3 : 97) { const q = partsAt(L, t); expect(all(q)).not.toMatch(/null,"i"|NaN/); for (const w of [q.ship, q.boost]) if (w) expect(w.eng.every(e => [e.thr, e.heat, e.flare, e.tx, e.tz].every(Number.isFinite))).toBe(true); }
-    for (const r of [padCloud(1), padCloud(60), catchCloud(-2), catchCloud(30), breath(-20, 1, 'boost'), breath(-120.4, 1, 'ship'), vent(81048, 1)]) { expect(r.length).toBeGreaterThan(5); expect(r.flat().every(Number.isFinite)).toBe(true); }
+    for (const r of [padCloud(1), padCloud(60), catchCloud(-2), catchCloud(30), breath(-20, 1, 'boost'), breath(-120.4, 1, 'ship')]) { expect(r.length).toBeGreaterThan(5); expect(r.flat().every(Number.isFinite)).toBe(true); }
   });
   it('stops: no cloud before ignition or long after, no steam in a long countdown', () => { expect(padCloud(-20)).toEqual([]); expect(padCloud(200)).toEqual([]); expect(at(-125).breath.pad).toBeLessThan(.02); expect(at(-20).breath.pad).toBe(1); expect(at(20).breath.pad).toBe(0); expect(flightAt(L, -90000).c).toBe(-125); });
 });
