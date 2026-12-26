@@ -15,12 +15,15 @@ export class VDrum extends Drum {
     const k0 = this.key, map = { ArrowDown: 'ArrowRight', ArrowUp: 'ArrowLeft', ArrowRight: 'ArrowRight', ArrowLeft: 'ArrowLeft' };
     this.key = e => k0({ key: map[e.key] || e.key, shiftKey: e.shiftKey, preventDefault: () => e.preventDefault() });
   }
-  W() { return this.cv ? this.cv.clientHeight : 0; }   // the drum's length: here, its height
-  R() { return this.W() / 2 - 10; }
-  local(e) { const r = this.cv.getBoundingClientRect(); return e.clientY - r.top; }
+  /** laid flat in the slim bar of a phone: the same drum, seen from its side. Its own shape says so */
+  flat() { return !!this.cv && this.cv.clientHeight > 0 && this.cv.clientHeight < 80; }
+  W() { return this.cv ? (this.flat() ? this.cv.clientWidth : this.cv.clientHeight) : 0; }   // the drum's length: here, its height
+  R() { return this.W() / 2 - (this.flat() ? 4 : 10); }
+  local(e) { const r = this.cv.getBoundingClientRect(); return this.flat() ? e.clientX - r.left : e.clientY - r.top; }
   labC(t) { const a = Math.abs(Math.round(t)), sg = t < 0 ? '−' : '+'; if (a < 1) return 'T0'; if (a >= 3600) return sg + Math.floor(a / 60) + 'm'; return sg + Math.floor(a / 60) + ':' + String(a % 60).padStart(2, '0'); }
   draw() {
     const cv = this.cv, l = this.props.l; if (!cv || !l) return;
+    if (this.flat()) return this.drawFlat();
     const H = this.W(), Wd = cv.clientWidth; if (!H || !Wd) return; this.autoZoom();
     const dpr = Math.min(2, devicePixelRatio || 1); if (cv.width !== Math.round(Wd * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(Wd * dpr); cv.height = Math.round(H * dpr); }
     const c = cv.getContext('2d'), dk = this.props.dark, s = this.s, spt = this.spt(), maj = Z[this.lev()][1], HF = this.half(), CY = H / 2, ev = this.ev(), met = this.flown();
@@ -81,7 +84,30 @@ export class VDrum extends Drum {
     this.readout(now);
     if (this.props.onTime && (this.lastT == null || Math.abs(this.lastT - s) > 1e-3)) { this.lastT = s; this.props.onTime(s, now >= 0 ? ev[now] : null); }
   }
+  drawFlat() {
+    const cv = this.cv, l = this.props.l, Wd = cv.clientWidth, H = cv.clientHeight; if (!Wd) return; this.autoZoom();
+    const dpr = Math.min(2, devicePixelRatio || 1); if (cv.width !== Math.round(Wd * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(Wd * dpr); cv.height = Math.round(H * dpr); }
+    const c = cv.getContext('2d'), dk = this.props.dark, s = this.s, spt = this.spt(), maj = Z[this.lev()][1], HF = this.half(), CX = Wd / 2, ev = this.ev(), met = this.flown(), [A, B] = this.span(), INK = dk ? '236,232,223' : '29,32,33', GRV = dk ? '200,204,206' : '64,68,82', GREEN = dk ? '#8ff7bf' : '#157a47';
+    c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, Wd, H); const g = c.createLinearGradient(0, 0, Wd, 0);
+    if (dk) { g.addColorStop(0, 'rgba(10,11,12,.95)'); g.addColorStop(.5, 'rgba(52,56,58,.75)'); g.addColorStop(1, 'rgba(10,11,12,.95)'); } else { g.addColorStop(0, '#c9c7c0'); g.addColorStop(.5, '#f7f6f2'); g.addColorStop(1, '#c9c7c0'); }
+    c.fillStyle = g; c.beginPath(); c.roundRect(.5, .5, Wd - 1, H - 1, 14); c.fill(); c.strokeStyle = dk ? 'rgba(236,232,223,.1)' : 'rgba(29,32,33,.14)'; c.lineWidth = 1; c.stroke(); c.save(); c.clip();
+    c.font = '500 12px "Red Hat Mono", monospace'; c.textAlign = 'center';
+    for (let t = Math.max(A, Math.ceil((s - HF) / spt) * spt), e = Math.min(B, s + HF); t <= e + 1e-6; t += spt) {
+      const x = this.xOf(t); if (x == null) continue; const co = Math.cos((t - s) / HF * TH), big = Math.abs(t / maj - Math.round(t / maj)) < 1e-6, w = Math.max(.5, co), h = big ? 12 : 6;
+      c.fillStyle = `rgba(${GRV},${(.14 + .66 * Math.pow(co, 1.4)).toFixed(3)})`; c.fillRect(x - w * .5, H - h - 3, w, h); c.fillStyle = dk ? `rgba(0,0,0,${(.6 * co).toFixed(3)})` : `rgba(255,255,255,${(.9 * co).toFixed(3)})`; c.fillRect(x + w * .5, H - h - 3, w * .8, h);
+      if (big && co > .3 && Math.abs(x - CX) > 5) { c.save(); c.setTransform(dpr * co, 0, 0, dpr, x * dpr, (H - 19) * dpr); c.fillStyle = `rgba(${INK},${(.2 + .55 * co).toFixed(3)})`; c.fillText(this.labC(t), 0, 0); c.restore(); }
+    }
+    for (const te of [A, B]) { const x = this.xOf(te); if (x != null) { c.fillStyle = `rgba(${GRV},.45)`; c.fillRect(x - 2, 0, 1, H); c.fillRect(x + 1, 0, 1, H); } }
+    // what has been flown: the lit seam along its foot
+    const xs = this.xOf(Math.max(A, s - HF)), xp = Math.max(xs == null ? 0 : xs, 0), xm = met >= s ? CX : this.xOf(met), xe = xm == null ? (met > s ? CX : -1) : Math.min(CX, xm);
+    if (met > A && xe - xp > 2) { const q = c.createLinearGradient(xp, 0, xe, 0); q.addColorStop(0, 'rgba(63,224,138,0)'); q.addColorStop(1, 'rgba(63,224,138,.8)'); c.fillStyle = q; c.fillRect(xp, H - 3, xe - xp, 3); }
+    // the events: a slit from the top edge; the names stand in the line above the drum
+    const now = this.evAt(s, spt * .5); ev.forEach((e, i) => { const x = this.xOf(e[0]); if (x == null) return; const co = Math.cos((e[0] - s) / HF * TH); c.fillStyle = i === now ? GREEN : `rgba(${INK},${(.25 + .5 * co).toFixed(3)})`; c.fillRect(x - 1.25 * co, 0, 2.5 * co, 9); });
+    c.restore(); c.fillStyle = 'rgba(63,224,138,.28)'; c.fillRect(CX - 5, 1, 10, H - 2); c.fillStyle = dk ? '#3fe08a' : '#1f9d5c'; c.fillRect(CX - 1, 0, 2, H);
+    this.readout(now); if (this.props.onTime && (this.lastT == null || Math.abs(this.lastT - s) > 1e-3)) { this.lastT = s; this.props.onTime(s, now >= 0 ? ev[now] : null); }
+  }
   readout() {
+    if (this.slot) this.slot.setAttribute('aria-orientation', this.flat() ? 'horizontal' : 'vertical');
     const s = this.s, ev = this.ev(), now = this.evAt(s, this.spt() * .5);
     if (this.slot) { this.slot.setAttribute('aria-valuenow', String(Math.round(s))); this.slot.setAttribute('aria-valuetext', this.lab(s).replace('T−', 'T minus ').replace(/^\+/, 'T plus ') + (now >= 0 ? ', ' + ev[now][1] : '')); }
   }

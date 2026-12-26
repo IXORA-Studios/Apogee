@@ -252,12 +252,26 @@
 .rpsrc{font-size:9.5px;color:var(--q);text-transform:none;letter-spacing:.04em}
 @container (min-width:900px){.ap.rpm .okeys,.ap.rpm .omenu{right:calc(min(400px,100% - 32px) + 40px)}}
 @container (max-width:899px){.ap.rpm .omenu{display:none}}
-/* a phone: the panel is a sheet over the lower globe, and the globe takes the whole screen */
+/* the grip: only where the panel is a sheet */
+.rpgrip{display:none}
+/* a phone: the panel is a sheet over the lower globe, and the globe takes the whole screen. Pulled down it is a slim bar: play, the time, the drum laid flat */
 @container (max-width:899px){
   .ap.rpm .oside{display:none}
   .ap.rpm .ostage{height:calc(100vh - 150px);height:calc(100dvh - 150px);min-height:520px}
-  .rpanel{left:10px;right:10px;top:auto;bottom:10px;width:auto;max-height:64%;padding:14px;gap:10px;border-radius:24px}
+  .rpanel{left:10px;right:10px;top:auto;bottom:10px;width:auto;max-height:58%;padding:14px;gap:10px;border-radius:24px}
   .rpdrum{flex:none;height:150px;min-height:0}
+  .rpgrip{display:flex;align-items:center;justify-content:center;flex:none;height:44px;margin:-14px -14px -24px;padding:0 0 16px;border:0;background:none;touch-action:none;cursor:grab;position:relative;z-index:1}
+  .rpgrip i{width:40px;height:5px;border-radius:3px;background:rgba(29,32,33,.28);transition:width .2s}.dk .rpgrip i{background:rgba(236,232,223,.34)}.rpgrip:hover i,.rpgrip:active i{width:52px}
+  .rpgrip:focus-visible{outline:none}.rpgrip:focus-visible i{box-shadow:0 0 0 2px #3fe08a}
+  .rphead,.rpwhen{touch-action:none}
+  .rpanel.low{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;grid-template-rows:auto auto 44px;align-content:start;gap:4px 10px;max-height:none;overflow:hidden;padding:12px 12px 12px}
+  .rpanel.low>.rphead,.rpanel.low>.rpcards,.rpanel.low>.rpsrc{display:none}
+  .rpanel.low>.rpgrip{grid-area:1/1/2/4;margin:-12px -12px -30px;padding-bottom:26px}
+  .rpanel.low>.rpclockrow,.rpanel.low .rpctl{display:contents}
+  .rpanel.low .rpwhen{grid-area:2/1/3/4;display:flex;align-items:baseline;justify-content:center;gap:10px;padding-top:2px;white-space:nowrap;overflow:hidden}
+  .rpanel.low .rpclock{font-size:15px}.rpanel.low .rpnow{margin:0;font-size:12px}.rpanel.low .rpnow span{display:none}
+  .rpanel.low .rpk{width:44px;height:44px;border-radius:22px;padding:0;grid-row:3}.rpanel.low .rpctl .rpk:first-child{grid-column:1}.rpanel.low .rpctl .rpk:last-child{grid-column:3}
+  .rpanel.low>.rpdrum{grid-area:3/2/4/3;height:44px}
   .rpname{font-size:17px}.rpclock{font-size:28px}
   .rpcard .rpgyro{width:84px;height:84px}
   .ap.rpm .gccredit{bottom:auto;top:56px}
