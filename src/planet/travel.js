@@ -38,7 +38,7 @@ export class Travel {
   leaveApp() { this.stop(); removeEventListener('resize', this.stop); this.box?.remove(); this.box = this.sky = this.app = null; }
   make() {
     if (this.box || !this.app?.rootEl) return; const box = document.createElement('div'), cv = document.createElement('canvas'), bed = document.createElement('div'); box.setAttribute('aria-hidden', 'true'); bed.className = 'lbed'; box.append(bed, cv); box.className = 'trv'; cv.width = cv.height = 1;
-    const sky = new Sky(cv); this.box = box; const host = document.getElementById('app') || this.app.rootEl; host.before(box); relief().then(r => { if (this.box === box) { sky.relief(r); this.sky = sky; } }).catch(() => { /* the pages change without it */ });
+    const sky = new Sky(cv); this.box = box; const host = document.getElementById('app') || this.app.rootEl; host.before(box); relief().then(r => { if (this.box === box) { sky.relief(r); this.sky = sky; if (this.app?.gMode?.() === 'earth') sky.earth(true); } }).catch(() => { /* the pages change without it */ });
     cv.addEventListener('webglcontextlost', e => { e.preventDefault(); this.sky = null; this.stop(); box.remove(); this.box = null; setTimeout(() => { try { this.make(); } catch { /* fine */ } }, 3000); });
   }
 
@@ -50,6 +50,10 @@ export class Travel {
   get live() { return this.parts.find(p => p.live); }
   /** may this page not begin anything heavy yet? The planet is still on its way to it */
   busy(page) { return this.on && (this.swap || (this.live?.page === page && !this.live.landed)); }
+  /** which skin the globe wears: Earth needs its pictures here too, before you leave the page or come back to it */
+  skin(m) { this.sky?.earth?.(m === 'earth'); }
+  /** the page's own planet is not to be seen yet */
+  hidden(page) { const l = this.live; return !!(this.on && l && l.page === page && !l.own.t); }
   /** the page's own planet is on the screen, in the same place */
   drawn(page) { const l = this.live; if (this.on && l && l.page === page && l.landed && !l.own.t) { l.own.t = 1; this.go(); } }
 
@@ -77,7 +81,7 @@ export class Travel {
     const root = this.app.rootEl, r = root.getBoundingClientRect(), cs = getComputedStyle(root), box = this.box; this.W = r.width; this.H = r.height; this.dpr = Math.min(devicePixelRatio || 1, this.W < 620 ? 2.5 : 2);   // as sharp as the pages draw it themselves
     box.className = 'trv' + (root.classList.contains('dk') ? ' dk' : ''); Object.assign(box.style, { display: 'block', top: r.top + scrollY + 'px', height: r.height + 'px', background: cs.backgroundColor }); this.sky.size(Math.round(this.W * this.dpr), Math.round(this.H * this.dpr));
     this.on = true; this.dk = root.classList.contains('dk'); this.sun = sunAt(Date.now()); this.pin = null; const p = { page, live: true, p: spring(1, GO), own: spring(1, OWN), items: [], late: [], layers: [], scene: null, landed: true, out: false }; this.parts = [p]; this.arm(p);
-    const g = this.where(page); this.S = { cx: spring(g.cx, WAY), cy: spring(g.cy, WAY), lr: spring(Math.log(g.r), WAY), app: spring(g.app, .8), night: spring(g.night, .8), pale: spring(g.pale, 1.3), air: spring(g.air, 1.2), foot: spring(g.foot, 1.2), low: spring(g.low, 1.2), show: spring(g.show, .8), pin: spring(g.pin ? 1 : 0, .5), floor: spring(g.floor ?? this.H * 1.6, .9) };
+    const g = this.where(page); this.S = { cx: spring(g.cx, WAY), cy: spring(g.cy, WAY), lr: spring(Math.log(g.r), WAY), app: spring(g.app, .8), night: spring(g.night, .8), real: spring(g.real || 0, .8), pale: spring(g.pale, 1.3), air: spring(g.air, 1.2), foot: spring(g.foot, 1.2), low: spring(g.low, 1.2), show: spring(g.show, .8), pin: spring(g.pin ? 1 : 0, .5), floor: spring(g.floor ?? this.H * 1.6, .9) };
     this.turn = { q: quat(g.turn || facing(unit(24, -30), 0, .5)), w: [0, 0, 0] }; this.to = [...this.turn.q]; this.pin = g.pin;
   }
 
@@ -86,13 +90,13 @@ export class Travel {
   place(page) {
     const a = this.app, W = this.W, H = this.H, s = this.scenes[page], body = a.bodyEl, dark = a.rootEl.classList.contains('dk') ? 1 : 0, none = () => ({ ...under(W, H), app: 1, pale: 0, air: 0, foot: 0, low: 1, night: dark, show: 1 });
     if (page === 'now') { const q = a.limbPlace?.(); return q && q.seen ? { ...q, app: 1, pale: 0, air: 0, foot: 0, low: 1, night: dark, show: 1 } : none(); }
-    if (page === 'orbit') { const q = a.globePlace?.(); return q ? { ...q, app: 1, pale: 0, air: 0, foot: 0, low: 0, night: a.gMode?.() === 'ixora' ? 0 : 1, show: 1 } : none(); }
+    if (page === 'orbit') { const q = a.globePlace?.(); return q ? { ...q, app: 1, pale: 0, air: 0, foot: 0, low: 0, night: a.gMode?.() === 'ixora' ? 0 : 1, real: a.gMode?.() === 'earth' && this.sky?.real ? 1 : 0, show: 1 } : none(); }
     if (page === 'launches') { if (!s && !body.querySelector('.lring')) return none(); const q = s ? s.planet() : ringPlace(W, H), d = a.lp && unit(a.lp.lat, a.lp.lon); return { ...q, turn: q.turn || (d && facing(d, q.at[0], q.at[1])), app: 0, pale: 0, air: 1, foot: 1, low: ss(q.r / H, .5, .85), night: dark, show: 1 }; }
     if (body.querySelector('.xwrap')) return none(); const q = s ? s.planet() : discOf(gateView(W, H), BALL); return { ...q, app: 0, pale: 1, air: 1, foot: 1, low: 1, night: dark, show: q.gone ? 0 : 1 };
   }
   aim(first) {
-    // a scene can move its planet a little (the mouse), and the globe can be turned by hand before it is there
-    const l = this.live, S = this.S, v = l.page === 'orbit' && this.app.gv, key = v ? v.lon + ',' + v.lat + ',' + v.zoom : ''; if (!first && !l.scene && key === this.key) return; this.key = key; const g = this.where(l.page); S.cx.t = g.cx; S.cy.t = g.cy; S.lr.t = Math.log(g.r); for (const k of ['app', 'night', 'pale', 'air', 'foot', 'low', 'show']) S[k].t = g[k]; S.floor.t = g.floor ?? this.H * 1.6; pace(S.floor, g.floor ? WAY : .9); if (g.turn) this.to = quat(g.turn);
+    // a scene can move its planet a little (the mouse), and the globe can be turned by hand or get its pictures before it is there
+    const l = this.live, S = this.S, v = l.page === 'orbit' && this.app.gv, key = (v ? v.lon + ',' + v.lat + ',' + v.zoom : '') + !!this.sky.real; if (!first && !l.scene && key === this.key) return; this.key = key; const g = this.where(l.page); S.cx.t = g.cx; S.cy.t = g.cy; S.lr.t = Math.log(g.r); for (const k of ['app', 'night', 'pale', 'air', 'foot', 'low', 'show']) S[k].t = g[k]; S.real.t = g.real || 0; S.floor.t = g.floor ?? this.H * 1.6; pace(S.floor, g.floor ? WAY : .9); if (g.turn) this.to = quat(g.turn);
     // the mark of the launch site stays on the planet when both pages have the same one
     const same = g.pin && this.pin && g.pin.reduce((s, x, i) => s + x * this.pin[i], 0) > .99999; S.pin.t = same || (g.pin && S.pin.x < .02) ? 1 : 0; if (g.pin && S.pin.x < .02) this.pin = g.pin;
   }
@@ -141,7 +145,7 @@ export class Travel {
   show() {
     const S = this.S, r = Math.exp(S.lr.x), at = { cx: S.cx.x, cy: S.cy.x, r }, d = this.dpr, B = mat(this.turn.q); let pin = [0, 0, 0, d];
     if (this.pin && S.pin.x > .01) { const n = [0, 1, 2].map(j => B[j * 3] * this.pin[0] + B[j * 3 + 1] * this.pin[1] + B[j * 3 + 2] * this.pin[2]); pin = [(at.cx + n[0] * r) * d, (at.cy - n[1] * r) * d, S.pin.x * ss(n[2], .02, .12) * S.show.x * (1 - S.pale.x), d]; }
-    this.sky.draw({ dark: this.app.rootEl.classList.contains('dk') ? 1 : 0, planet: [at.cx * d, at.cy * d, r * d, 0], turn: B, pin, show: cl(S.show.x), low: cl(S.low.x), foot: cl(S.foot.x), app: cl(S.app.x), night: cl(S.night.x), pale: cl(S.pale.x), air: cl(S.air.x), floor: S.floor.x * d, sun: this.sun });
+    this.sky.draw({ dark: this.app.rootEl.classList.contains('dk') ? 1 : 0, planet: [at.cx * d, at.cy * d, r * d, 0], turn: B, pin, show: cl(S.show.x), low: cl(S.low.x), foot: cl(S.foot.x), app: cl(S.app.x), night: cl(S.night.x), real: cl(S.real.x), pale: cl(S.pale.x), air: cl(S.air.x), floor: S.floor.x * d, sun: this.sun, tuck: 2 * cl(this.parts.find(p => p.page === 'orbit')?.own.x || 0) });   // tuck: below the globe's own soft edge no dark one may show, or it would go with a jump
     const bed = this.app.bedEl; if (bed) this.box.firstChild.style.transform = bed.style.transform;   // the light on the page goes on breathing
     for (const p of this.parts) {
       const x = cl(p.p.x), o = cl(p.own.x); p.items.forEach(i => put(i, x)); p.late.forEach(i => put(i, o)); p.scene?.pass({ p: x, at });
