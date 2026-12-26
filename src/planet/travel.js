@@ -96,7 +96,10 @@ export class Travel {
   }
   aim(first) {
     // a scene can move its planet a little (the mouse), and the globe can be turned by hand or get its pictures before it is there
-    const l = this.live, S = this.S, v = l.page === 'orbit' && this.app.gv, key = (v ? v.lon + ',' + v.lat + ',' + v.zoom : '') + !!this.sky.real; if (!first && !l.scene && key === this.key) return; this.key = key; const g = this.where(l.page); S.cx.t = g.cx; S.cy.t = g.cy; S.lr.t = Math.log(g.r); for (const k of ['app', 'night', 'pale', 'air', 'foot', 'low', 'show']) S[k].t = g[k]; S.real.t = g.real || 0; S.floor.t = g.floor ?? this.H * 1.6; pace(S.floor, g.floor ? WAY : .9); if (g.turn) this.to = quat(g.turn);
+    const l = this.live, S = this.S, a = this.app, v = l.page === 'orbit' && a.gv, key = (v ? [v.lon, v.lat, v.zoom, a.state?.rpm, a.gC, Math.round(a.panelR?.() || 0)].join() : '') + !!this.sky.real; if (!first && !l.scene && key === this.key) return; this.key = key; const g = this.where(l.page);
+    // the globe has its own picture now and goes on living (it follows a flight, it zooms): the planet below goes along with it at once, or the two would pull at each other and never be done
+    if (!first && l.page === 'orbit' && l.own.t) { S.cx.x += g.cx - S.cx.t; S.cy.x += g.cy - S.cy.t; S.lr.x += Math.log(g.r) - S.lr.t; if (g.turn) { this.turn.q = quat(g.turn); this.turn.w = [0, 0, 0]; } }
+    S.cx.t = g.cx; S.cy.t = g.cy; S.lr.t = Math.log(g.r); for (const k of ['app', 'night', 'pale', 'air', 'foot', 'low', 'show']) S[k].t = g[k]; S.real.t = g.real || 0; S.floor.t = g.floor ?? this.H * 1.6; pace(S.floor, g.floor ? WAY : .9); if (g.turn) this.to = quat(g.turn);
     // the mark of the launch site stays on the planet when both pages have the same one
     const same = g.pin && this.pin && g.pin.reduce((s, x, i) => s + x * this.pin[i], 0) > .99999; S.pin.t = same || (g.pin && S.pin.x < .02) ? 1 : 0; if (g.pin && S.pin.x < .02) this.pin = g.pin;
   }
@@ -137,7 +140,7 @@ export class Travel {
       if (rest) { for (const s of all) { s.x = s.t; s.v = 0; } this.turn.q = [...this.to]; this.turn.w = [0, 0, 0]; } if (!rest || !this.still) this.show(); this.still = rest;
       if (this.parts.length === 1 && l.landed && !wait && (l.scene ? rest : calm && l.own.t === 1)) return this.arrive();   // the globe turns by itself: once it is there it need not stand still
       // a device that can't keep up is spared the rest of it
-      if (!wait) l.t0 ??= now; if (!l.landed && now - l.t0 > SLOW) return this.stop();
+      if (!wait) l.t0 ??= now; if (!l.landed && now - l.t0 > SLOW) { if (l.scene) return this.stop(); for (const q of all) { if (q !== l.own) q.x = q.t; q.v = 0; } this.turn.q = [...this.to]; this.turn.w = [0, 0, 0]; }   // it stands there at once; the globe's own picture still takes over only when it is ready, so nothing flickers
       if (rest && (wait || !l.own.t)) return void setTimeout(() => this.go(), 40); this.go();
     } catch (e) { this.fail(e); }
   }
@@ -147,10 +150,12 @@ export class Travel {
     if (this.pin && S.pin.x > .01) { const n = [0, 1, 2].map(j => B[j * 3] * this.pin[0] + B[j * 3 + 1] * this.pin[1] + B[j * 3 + 2] * this.pin[2]); pin = [(at.cx + n[0] * r) * d, (at.cy - n[1] * r) * d, S.pin.x * ss(n[2], .02, .12) * S.show.x * (1 - S.pale.x), d]; }
     this.sky.draw({ dark: this.app.rootEl.classList.contains('dk') ? 1 : 0, planet: [at.cx * d, at.cy * d, r * d, 0], turn: B, pin, show: cl(S.show.x), low: cl(S.low.x), foot: cl(S.foot.x), app: cl(S.app.x), night: cl(S.night.x), real: cl(S.real.x), pale: cl(S.pale.x), air: cl(S.air.x), floor: S.floor.x * d, sun: this.sun, tuck: 2 * cl(this.parts.find(p => p.page === 'orbit')?.own.x || 0) });   // tuck: below the globe's own soft edge no dark one may show, or it would go with a jump
     const bed = this.app.bedEl; if (bed) this.box.firstChild.style.transform = bed.style.transform;   // the light on the page goes on breathing
+    if (!this.app.rootEl.classList.contains('on-way')) this.app.rootEl.classList.add('on-way');   // the app writes its classes anew when something changes on the way (a replay begins); without this one its ground would cover the planet
     for (const p of this.parts) {
       const x = cl(p.p.x), o = cl(p.own.x); p.items.forEach(i => put(i, x)); p.late.forEach(i => put(i, o)); p.scene?.pass({ p: x, at });
       // the page's own picture of the planet goes along with it while the two change over
-      if (o > .001) for (const y of p.layers) { const k = r / y.r, m = Math.abs(k - 1) + Math.abs(at.cx - y.cx) + Math.abs(at.cy - y.cy) < .02 ? '' : `translate(${(at.cx - y.cx).toFixed(2)}px,${(at.cy - y.cy).toFixed(2)}px) scale(${k.toFixed(5)})`; if (y.m !== m) { y.m = m; y.el.style.transformOrigin = `${(y.cx - y.x).toFixed(1)}px ${(y.cy - y.y).toFixed(1)}px`; y.el.style.transform = m; } }
+      if (o > .001) for (const y of p.layers) { if (p.live && p.page === 'orbit' && p.own.t && this.app.gR > 0 && this.app.gC) { y.cx = y.x + this.app.gC[0]; y.cy = y.y + this.app.gC[1]; y.r = this.app.gR; }   // where the globe has drawn itself just now, not where it stood when it came
+        const k = r / y.r, m = Math.abs(k - 1) + Math.abs(at.cx - y.cx) + Math.abs(at.cy - y.cy) < .02 ? '' : `translate(${(at.cx - y.cx).toFixed(2)}px,${(at.cy - y.cy).toFixed(2)}px) scale(${k.toFixed(5)})`; if (y.m !== m) { y.m = m; y.el.style.transformOrigin = `${(y.cx - y.x).toFixed(1)}px ${(y.cy - y.y).toFixed(1)}px`; y.el.style.transform = m; } }
     }
   }
   /** the planet has landed and the page has its own: a scene first draws it itself, and only then does this one go */

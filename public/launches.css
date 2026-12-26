@@ -257,7 +257,8 @@
 /* a phone: the panel is a sheet over the lower globe, and the globe takes the whole screen. Pulled down it is a slim bar: play, the time, the drum laid flat */
 @container (max-width:899px){
   .ap.rpm .oside{display:none}
-  .ap.rpm .ostage{height:calc(100vh - 150px);height:calc(100dvh - 150px);min-height:520px}
+  .ap.rpm .body{overflow:hidden!important}   /* exactly the room between the head and the tab bar, whatever a phone takes off at its edges */
+  .ap.rpm .ostage{flex:1 1 0;height:auto;min-height:0}
   .rpanel{left:10px;right:10px;top:auto;bottom:10px;width:auto;max-height:58%;padding:14px;gap:10px;border-radius:24px}
   .rpdrum{flex:none;height:150px;min-height:0}
   .rpgrip{display:flex;align-items:center;justify-content:center;flex:none;height:44px;margin:-14px -14px -24px;padding:0 0 16px;border:0;background:none;touch-action:none;cursor:grab;position:relative;z-index:1}

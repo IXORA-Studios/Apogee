@@ -138,8 +138,11 @@ export default {
     const phi0 = Math.acos(Math.max(-1, Math.min(1, Y / rho))) - gam, la = phi0 * 180 / Math.PI; if (la < -80 || la > 80) { v.lat = Math.max(-80, Math.min(80, la)); return false; }
     v.lat = la; v.lon = (lam - d) * 180 / Math.PI; return true;
   },
-  // the middle of the globe on its stage: the middle of what the floating panel leaves free (Wv) on a wide window, high up over a replay's panel on a narrow one
-  gMid(W0, H0, Wv) { const wide = (this.rootEl ? this.rw || this.rootEl.clientWidth : W0) >= 900; return [wide ? Wv / 2 : W0 / 2, this.state.rpm && !wide ? H0 * .2 : H0 * .53]; },
+  /** the middle of the globe on its stage. In a replay on a phone it stands in the room the panel leaves free, whether that is up or pulled down to its bar */
+  gMid(W0, H0, Wv) { const wide = (this.rootEl ? this.rw || this.rootEl.clientWidth : W0) >= 900; return [wide ? Wv / 2 : W0 / 2, this.midY ?? this.midTo(H0, wide)]; },
+  midTo(H0, wide) {
+    if (!this.state.rpm || wide) return H0 * .53; const now = performance.now(), c = this.fRc; if (c && c.H0 === H0 && now - c.t < 300) return c.y;
+    let y = H0 * .2; const st = this.gEl && this.gEl.closest('.ostage'), pn = st && st.querySelector('.rpanel'); if (pn && pn.offsetHeight) { const a = st.getBoundingClientRect(), top = pn.getBoundingClientRect().top - a.top; y = Math.max(H0 * .16, Math.min(H0 * .5, top / 2)); } this.fRc = { t: now, H0, y }; return y; },
   // one step of the zoom towards its target; the point it was asked at stays where it is. Aimed at the same middle the globe is drawn round:
   // with any other one (the stage's own, before) every notch of a wheel turned the globe
   gZoomStep(dt, baseR, mid) {
@@ -160,10 +163,14 @@ export default {
   gBasis(v = this.gv) { const r = Math.PI / 180, la = v.lat * r, lo = v.lon * r, C = [Math.cos(la) * Math.cos(lo), Math.cos(la) * Math.sin(lo), Math.sin(la)], E = [-Math.sin(lo), Math.cos(lo), 0], N = [-Math.sin(la) * Math.cos(lo), -Math.sin(la) * Math.sin(lo), Math.cos(la)]; return { E, N, C }; },
   /** where the globe stands in the window and which side of the Earth looks at you (planet/travel.js) */
   globePlace() {
-    const cv = this.gEl, v = this.gv, root = this.rootEl; if (!cv || !cv.isConnected || !v || !root) return null; const a = root.getBoundingClientRect(), b = cv.getBoundingClientRect(), W0 = cv.clientWidth, H0 = cv.clientHeight; if (!W0 || !H0) return null;
+    const cv = this.gEl, v = this.gv, root = this.rootEl; if (!cv || !cv.isConnected || !v || !root) return null; const a = root.getBoundingClientRect(), W0 = cv.clientWidth, H0 = cv.clientHeight; if (!W0 || !H0) return null;
+    // measured from the stage it stands on: the canvas itself is moved along with the planet on the way, and measured from there every step would push the next one further
+    const o = cv.offsetParent || cv, q = o.getBoundingClientRect(), b = { left: q.left + (o === cv ? 0 : o.clientLeft + cv.offsetLeft), top: q.top + (o === cv ? 0 : o.clientTop + cv.offsetTop) };
     // the first look goes to the chosen craft: the planet comes in already turned to it
     if (v.fly && travel.busy('orbit') && !this.lpSel()) { const o = this.orbObjs().find(o => o.id === this.state.osel); if (o) { const p = this.satPos(o, Date.now()); v.lat = Math.max(-70, Math.min(70, Math.asin(p[2] / Math.hypot(...p)) * 180 / Math.PI)); v.lon = Math.atan2(p[1], p[0]) * 180 / Math.PI; v.fly = false; } }
-    this.pRc = null; const Wv = W0 - this.panelR(), m = this.gMid(W0, H0, Wv), at = B => ({ cx: b.left - a.left + m[0], cy: b.top - a.top + m[1], turn: [...B.E, ...B.N, ...B.C] }), n = this.closeOn && this.closeV;
+    // a flight was chosen on another page: the planet comes in already turned to it and as near as it will be looked at
+    const LP = travel.busy('orbit') && this.lpFly && this.lpSel(); if (LP) { const p = LP.P.at(Math.max(0, Math.min(LP.P.tEnd, this.lpTime(LP) ?? 0))).p; v.lat = Math.max(-70, Math.min(70, Math.asin(p[2] / Math.hypot(...p)) * 180 / Math.PI)); v.lon = Math.atan2(p[1], p[0]) * 180 / Math.PI; v.zoom = v.zt = Math.max(v.zt || 1, 1.9); v.za = null; v.hold = true; v.fly = this.lpFly = false; v.touch = performance.now(); }
+    if (travel.busy('orbit')) this.midY = this.fRc = null; this.pRc = null; const Wv = W0 - this.panelR(), m = this.gMid(W0, H0, Wv), at = B => ({ cx: b.left - a.left + m[0], cy: b.top - a.top + m[1], turn: [...B.E, ...B.N, ...B.C] }), n = this.closeOn && this.closeV;
     // out of the near view: the same side of the Earth, about as near
     if (n && n.lon && n.ld) return { ...at(this.gBasis({ lon: n.lon.x, lat: n.lat.x })), r: Math.min(H0 * 3, n.constructor.rFor(n.ld.x, n.H)) };
     return { ...at(this.gBasis()), r: Math.min(Wv * (Wv >= 640 ? .36 : .42), H0 * .4) * (v.zoom || 1) };
@@ -229,7 +236,7 @@ export default {
     this.gLoop = loop; this.graf = requestAnimationFrame(loop);
     try { this.gio && this.gio.disconnect(); this.gio = new IntersectionObserver(es => { this.gOff = !es[es.length - 1].isIntersecting; if (!this.gOff) this.gKick(); }); this.gio.observe(this.gEl); } catch (e) {}
   },
-  gStop() { if (this.closeV) { const cv = this.closeV; this.closeV = null; this.closeOn = false; this.setState && this.setState({ closeOn: false }); try { cv.dispose(); } catch (e) {} try { if (window.__apogeeClose === cv) delete window.__apogeeClose; } catch (e) {} } else if (this.closeOn) { this.closeOn = false; if (this.state && this.state.closeOn) this.setState({ closeOn: false }); } try { this.gRO && this.gRO.disconnect(); } catch (e) {} this.gRO = null; this.gSzEl = null; this.gSz = null; globeSandStop(); this.gRun = false; cancelAnimationFrame(this.graf); clearTimeout(this.gTo); this.gTo = 0; try { this.gio && this.gio.disconnect(); } catch (e) {} this.gGL = null; this.gTried = false; this.gCpuSig = ''; this.gm = null; },
+  gStop() { if (this.closeV) { const cv = this.closeV; this.closeV = null; this.closeOn = false; this.setState && this.setState({ closeOn: false }); try { cv.dispose(); } catch (e) {} try { if (window.__apogeeClose === cv) delete window.__apogeeClose; } catch (e) {} } else if (this.closeOn) { this.closeOn = false; if (this.state && this.state.closeOn) this.setState({ closeOn: false }); } try { this.gRO && this.gRO.disconnect(); } catch (e) {} this.gRO = null; this.gSzEl = null; this.gSz = null; globeSandStop(); this.gRun = false; cancelAnimationFrame(this.graf); clearTimeout(this.gTo); this.gTo = 0; try { this.gio && this.gio.disconnect(); } catch (e) {} this.gGL = null; this.gTried = false; this.gCpuSig = ''; this.gm = null; this.midY = this.fRc = null; this.gR = 0; },
   // ---- the close view (src/close): a real camera over the same planet, for tilting down to the surface and for
   // watching a Starship flight up close. Opened by Shift-drag (or right-drag), by zooming past the flat globe's
   // closest, or by the focus key on a Starship flight; it hands back at the same view.
@@ -295,12 +302,12 @@ export default {
     // zoom eases toward its target, keeping the point under the cursor (or the fingers) where it is
     const pR = this.panelR(), Wv = W0 - pR;   // the side panel floats over the globe on a wide window: centre and size the globe in what it leaves
     const wideZ = Wv >= 640, baseR = Math.min(Wv * (wideZ ? .36 : .42), H0 * .4); v.zoom = v.zoom || 1; v.zt = v.zt || 1;
-    const mid = this.gMid(W0, H0, Wv), zooming = this.gZoomStep(dt, baseR, mid);
+    const wideM = (this.rw || this.rootEl.clientWidth) >= 900, yT = this.midTo(H0, wideM), yN = this.midY; this.midY = yN == null || !motion || this.midNow || v.zt == null ? yT : Math.abs(yT - yN) < .4 ? yT : yN + (yT - yN) * (1 - Math.exp(-dt * 7)); this.midNow = false; const midding = this.midY !== yT, mid = this.gMid(W0, H0, Wv), zooming = this.gZoomStep(dt, baseR, mid);
     // arrival: one scan across the face (2.1 s), then the craft fade in
     if (v.rev < 1) v.rev = 1;
     // follow the chosen craft, fly to a newly chosen one, or turn slowly eastward when left alone
     const sel = this.orbObjs().find(o => o.id === this.state.osel), t = Date.now();
-    let busy = v.rev < 1 || v.drag || v.pinch || zooming; const hand = !!(v.drag || v.pinch || zooming || v.fly);
+    let busy = v.rev < 1 || v.drag || v.pinch || zooming || midding; const hand = !!(v.drag || v.pinch || zooming || midding || v.fly);
     const LP = this.lpSel();
     if (LP && this.lpFly) { this.lpFly = false; v.fly = v.hold = true; v.zt = Math.max(v.zt || 1, 1.9); v.za = null; v.touch = performance.now(); }
     if (LP && idle) v.hold = true;
@@ -326,7 +333,7 @@ export default {
     // draw at most 30 a second while anything moves, else once a second (the craft move about 4 degrees a minute)
     const passive = this.lowPower() ? 83 : 41, toSec = 1010 - t % 1000;
     const inAir = LP && motion && this.lpS == null && (tl => tl > 0 && tl < LP.P.tEnd)(this.lpTime(LP)); if (inAir) busy = true;   // a rocket in flight moves less than a pixel a second here: at one frame a second that shows as steps
-    const key = [W0, H0, this.rootEl.className, Math.round(v.lon * 50 * v.zoom), Math.round(v.lat * 50 * v.zoom), inAir ? Math.floor(t / passive) : '', v.zoom.toFixed(4), v.rev.toFixed(3), this.state.osel, this.state.shell, Math.floor(t / 1000), this.lpS == null ? '' : this.lpS.toFixed(2), sweepT < 0 ? -1 : Math.round(sweepT * 600), gm.cur, hasD.toFixed(3), hasN.toFixed(3), ga ? tt.toFixed(3) : -1].join('|');
+    const key = [W0, H0, this.midY.toFixed(1), this.rootEl.className.replace(' on-way', ''), Math.round(v.lon * 50 * v.zoom), Math.round(v.lat * 50 * v.zoom), inAir ? Math.floor(t / passive) : '', v.zoom.toFixed(4), v.rev.toFixed(3), this.state.osel, this.state.shell, Math.floor(t / 1000), this.lpS == null ? '' : this.lpS.toFixed(2), sweepT < 0 ? -1 : Math.round(sweepT * 600), gm.cur, hasD.toFixed(3), hasN.toFixed(3), ga ? tt.toFixed(3) : -1].join('|');
     if (key === this.gK) return busy || ga ? (hand || ga ? 0 : passive) : toSec;
     if (busy && !ga && !hand && this.lpS == null && now - (this.gLast || 0) < passive - 4) return passive - (now - (this.gLast || 0)); this.gK = key; this.gLast = now;
     // in a replay the globe is centred in what the replay panel leaves free

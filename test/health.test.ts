@@ -56,7 +56,7 @@ const EXPECTED_METHODS = [
   // globe.js
   'gKick', 'lpSel', 'leaveClose', 'enterRp', 'exitRp', 'lpSetT', 'lpTime', 'orbObjs', 'catFacts', 'catObj',
   'isStarlinkSel', 'pickCat', 'isHidden', 'toggleHide', 'groupDefs', 'groupStats', 'planes',
-  'hiddenGroups', 'pickAt', 'satPos', 'inertialPos', 'gUnproj', 'gAim', 'gMid', 'gZoomStep', 'gZoomTo', 'gPt',
+  'hiddenGroups', 'pickAt', 'satPos', 'inertialPos', 'gUnproj', 'gAim', 'gMid', 'midTo', 'gZoomStep', 'gZoomTo', 'gPt',
   'deselect', 'gBasis', 'globePlace', 'globeAgain', 'gInit', 'gAux', 'gMode', 'gStart', 'gStop', 'openClose', 'panelR',
   'gFrame', 'swOpts', 'gDrawOverPJ', 'gDrawOver', 'gDrawLaunch', 'lpOd',
   // settings.js
