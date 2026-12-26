@@ -839,18 +839,18 @@ export class CloseView {
   paths(v, F, mode) {
     if (v.altE > 30) return; if (!this.lines && !this.lnOff) { try { this.lines = new Lines(this.gl); } catch (e) { console.warn(e); this.lnOff = true; } } if (!this.lines) return;
     const dark = mode !== 'ixora' || (this.spaceK || 0) > .5, P = F.P, LN = this.lines, W = this.W * this.dpr, H = this.H * this.dpr, VP = m4(persp(30 * D2R, this.W / this.H, 1e-9, 100, this.oy, this.ox), v.V); LN.begin();
-    const one = (who, S, near) => {
-      const R = route(P, who, who === 'ship' ? hang : null, yup), dC = Math.hypot(...sub(S.p, v.eye)), close = near * (1 - ease((dC * RE_KM - 60) / 400)), at = who === 'ship' ? P.at : P.booster.at, tN = Math.max(R[0].t, Math.min(R[R.length - 1].t, F.t));
+    const one = (who, S) => {
+      const R = route(P, who, who === 'ship' ? hang : null, yup), dC = Math.hypot(...sub(S.p, v.eye)), close = 1 - ease((dC * RE_KM - 60) / 400), by = 1 - ease((dC * RE_KM - 1.2) / 5), at = who === 'ship' ? P.at : P.booster.at, tN = Math.max(R[0].t, Math.min(R[R.length - 1].t, F.t));
       // the craft is drawn a little off its plotted path in places (on the pad, just after staging): the line bends to meet it
       const off = sub(S.p, mul(yup(at(tN).p), 1 + (who === 'ship' ? hang(P, tN) / 6371000 : 0))), q = (p, t) => { const k = 1 - ease(Math.abs(t - tN) / 25), w = k > 0 ? add(p, mul(off, k)) : p, x = w[0] - v.eye[0], y = w[1] - v.eye[1], z = w[2] - v.eye[2];
-        const lap = 1 - close * ease((Math.abs(t - tN) - 1500) / 900), d = Math.hypot(w[0] - S.p[0], w[1] - S.p[1], w[2] - S.p[2]), body = 1 - close + close * ease((d / dC - .06) / .22) * ease((d * 6371000 - 120) / 420); return { x, y, z, a: (t <= tN ? .85 : .5) * lap * body }; };
+        const lap = 1 - close * ease((Math.abs(t - tN) - 1500) / 900), d = Math.hypot(w[0] - S.p[0], w[1] - S.p[1], w[2] - S.p[2]), body = 1 - by + by * ease((d / dC - .06) / .22) * ease((d * 6371000 - 120) / 420); return { x, y, z, a: (t <= tN ? .85 : .5) * lap * body }; };
       const fine = []; for (let i = -40; i <= 40; i++) { const t = tN + Math.sign(i) * 240 * (i / 40) ** 2; if (t > R[0].t && t < R[R.length - 1].t) fine.push({ t, p: null }); }
       const lo = tN - 240, hi = tN + 240, old = [], next = []; let done = false; const put = (t, p) => (t <= tN ? old : next).push(q(p, t));
       const mid = () => { if (done) return; done = true; for (const f of fine) { const p = yup(at(f.t).p), k = who === 'ship' ? hang(P, f.t) / 6371000 : 0; put(f.t, k ? mul(p, 1 + k) : p); } if (old.length) next.unshift({ ...old[old.length - 1], a: .5 * (old[old.length - 1].a / .85) }); };
       for (const r of R) { if (r.t > lo && r.t < hi) continue; if (r.t >= hi) mid(); put(r.t, r.p); } mid();
       LN.add(old, true, VP, W, H, { dpr: this.dpr }); LN.add(next, false, VP, W, H, { dpr: this.dpr });
     };
-    one('ship', F.ship, 1); if (P.booster && F.boost && F.t < P.booster.tLand + 900) one('boost', F.t > P.booster.tSep ? F.boost : { p: yup(P.booster.at(P.booster.tSep).p) }, 1);
+    one('ship', F.ship); if (P.booster && F.boost && F.t < P.booster.tLand + 900) one('boost', F.t > P.booster.tSep ? F.boost : { p: yup(P.booster.at(P.booster.tSep).p) });
     LN.draw(v.eye, this.dpr, dark ? [.56, .97, .75] : [.082, .478, .278], dark ? [.925, .91, .875] : [.114, .125, .13]);
   }
   // what is written over the picture: names of the sky, and a pearl where a vehicle is too small to see
