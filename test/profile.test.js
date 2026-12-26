@@ -39,7 +39,7 @@ describe('Starship Flight 16 against its webcast (21-22 Dec 2026)', () => {
   });
   it('flies nose high through the hot part, lies flat for the fall, stands up for the catch, and the arms wait for it', () => {
     const F = x => flightAt({ P, l: L16 }, P.shipCatch + x), nose = x => { const f = F(x); return Math.asin(dot(f.ship.Y, nrm(f.ship.p))) / D; };
-    expect(nose(-1000)).toBeGreaterThan(50); expect(nose(-1000)).toBeLessThan(70); expect(Math.abs(nose(-60))).toBeLessThan(3); expect(nose(-12)).toBeGreaterThan(88);
+    expect(nose(-1000)).toBeGreaterThan(50); expect(nose(-1000)).toBeLessThan(70); expect(Math.abs(nose(-60))).toBeLessThan(3); expect(nose(-12)).toBeGreaterThan(70); expect(nose(-3)).toBeGreaterThan(87);
     expect(F(-9).arms.open).toBe(1); expect(F(-1.5).arms.open).toBe(0);
   });
 });

@@ -13,9 +13,12 @@ float half_(float y){   // how wide the craft is at height y, flaps included
   if (uShip < .5) return y > 0. && y < uA.z ? 4.5 : 0.;
   float a = smoothstep(-.6, 1.2, y)*smoothstep(14.5, 9.5, y)*3.7*uA.w, f = smoothstep(38.2, 40., y)*smoothstep(48.5, 44., y)*3.6*uA.w;
   return r*step(-.3, y)*step(y, uA.z) + max(a, f); }
+// where in a step to look: 16 places, one for each pixel of a 4 by 4 square. SOFT below takes the mean of exactly such a square, so what is
+// left is as smooth as 16 times the steps, and no grain or pattern stays in the picture
+float order(ivec2 p){ int x = p.x & 3, y = p.y & 3, d = x ^ y; return (float(((d & 1) << 3) | ((y & 1) << 2) | (d & 2) | (y >> 1)) + .5)/16.; }
 void main(){
   vec3 rd = normalize(vW - uCam), iv = 1./rd, a = (uMin - uCam)*iv, b = (uMax - uCam)*iv, lo = min(a, b), hi = max(a, b); float t0 = max(max(lo.x, lo.y), max(lo.z, 0.)), t1 = min(min(min(hi.x, hi.y), hi.z), reach(rd)); if (t1 <= t0) discard;
-  float N = uSteps, dt = (t1 - t0)/N, j = fract(ign(gl_FragCoord.xy + 3.) + uJit.z); vec3 acc = vec3(0.); float cov = 0.;
+  float N = uSteps, dt = (t1 - t0)/N, j = order(ivec2(gl_FragCoord.xy)); vec3 acc = vec3(0.); float cov = 0.;
   for (float i = 0.; i < 40.; i++) { if (i >= N) break;
     vec3 p = uCam + rd*(t0 + (i + j)*dt);
     if (uA.x > 0.) {
@@ -35,6 +38,12 @@ void main(){
   }
   o = vec4(acc, 1. - exp(-cov)); if (o.a < .002 && max(acc.r, acc.b) < .002) discard;
 }`;
+/** the mean over a 4 by 4 square, one direction at a time (a half, three whole and a half point: any four in a row weigh the same), kept to points at the same depth */
+export const SOFT = `in vec2 vQ; out vec4 o; uniform sampler2D uS, uDepth; uniform vec2 uD, uNF;
+float lin(float z){ return uNF.x*uNF.y/(uNF.y - z*(uNF.y - uNF.x)); }
+void main(){ float z = lin(texture(uDepth, vQ).r), W = 0.; vec4 c = vec4(0.);
+  for (int i = -2; i <= 2; i++) { vec2 q = vQ + uD*float(i); float e = (lin(texture(uDepth, q).r) - z)/2.2, w = (abs(i) == 2 ? .5 : 1.)/(1. + e*e) + 1e-4; c += textureLod(uS, q, 0.)*w; W += w; }
+  o = c/W; }`;
 const mix = (a, b, k) => a.map((x, i) => x + (b[i] - x) * k), ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** the plasma's three colours at `h` km: the layer, the trail, the hot threads */
 export function plasmaColour(h) {
