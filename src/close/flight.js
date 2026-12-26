@@ -97,6 +97,8 @@ function between(A, B, k) {
   const Y = nrm([2 * (x * y - z * o), 1 - 2 * (x * x + z * z), 2 * (y * z + x * o)]), Z = nrm([2 * (x * z + y * o), 2 * (y * z - x * o), 1 - 2 * (x * x + y * y)]);
   return { X: cross(Y, Z), Y, Z };
 }
+/** how far a returning ship's base is drawn above its plotted path (metres): the path's height counts from the tower's arms, the ship hangs under them */
+export const hang = (P, t) => (P.shipCatch == null || !P.starship ? 0 : SCATCH * ease((t - P.shipCatch - TURN) / 180));
 /** the ship on its way home, `x` seconds before the catch (x < 0). S: where it is, with its nose along the way it moves */
 function comeHome(S, x, pad, arms) {
   const V = S.Y, up = nrm(S.p), lee = Y => nrm(sub(mul(Y, dot(V, Y)), V));   // the lee side is the one the air leaves: the belly always meets it
@@ -108,7 +110,6 @@ function comeHome(S, x, pad, arms) {
   const Yk = nrm(add(mul(H, Math.cos(h)), mul(up, Math.sin(h)))), Y = nrm(add(mul(Y0, 1 - ease((x - TURN) / 35)), mul(Yk, ease((x - TURN) / 35))));
   // falling straight down the air comes from below; through the flip the belly swings out, away from the tower
   const Zf = nrm(add(mul(H, -Math.sin(h)), mul(up, Math.cos(h)))), k = ease((x + 75) / 30); let Z = k < 1 ? add(mul(lee(Y), 1 - k), mul(Zf, k)) : Zf; Z = nrm(sub(Z, mul(Y, dot(Z, Y))));
-  // from where the path's height counts from the tower's arms, the ship's base comes to hang under them
   return { p: add(S.p, mul(up, SCATCH * ease((x - TURN) / 180) * M)), X: cross(Y, Z), Y, Z };
 }
 /** L: { P: the launch path, l: the launch }. tt: seconds from liftoff. Returns null with no path. */

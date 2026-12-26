@@ -3,13 +3,14 @@ import { Starbase } from './starbase';
 import { Vehicles } from './vehicle.js';
 import { SHIP } from '../launch/starship.js';
 import { Plumes, Trails, Puffs, ENGINES } from './plume';
+import { Lines, route } from './lines.js';
 import { NearStage } from './near/stage.js';
 import { strips, bitmap } from './upload.js';
 import { partsAt } from './near/parts.js';
 import { padCloud, catchCloud, breath, vent } from './near/smoke.js';
 import { Imagery, IMAGERY_GLSL, EOX } from './imagery';
 import { makeSwarm } from '../sky/swarm';
-import { flightAt, add, sub, mul, dot, cross, nrm, v3, toLL, yup, frame, ease, CATCH, lookLimit } from './flight';
+import { flightAt, add, sub, mul, dot, cross, nrm, v3, toLL, yup, frame, ease, CATCH, lookLimit, hang } from './flight';
 import { telemetry } from '../launch/telemetry.js';
 import { Sky, bodiesAt, NAMES } from './sky';
 import { AU, toFixed, eclDir, orbitOf, moonAt, gmst as skyTurn, PLANETS } from '../sky/ephem.js';
@@ -197,7 +198,7 @@ export class CloseView {
     const hud = this.hud = document.createElement('div'); hud.className = 'gchud';
     host.append(cv, ov, hud);
     this.c2 = ov.getContext('2d');
-    const gl = this.gl = cv.getContext('webgl2', { premultipliedAlpha: true, alpha: true, antialias: true });
+    const gl = this.gl = cv.getContext('webgl2', { premultipliedAlpha: true, alpha: true, antialias: true, powerPreference: 'high-performance' });
     if (!gl) { this.dispose(); throw new Error('webgl2'); }
     this.initGL();
     const on = (el, ev, fn, o) => { el.addEventListener(ev, fn, o); (this.offs = this.offs || []).push(() => el.removeEventListener(ev, fn, o)); };
@@ -285,7 +286,7 @@ export class CloseView {
   }
   // a world point (z-up, Earth radii, Earth-fixed) to [x, y, seen] on screen, for the app's own overlay
   pj(v) { return w => { const p = yup(w), q = this.proj(v, p); if (!q) return [0, 0, false]; return [q[0], q[1], !this.occl(v, p) && q[0] > -200 && q[0] < this.W + 200 && q[1] > -200 && q[1] < this.H + 200]; }; }
-  occl(v, p) { const d = sub(p, v.eye), L = Math.hypot(...d), u = mul(d, 1 / L), b = dot(v.eye, u), c = dot(v.eye, v.eye) - .998, disc = b * b - c; if (disc < 0) return false; const t = -b - Math.sqrt(disc); return t > 0 && t < L - 1e-6; }
+  occl(v, p) { const d = sub(p, v.eye), L = Math.hypot(...d), u = mul(d, 1 / L), b = dot(v.eye, u), c = dot(v.eye, v.eye) - .9998, disc = b * b - c; if (disc < 0) return false; const t = -b - Math.sqrt(disc); return t > 0 && t < L - 1e-6; }
   ray(v, x, y) {
     const a = this.W / this.H, nx = (x / this.W * 2 - 1 + (this.ox || 0)) * T15 * a, ny = (1 - y / this.H * 2 + this.oy) * T15;
     const dir = nrm(add(add(mul(v.xA, nx), mul(v.yA, ny)), mul(v.zA, -1)));
@@ -710,7 +711,7 @@ export class CloseView {
       const inSp = (this.spaceK || 0) > .5 && md === 0, env = this.env(inSp ? 2 : md, F.ship.p, sun), Lm = md === 1 || inSp ? sun : Ls;   // in dark space the steel is lit by the real Sun, whatever the globe is made of
       this.fadeS = 1 - Math.min(1, Math.max(0, (Math.hypot(...sub(v.eye, F.ship.p)) * RE_KM - .9) / 3.2));
       this.fadeB = F.boost ? (1 - Math.min(1, Math.max(0, (Math.hypot(...sub(v.eye, F.boost.p)) * RE_KM - 1.2) / 4))) * (F.boost.fade ?? 1) : 0;
-      this.trail(v, F, md, sun);
+      this.paths(v, F, mode); this.trail(v, F, md, sun);
       // one depth range, from `n` to `f` (in Earth radii): the matrix for the drawings in the world, and the same in metres for the near stage
       const range = (n, f) => ({ n: n / M, f: f / M, w: m4(persp(30 * D2R, this.W / this.H, n, f, this.oy, this.ox), v.V), m: m4(persp(30 * D2R, this.W / this.H, n / M, f / M, this.oy, this.ox), v.V) }), own = p => { const d = Math.hypot(...sub(p, v.eye)); return range(Math.max(1e-11, d * .01), d * 60); };
       const plume = (cfg, S, a, PSg) => {
@@ -834,7 +835,25 @@ export class CloseView {
     if (md === 2) return [[.10, .11, .115], [.22, .27, .26], [.15, .16, .165], [.95, .97, 1.0]];
     return [[.95, .94, .91], [.72, .88, .83], [.80, .79, .76], [1.05, 1.03, 1.0]];
   }
-  // the paths over the ground (flown solid and lit, ahead dotted), and a pearl where a vehicle is too small to see
+  // the paths flown (solid and lit) and still to fly (dotted), drawn before the craft so they never cross one
+  paths(v, F, mode) {
+    if (v.altE > 30) return; if (!this.lines && !this.lnOff) { try { this.lines = new Lines(this.gl); } catch (e) { console.warn(e); this.lnOff = true; } } if (!this.lines) return;
+    const dark = mode !== 'ixora' || (this.spaceK || 0) > .5, P = F.P, LN = this.lines, W = this.W * this.dpr, H = this.H * this.dpr, VP = m4(persp(30 * D2R, this.W / this.H, 1e-9, 100, this.oy, this.ox), v.V); LN.begin();
+    const one = (who, S, near) => {
+      const R = route(P, who, who === 'ship' ? hang : null, yup), dC = Math.hypot(...sub(S.p, v.eye)), close = near * (1 - ease((dC * RE_KM - 60) / 400)), at = who === 'ship' ? P.at : P.booster.at, tN = Math.max(R[0].t, Math.min(R[R.length - 1].t, F.t));
+      // the craft is drawn a little off its plotted path in places (on the pad, just after staging): the line bends to meet it
+      const off = sub(S.p, mul(yup(at(tN).p), 1 + (who === 'ship' ? hang(P, tN) / 6371000 : 0))), q = (p, t) => { const k = 1 - ease(Math.abs(t - tN) / 25), w = k > 0 ? add(p, mul(off, k)) : p, x = w[0] - v.eye[0], y = w[1] - v.eye[1], z = w[2] - v.eye[2];
+        const lap = 1 - close * ease((Math.abs(t - tN) - 1500) / 900), d = Math.hypot(w[0] - S.p[0], w[1] - S.p[1], w[2] - S.p[2]), body = 1 - close + close * ease((d / dC - .06) / .22); return { x, y, z, a: (t <= tN ? .85 : .5) * lap * body }; };
+      const fine = []; for (let i = -40; i <= 40; i++) { const t = tN + Math.sign(i) * 240 * (i / 40) ** 2; if (t > R[0].t && t < R[R.length - 1].t) fine.push({ t, p: null }); }
+      const lo = tN - 240, hi = tN + 240, old = [], next = []; let done = false; const put = (t, p) => (t <= tN ? old : next).push(q(p, t));
+      const mid = () => { if (done) return; done = true; for (const f of fine) { const p = yup(at(f.t).p), k = who === 'ship' ? hang(P, f.t) / 6371000 : 0; put(f.t, k ? mul(p, 1 + k) : p); } if (old.length) next.unshift({ ...old[old.length - 1], a: .5 * (old[old.length - 1].a / .85) }); };
+      for (const r of R) { if (r.t > lo && r.t < hi) continue; if (r.t >= hi) mid(); put(r.t, r.p); } mid();
+      LN.add(old, true, VP, W, H, { dpr: this.dpr }); LN.add(next, false, VP, W, H, { dpr: this.dpr });
+    };
+    one('ship', F.ship, 1); if (P.booster && F.boost && F.t < P.booster.tLand + 900) one('boost', F.t > P.booster.tSep ? F.boost : { p: yup(P.booster.at(P.booster.tSep).p) }, 1);
+    LN.draw(v.eye, this.dpr, dark ? [.56, .97, .75] : [.082, .478, .278], dark ? [.925, .91, .875] : [.114, .125, .13]);
+  }
+  // what is written over the picture: names of the sky, and a pearl where a vehicle is too small to see
   overlay(v, F, mode) {
     const c = this.c2, dpr = this.dpr, o = this.po || [0, 0]; c.save(); c.setTransform(dpr, 0, 0, dpr, o[0] * dpr, o[1] * dpr);
     if (this.split) { c.beginPath(); c.rect(0, 0, this.W, this.H); c.clip(); } else c.clearRect(0, 0, this.W, this.H);
@@ -845,24 +864,7 @@ export class CloseView {
     this.skyMarks(v, c, W, H, pageDark);
     if (!F || v.altE > 30) return;
     if (F.catchAt != null && F.boost && F.t > F.catchAt - 40 && F.t < F.catchAt + 12 && !(this.api.panel && this.api.panel())) this.catchCard(c, F, W, H, dark);   // in a replay, the panel shows the catch
-    const S = p => (this.occl(v, p) ? null : this.proj(v, p)), ink = dark ? 'rgba(236,232,223,' : 'rgba(29,32,33,', green = dark ? 'rgba(143,247,191,' : 'rgba(21,122,71,';
-    // samples: even through the flight, and close together where the view is likely looking (the climb, the moment
-    // shown, the entry and landing), so a flight of a day in orbit still draws its climb and return smoothly
-    const times = (t0, t1, now, P) => { const n = 220, out = []; const add = (a, b, k) => { a = Math.max(t0, a); b = Math.min(t1, b); if (b > a) for (let i = 0; i <= k; i++) out.push(a + (b - a) * i / k); };
-      add(t0, t1, n); if (t1 - t0 > 3000) { add(t0, P && P.tS ? P.tS + 60 : t0 + 600, 90); add(now - 300, now + 300, 90); if (P && P.tEnt != null) add(P.tEnt, t1, 120); }
-      return out.sort((a, b) => a - b); };
-    const path = (at, t0, t1, now, col, P) => {
-      const ts = times(t0, t1, now, P); let pen = false, last = null; c.lineCap = 'round'; c.lineJoin = 'round';
-      for (const part of [[t0, Math.min(now, t1), true], [Math.max(t0, now), t1, false]]) {
-        if (part[1] <= part[0]) continue; c.beginPath(); pen = false;
-        const tp = [part[0], ...ts.filter(t => t > part[0] && t < part[1]), part[1]];
-        for (const t of tp) { const q = S(yup(at(t).p)); if (q && q[2] > 0) { if (pen) c.lineTo(q[0], q[1]); else c.moveTo(q[0], q[1]); pen = true; last = q; } else pen = false; }
-        c.setLineDash(part[2] ? [] : [2, 5]); c.strokeStyle = (part[2] ? col : ink) + (part[2] ? '.85)' : '.45)'); c.lineWidth = part[2] ? 2 : 1.4; c.stroke();
-      }
-      c.setLineDash([]); return last;
-    };
-    path(F.P.at, 0, F.P.tEnd, F.t, green, F.P);
-    if (F.P.booster) path(F.P.booster.at, F.P.booster.tSep, F.P.booster.tLand, F.t, green);
+    const S = p => (this.occl(v, p) ? null : this.proj(v, p)), green = dark ? 'rgba(143,247,191,' : 'rgba(21,122,71,';
     const pearl = (p, a) => { if (a < .02) return; const q = S(p); if (!q) return; c.globalAlpha = a; c.beginPath(); c.arc(q[0], q[1], 6, 0, Math.PI * 2); c.fillStyle = dark ? '#ece8df' : '#ffffff'; c.fill(); c.lineWidth = 1.5; c.strokeStyle = green + '1)'; c.stroke(); c.globalAlpha = 1; };
     pearl(F.ship.p, 1 - this.fadeS); if (F.boost && !F.stacked) pearl(F.boost.p, (1 - this.fadeB) * (F.boost.fade ?? 1));
   }
