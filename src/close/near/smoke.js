@@ -31,13 +31,6 @@ export function breath(t, k, who, n = 66) {
   for (let i = 0; i < n; i++) { const [deg, y, R] = at[i % at.length], life = 5.2, f = (t / life + (i + rnd(i, 22) * .7) / n) % 1, u = (f + 1) % 1, age = u * life, d = (deg + (rnd(i, 23) - .5) * 8) * Math.PI / 180, o = R + .4 + age * 1.1, r = .5 + age * .92; out.push([Math.sin(d) * o + age * age * .28, y - age * 2.1 + (rnd(i, 24) - .5) * .8, -Math.cos(d) * o, r, k * .15 * Math.sin(Math.PI * Math.min(1, u * 1.02)), rnd(i, 25) * 9 + age * .16]); }
   return out;
 }
-/** the vent on the ship's bare side shortly before it turns upright: a white jet blown up past the hull by the fall */
-export function vent(t, k, n = 54) {
-  const out = []; if (k < .02) return out;
-  for (let i = 0; i < n; i++) { const u = ((t / 1.1 + (i + rnd(i, 31) * .8) / n) % 1 + 1) % 1, age = u * 1.1, up = 6 * age + 48 * age * age; out.push([(rnd(i, 32) - .5) * (1 + 7 * age), 36 + (rnd(i, 33) - .5) * (1 + 9 * age) - 3 * age, 4.7 + up, .6 + 7 * age, k * .34 * Math.sin(Math.PI * Math.min(1, u * 1.05)), rnd(i, 34) * 9 + age * .5]); }
-  return out;
-}
-
 export class Smoke {
   constructor(gl, noise) { this.gl = gl; this.noise = noise; this.p = program(gl, VS, FS, 'smoke'); }
   /** rows in some frame { p (less the eye), X, Y, Z } of metres; M: a metre in the world; up: the world's up; ground: the ground's height in that frame, or null; fires: [[x, y, z, strength], …] in the same frame */

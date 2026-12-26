@@ -7,11 +7,13 @@ const FS = `#version 300 es
 precision highp float; in vec2 vS; in vec4 vW; in float vA; flat in float vK; out vec4 o; uniform vec3 uEye; uniform float uC, uDpr; uniform vec3 uOn, uOff;
 void main(){
   vec3 P = vW.xyz/vW.w; float L = length(P), b = dot(uEye, P/L), h = b*b - uC, w = vK > .5 ? 1. : .7;   // P: from the eye, in Earth radii
-  if (h > 0.) { float t = -b - sqrt(h); if (t > 0. && t < L - 3e-6) discard; }
+  if (h > 0.) { float t = -b - sqrt(h); if (t > 0. && t < L*.996 - 1e-6) discard; }
   float a = clamp(w*uDpr + .5 - abs(vS.y), 0., 1.)*vA;
   if (vK < .5) { float d = abs(mod(vS.x/uDpr, 7.) - 3.5); a *= clamp((1.6 - d)*uDpr + .5, 0., 1.); }
   if (a < .004) discard; o = vec4((vK > .5 ? uOn : uOff)*a, a);
 }`;
+/** what hides a line: the ground, 60 m lower than the sea. 600 m lower, as it was, a line that goes below the horizon seemed to end on the water in front of it */
+export const GROUND = .99998;
 const F = 13;
 export class Lines {
   constructor(gl) {
@@ -45,7 +47,7 @@ export class Lines {
   /** eye: where the camera is (Earth radii); colours 0..1 */
   draw(eye, dpr, onC, offC) {
     if (!this.n) return; const gl = this.gl, u = this.u; gl.useProgram(this.p); gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.buf); gl.bufferData(gl.ARRAY_BUFFER, this.V.subarray(0, this.n * F), gl.DYNAMIC_DRAW);
-    gl.uniform3fv(u.uEye, eye); gl.uniform1f(u.uC, eye[0] * eye[0] + eye[1] * eye[1] + eye[2] * eye[2] - .9998); gl.uniform1f(u.uDpr, dpr); gl.uniform3fv(u.uOn, onC); gl.uniform3fv(u.uOff, offC);
+    gl.uniform3fv(u.uEye, eye); gl.uniform1f(u.uC, eye[0] * eye[0] + eye[1] * eye[1] + eye[2] * eye[2] - GROUND); gl.uniform1f(u.uDpr, dpr); gl.uniform3fv(u.uOn, onC); gl.uniform3fv(u.uOff, offC);
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.drawArrays(gl.TRIANGLES, 0, this.n); gl.enable(gl.DEPTH_TEST); gl.bindVertexArray(null);
   }
   dispose() { const gl = this.gl; gl.deleteProgram(this.p); gl.deleteBuffer(this.buf); gl.deleteVertexArray(this.vao); }

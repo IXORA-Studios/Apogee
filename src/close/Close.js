@@ -3,11 +3,11 @@ import { Starbase } from './starbase';
 import { Vehicles } from './vehicle.js';
 import { SHIP } from '../launch/starship.js';
 import { Plumes, Trails, Puffs, ENGINES } from './plume';
-import { Lines, route } from './lines.js';
+import { Lines, route, GROUND } from './lines.js';
 import { NearStage } from './near/stage.js';
 import { strips, bitmap } from './upload.js';
 import { partsAt } from './near/parts.js';
-import { padCloud, catchCloud, breath, vent } from './near/smoke.js';
+import { padCloud, catchCloud, breath } from './near/smoke.js';
 import { Imagery, IMAGERY_GLSL, EOX } from './imagery';
 import { makeSwarm } from '../sky/swarm';
 import { flightAt, add, sub, mul, dot, cross, nrm, v3, toLL, yup, frame, ease, CATCH, lookLimit, hang } from './flight';
@@ -97,6 +97,9 @@ in vec2 vUV; in vec3 vN; in vec3 vP; out vec4 o;
 uniform sampler2D uDay, uNight, uElev; uniform vec3 uSun, uL, uEye; uniform int uMode; uniform float uLights, uNs, uHs, uHasDay; uniform vec2 uET;
 uniform sampler2D uElevLo; uniform float uHiK;
 ${IMAGERY_GLSL(8)}
+// a picture enlarged many times, without the squares of its pixels showing (cubic B-spline in four reads)
+vec3 soft(sampler2D T, vec2 u){ vec2 z = vec2(textureSize(T, 0)), p = u*z - .5, f = fract(p), i = p - f, f2 = f*f, f3 = f2*f, w0 = (1. - f)*(1. - f)*(1. - f)/6., w1 = (4. - 6.*f2 + 3.*f3)/6., w3 = f3/6., w2 = 1. - w0 - w1 - w3, a = w0 + w1, b = w2 + w3, A = (i - .5 + w1/a)/z, B = (i + 1.5 + w3/b)/z;
+  return (textureLod(T, A, 0.).rgb*a.x + textureLod(T, vec2(B.x, A.y), 0.).rgb*b.x)*a.y + (textureLod(T, vec2(A.x, B.y), 0.).rgb*a.x + textureLod(T, B, 0.).rgb*b.x)*b.y; }
 float H(vec2 u){ float a = texture(uElev,u).r; if (uHiK < 1.) a = mix(texture(uElevLo,u).r, a, uHiK); return a*uHs; }
 float Mk(vec2 u){ float a = texture(uElev,u).g; if (uHiK < 1.) a = mix(texture(uElevLo,u).g, a, uHiK); return a; }
 vec3 irid(float t){ return .55+.45*cos(6.2831853*(vec3(0.,.33,.67)+t)); }
@@ -105,10 +108,12 @@ void main(){
   float lat = asin(clamp(N.y,-1.,1.)), lon = atan(-N.z,N.x), cl = max(cos(lat),.06);
   vec3 E = vec3(-sin(lon),0.,-cos(lon)), Nn = vec3(-sin(lat)*cos(lon), cos(lat), sin(lat)*sin(lon));
   vec2 du = vec2(uET.x,0.), dv = vec2(0.,uET.y);
-  float sx = (H(vUV+du)-H(vUV-du))*uNs/(2.*cl*6.2831853*uET.x), sy = (H(vUV-dv)-H(vUV+dv))*uNs/(2.*3.1415927*uET.y);
+  // the relief's own shading. A step of the height map is 5 km: near the ground of the Earth globe it is only noise, hundreds of pixels wide, and the pictures from space have the real shading in them
+  float km = (length(uEye) - 1.)*6371., rk = uMode == 1 && uHasDay > .5 ? smoothstep(60., 260., km) : 1., sx = 0., sy = 0.;
+  if (rk > 0.) { sx = rk*(H(vUV+du)-H(vUV-du))*uNs/(2.*cl*6.2831853*uET.x); sy = rk*(H(vUV-dv)-H(vUV+dv))*uNs/(2.*3.1415927*uET.y); }
   vec3 n = normalize(N - sx*E - sy*Nn), V = normalize(uEye - vP);
   float sd = dot(N,uSun), day = smoothstep(-.1,.1,sd), mask = Mk(vUV), h = H(vUV);
-  vec3 lt = texture(uNight, vUV).rgb; float lum = dot(lt, vec3(.3,.5,.2));
+  vec3 lt = km < 400. ? soft(uNight, vUV) : texture(uNight, vUV).rgb; float lum = dot(lt, vec3(.3,.5,.2));
   float fres = pow(1.-max(dot(N,V),0.), 3.);
   vec3 col;
   if (uMode == 1 && uHasDay > .5) {
@@ -286,7 +291,7 @@ export class CloseView {
   }
   // a world point (z-up, Earth radii, Earth-fixed) to [x, y, seen] on screen, for the app's own overlay
   pj(v) { return w => { const p = yup(w), q = this.proj(v, p); if (!q) return [0, 0, false]; return [q[0], q[1], !this.occl(v, p) && q[0] > -200 && q[0] < this.W + 200 && q[1] > -200 && q[1] < this.H + 200]; }; }
-  occl(v, p) { const d = sub(p, v.eye), L = Math.hypot(...d), u = mul(d, 1 / L), b = dot(v.eye, u), c = dot(v.eye, v.eye) - .9998, disc = b * b - c; if (disc < 0) return false; const t = -b - Math.sqrt(disc); return t > 0 && t < L - 1e-6; }
+  occl(v, p) { const d = sub(p, v.eye), L = Math.hypot(...d), u = mul(d, 1 / L), b = dot(v.eye, u), c = dot(v.eye, v.eye) - GROUND, disc = b * b - c; if (disc < 0) return false; const t = -b - Math.sqrt(disc); return t > 0 && t < L - 1e-6; }
   ray(v, x, y) {
     const a = this.W / this.H, nx = (x / this.W * 2 - 1 + (this.ox || 0)) * T15 * a, ny = (1 - y / this.H * 2 + this.oy) * T15;
     const dir = nrm(add(add(mul(v.xA, nx), mul(v.yA, ny)), mul(v.zA, -1)));
@@ -413,7 +418,7 @@ export class CloseView {
     const [x, y] = p; if (!g.moved && Math.hypot(x - g.x0, y - g.y0) < 5) return; g.moved = true;
     const dx = x - g.lx, dy = y - g.ly; g.lx = x; g.ly = y;
     if (this.far) { const h = this.head.x * D2R, ch = Math.cos(h), sh = Math.sin(h); snap(this.lon, this.lon.x + (-dx * ch + dy * sh) * .3); snap(this.lat, Math.max(-85, Math.min(85, this.lat.x + (dx * sh + dy * ch) * .3))); }
-    else if (g.tiltMode || this.focus) { snap(this.tilt, Math.max(0, Math.min(this.maxTilt(), this.tilt.x - dy * .3))); snap(this.head, this.head.x - dx * .35); }
+    else if (g.tiltMode || this.focus) { snap(this.tilt, Math.max(0, Math.min(this.maxTilt(), this.tilt.x - dy * .3))); snap(this.head, this.head.x + dx * .35); }   // what stands in front goes the way the hand goes
     else {
       const v = this.view(), now = g.grab && this.ray(v, x, y);
       if (g.grab && now) { let dl = g.grab[0] - now[0]; if (dl > 180) dl -= 360; if (dl < -180) dl += 360; snap(this.lon, this.lon.x + dl); snap(this.lat, Math.max(-85, Math.min(85, this.lat.x + (g.grab[1] - now[1])))); }
@@ -681,7 +686,7 @@ export class CloseView {
     // streamed imagery (Earth only): sharper levels fade in over coarser ones as they arrive
     const nowP = performance.now(); this.ramping = false;
     if (md === 1 && !this.img && !this.imgOff) { try { this.img = new Imagery(gl, (navigator.deviceMemory || 8) < 4 || Math.min(this.W, this.H) < 500 ? 5 : 8); this.img.onLoad = () => { this.dirty = true; this.kick(); }; } catch (e) { this.imgOff = true; } }
-    if (this.img) { const pxDeg = Math.exp(this.ld.x) * 2 * T15 / this.H / D2R; if (!this.split || this.inP === this.split.active + 1) this.ramping = this.img.update(this.lon.x, this.lat.x, pxDeg, md === 1 && this.tex.day); this.img.bind(gl, u, 5, 6); } else {
+    if (this.img) { const pxDeg = Math.max(Math.exp(this.ld.x), v.altE) * 2 * T15 / this.H / D2R;   /* the ground is never nearer than the camera is high: beside a ship 40 km up, the ship is near and the ground is not */ if (!this.split || this.inP === this.split.active + 1) this.ramping = this.img.update(this.lon.x, this.lat.x, pxDeg, md === 1 && this.tex.day); this.img.bind(gl, u, 5, 6); } else {
       // no imagery: the array sampler still needs an array texture on its own unit, or the draw is refused
       if (!this.tex.dummyA) { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA8, 1, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); this.tex.dummyA = t; }
       gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tex.dummyA); gl.uniform1i(u.uImg, 5);
@@ -758,7 +763,7 @@ export class CloseView {
       const sRg = sIn ? PSg : pair; craft('ship', sRg);
       if (F.pez && this.fadeS > .02 && !this.occl(v, F.ship.p)) { this.drawPez(F, v, (sRg || own(F.ship.p)).w, { L: md === 1 ? sun : Ls, env, md }, ns && ns.ready('ship')); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); }
       // gas let out by the craft
-      if (cloud) { const k = Q.breath, S = F.ship; if (k.pad > .02 && PSg) { smoke(breath(F.c, k.pad, 'boost'), F.boost.p, F.boost, PSg, null, [], true); smoke(breath(F.c, k.pad, 'ship'), S.p, S, PSg, null, [], true); } if (k.back > .02 && this.fadeS > .02 && !this.occl(v, S.p)) smoke(vent(F.c, k.back), S.p, S, sRg || own(S.p), null, [], true); }
+      if (cloud) { const k = Q.breath, S = F.ship; if (k.pad > .02 && PSg) { smoke(breath(F.c, k.pad, 'boost'), F.boost.p, F.boost, PSg, null, [], true); smoke(breath(F.c, k.pad, 'ship'), S.p, S, PSg, null, [], true); } }
       clouds(false);
       // until then the simple cloud at the pad, after the vehicles so it can veil them (drawn far to near)
       if (!cloud && padOn && PSg && F.c > -3 && F.t < 110) {

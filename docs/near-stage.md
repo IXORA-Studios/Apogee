@@ -9,7 +9,7 @@ What you see when you fly to a Starship in the replay. Code: `src/close/near/`, 
 | `ship.js`, `engines3d.js` | The finished ship, the two Raptors, and the booster built in code (`vehicle.js`) until its model is finished |
 | `flame.js` | One jet per engine, and the shared plume below them |
 | `air.js` | Fog near the speed of sound, plasma on the way home |
-| `smoke.js` | Clouds at the pad and at the catch, cold gas, the vent before the flip |
+| `smoke.js` | Clouds at the pad and at the catch, cold gas on the pad |
 
 Rules:
 
