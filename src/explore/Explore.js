@@ -325,7 +325,7 @@ export class Explore extends Component {
     return html`<div class="xpage ${brand ? 'branded' : ''}" style=${brand ? '--brand:' + brand : ''}>
       <section class="xpmain" aria-label=${name}>
         <button class="lback" onClick=${() => this.open(shelf ? shelf.id : '')}><svg width="18" height="18" aria-hidden="true" style="transform:rotate(90deg)"><use href="#ic-chev"></use></svg>${shelf ? shelf.title : 'Explore'}</button>
-        ${own && hasLogo(own) ? html`<div class="xplate">${logo(own, 'w', wordTitle ? 34 : 30, o.name)}</div>` : null}
+        ${own && hasLogo(own) ? html`<div class="xlplate">${logo(own, 'w', wordTitle ? 34 : 30, o.name)}</div>` : null}
         <div class="mono xeye"><span class="xbrand" aria-hidden="true"></span>${coLogo && !own ? html`<button class="xeyl" onClick=${() => this.open(co.path)} aria-label=${co.name} data-tip=${co.name}>${logo(co.id, 'w', 11)}</button><span aria-hidden="true">·</span>` : html`<svg width="16" height="16" aria-hidden="true"><use href="#${glyph(o)}"></use></svg>`}${eyebrow}</div>
         <h1 class=${wordTitle ? 'vh' : 'lh1'}>${o.name}</h1>
         ${sub ? html`<div class="lsite">${sub}</div>` : null}

@@ -114,14 +114,12 @@ describe('sound engine, cues, and sand (#48 G4)', () => {
     if (origMem) Object.defineProperty(navigator, 'deviceMemory', origMem);
   });
 
-  it('D4: launch audio defaults to false while ui, events and haptics stay on, and saved settings are kept', async () => {
-    const m1 = await import('../src/sound/engine');
-    expect(m1.settings()).toMatchObject({ on: true, ui: true, events: true, haptics: true, launch: false });
-
-    vi.resetModules();
-    localStorage.setItem('apogee.sound', JSON.stringify({ launch: true, level: 2 }));
-    const m2 = await import('../src/sound/engine');
-    expect(m2.settings()).toMatchObject({ on: true, ui: true, events: true, haptics: true, launch: true, level: 2 });
+  it('has two choices, on and how loud; what an older version saved is taken over, and someone who had silenced everything stays in quiet', async () => {
+    const load = async (saved: unknown) => { vi.resetModules(); localStorage.setItem('apogee.sound', JSON.stringify(saved)); return (await import('../src/sound/engine')).settings(); };
+    expect((await import('../src/sound/engine')).settings()).toEqual({ on: true, level: 1 });
+    expect(await load({ on: true, level: 2, ui: true, events: false, launch: false, launchMode: 'seq', hover: 'off', mono: true, haptics: false })).toEqual({ on: true, level: 2 });
+    expect(await load({ on: true, level: 0, ui: false, events: false })).toEqual({ on: false, level: 0 });
+    expect(await load({ on: false, level: 7 })).toEqual({ on: false, level: 1 });
   });
 
   it('Finding 6: a scrubbed launch (via scrubOf) stops Listen to Launch, as do done, missing, or >2h jump', async () => {
@@ -141,7 +139,7 @@ describe('sound engine, cues, and sand (#48 G4)', () => {
     const launches = await import('../src/sky/launches');
     await launches.loadLaunches();
     const eng = await import('../src/sound/engine');
-    eng.setSettings({ on: true, launch: true });
+    eng.setSettings({ on: true });
 
     const look = () => {
       const x = launches.launchById('f16');
@@ -188,7 +186,7 @@ describe('sound engine, cues, and sand (#48 G4)', () => {
     expect(eng.listening()).toBeNull();
   });
 
-  it('Finding 17 & 21: context sleeps after arming, downloads and wakes at T-10m, evicts buffer on stop/mode change', async () => {
+  it('Finding 17 & 21: context sleeps after arming, downloads and wakes at T-10m, evicts buffer on stop', async () => {
     const t0 = Date.parse('2026-12-20T21:00:00Z');
     vi.setSystemTime(t0 - 30 * 60e3); // T-30 min
     const audioFetches: string[] = [];
@@ -199,7 +197,7 @@ describe('sound engine, cues, and sand (#48 G4)', () => {
 
     const eng = await import('../src/sound/engine');
     uninstallSound = eng.installSound();
-    eng.setSettings({ on: true, launch: true, launchMode: 'score' });
+    eng.setSettings({ on: true });
 
     const look = () => ({ t0, status: 'Go', scrub: false });
     expect(eng.listenStart('f16', look)).toBe(true);
@@ -223,15 +221,8 @@ describe('sound engine, cues, and sand (#48 G4)', () => {
     expect(ctx.resumeCalls).toBeGreaterThan(resumesBefore);
     expect((window as any).__apogeeSound.buffers()).toContain('launch/score.mp3');
 
-    // Mode change releases old score buffer
-    eng.setSettings({ launchMode: 'seq' });
-    expect((window as any).__apogeeSound.buffers()).not.toContain('launch/score.mp3');
-    await vi.advanceTimersByTimeAsync(10);
-    expect(audioFetches.some(u => /launch\/seq\.mp3$/.test(u))).toBe(true);
-    expect((window as any).__apogeeSound.buffers()).toContain('launch/seq.mp3');
-
     // Advance to T-12.5 s -> playback starts
-    await vi.advanceTimersByTimeAsync(10 * 60e3 - 12500 - 10);
+    await vi.advanceTimersByTimeAsync(10 * 60e3 - 12500);
     expect(eng.listening()?.playing).toBe(true);
     expect(ctx.bufStarts.length).toBe(1);
 
@@ -253,7 +244,7 @@ describe('sound engine, cues, and sand (#48 G4)', () => {
     });
 
     const eng = await import('../src/sound/engine');
-    eng.setSettings({ on: true, launch: true, launchMode: 'score' });
+    eng.setSettings({ on: true });
     expect(eng.listenStart('f16', () => ({ t0, status: 'Go', scrub: false }))).toBe(true);
 
     // Walk across the entire T-60s to T+35s window (where the old 500ms tick did ~90 fetches)
@@ -278,7 +269,7 @@ describe('sound engine, cues, and sand (#48 G4)', () => {
 
     const eng = await import('../src/sound/engine');
     uninstallSound = eng.installSound();
-    eng.setSettings({ on: true, ui: true, events: true, launch: false });
+    eng.setSettings({ on: true });
     // Unlock audio context via a real tap so uiSound/sting actually play oscillators
     window.dispatchEvent(new PointerEvent('pointerdown', { button: 0 }));
     const ctx = FakeAudioContext.instances[0];
@@ -365,13 +356,13 @@ describe('sound engine, cues, and sand (#48 G4)', () => {
     expect(ctx.oscStarts.length).toBeGreaterThan(beforeSwitch);
   });
 
-  it('Finding 22: sound off means no context resume on tap; turning sound off suspends context and stops sand; haptics stay independent', async () => {
+  it('Finding 22: sound off means no context resume on tap; turning sound off suspends context and stops sand; off is off for the hand too', async () => {
     const vib = vi.fn();
     Object.defineProperty(navigator, 'vibrate', { configurable: true, value: vib });
 
     const eng = await import('../src/sound/engine');
     const sand = await import('../src/sound/sand');
-    eng.setSettings({ on: false, haptics: true });
+    eng.setSettings({ on: false });
     uninstallSound = eng.installSound();
 
     // Tapping with master sound off neither creates nor resumes an AudioContext
@@ -379,12 +370,12 @@ describe('sound engine, cues, and sand (#48 G4)', () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     expect(FakeAudioContext.instances.length).toBe(0);
 
-    // Haptics still fire on their own switch even while master sound is off
+    // one switch for both: with sound off nothing taps in the hand either
     eng.uiSound('confirm');
-    expect(vib).toHaveBeenCalledTimes(1);
+    expect(vib).not.toHaveBeenCalled();
 
     // Turn sound on, unlock via tap, start sand performance
-    eng.setSettings({ on: true, ui: true, events: true });
+    eng.setSettings({ on: true });
     window.dispatchEvent(new PointerEvent('pointerdown', { button: 0 }));
     const ctx = FakeAudioContext.instances[0];
     expect(ctx.state).toBe('running');
@@ -403,19 +394,13 @@ describe('sound engine, cues, and sand (#48 G4)', () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
     expect(ctx.resumeCalls).toBe(resumesBefore);
     expect(ctx.state).toBe('suspended');
-
-    // Same when master is on but ui, events and launch are all off
-    eng.setSettings({ on: true, ui: false, events: false, launch: false });
-    window.dispatchEvent(new PointerEvent('pointerdown', { button: 0 }));
-    expect(ctx.resumeCalls).toBe(resumesBefore);
-    expect(ctx.state).toBe('suspended');
   });
 
   it('Finding 26: sand skips missed slices instead of scheduling in the past, caps gust voices at 2, and uses lowPower()', async () => {
     const eng = await import('../src/sound/engine');
     const sand = await import('../src/sound/sand');
     uninstallSound = eng.installSound();
-    eng.setSettings({ on: true, events: true });
+    eng.setSettings({ on: true });
     window.dispatchEvent(new PointerEvent('pointerdown', { button: 0 }));
     const ctx = FakeAudioContext.instances[0];
 
@@ -459,7 +444,7 @@ describe('sound engine, cues, and sand (#48 G4)', () => {
     }));
 
     const eng = await import('../src/sound/engine');
-    eng.setSettings({ on: true, launch: true, launchMode: 'score' });
+    eng.setSettings({ on: true });
     expect(eng.listenStart('f16', () => ({ t0, status: 'Go', scrub: false }))).toBe(true);
     await vi.advanceTimersByTimeAsync(500);
 
@@ -515,7 +500,7 @@ describe('sound engine, cues, and sand (#48 G4)', () => {
       const launches = await import('../src/sky/launches');
       await launches.loadLaunches();
       const eng = await import('../src/sound/engine');
-      eng.setSettings({ on: true, launch: true, launchMode: 'score' });
+      eng.setSettings({ on: true });
       const look = () => {
         const x = launches.launchById('f16');
         return x ? { t0: Date.parse(x.net), status: x.status, scrub: !!launches.scrubOf(x) } : null;

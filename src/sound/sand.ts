@@ -77,7 +77,7 @@ interface GustVoice { s: AudioBufferSourceNode; g: GainNode; end: number }
 interface Run { C: AudioContext; out: GainNode; tone: BiquadFilterNode; lanes: GainNode[]; at: number; end: number; next: number; timer: number; kind: number; sp: number; du: number; gusts: number[]; gustVoices: GustVoice[]; cap: number; printed: boolean; nodes: AudioScheduledSourceNode[] }
 let run: Run | null = null;
 
-onSound(() => { const s = settings(); if (!s.on || !s.events) stop(0); });
+onSound(() => { if (!settings().on) stop(0); });
 
 export function globeSand(ga: Ga | null, low?: boolean) {
   stop(.15); if (!ga) return;

@@ -118,7 +118,7 @@ export default {
       ['Light mode', 'Appearance' + (tp === 'light' ? ' · on' : ''), 'ic-sun', () => setTheme('light'), 'theme day bright'],
       ['Dark mode', 'Appearance' + (tp === 'dark' ? ' · on' : ''), 'ic-moon', () => setTheme('dark'), 'theme night black'],
       ['Match system', 'Appearance' + (tp === 'auto' ? ' · on' : ''), 'ic-auto', () => setTheme('auto'), 'theme auto automatic'],
-      ['Sound', 'Settings · levels, kinds of sound, haptics', 'ic-sound', () => this.openSnd(), 'audio volume mute haptics vibration settings preferences silent'],
+      ['Sound', 'On or off, and how loud', 'ic-sound', () => this.openSnd(), 'audio volume mute level settings preferences silent'],
       [home ? 'Forget home location' : 'Set home location', 'Settings · for passes over you', 'ic-pin', () => { if (home) { setHome(null); this.say('Home forgotten. Passes are off until you set it again.'); } else this.homeFlow(); }, 'location passes home'],
       ['Ambient view', 'Full screen, the countdown and the globe', 'ic-ambient', () => this.enterAmb(), 'fullscreen tv kiosk'],
       ['About & sources', 'Where the data comes from, shortcuts, version', 'ic-info', () => this.openAbout(), 'credits data licence help keyboard shortcuts'],

@@ -302,7 +302,7 @@ export class LaunchDay extends Component {
     const lis = listening(), mine = lis && lis.id === l.id, canListen = !done && met < 33 && typeof AudioContext !== 'undefined';
     const listen = () => {
       if (mine) return listenStop();
-      if (!sndS().on || !sndS().launch) sndSet({ on: true, launch: true });   // asking to listen is the consent
+      if (!sndS().on) sndSet({ on: true });   // asking to listen is the consent
       const ok = listenStart(l.id, () => { const x = launchById(l.id); return x ? { t0: Date.parse(x.net), status: x.status, scrub: !!scrubOf(x) } : null; });
       if (!ok && this.props.say) this.props.say('Too late to listen to this one');
     };

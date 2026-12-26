@@ -1,7 +1,7 @@
 // Settings and messages: sound, home location, data age, toasts, ambient view.
 // Mixed into Logic (logic.js): `this` is the app.
 import { getHome, askHome, HOME_WHY } from '../sky/passes';
-import { settings as sndS, setSettings as sndSet, preview as sndPreview, uiSound, hoverSound } from '../sound/engine';
+import { settings as sndS, setSettings as sndSet, uiSound } from '../sound/engine';
 
 import { sendFeedback, canSend, reportsOn, setReportsOn, scrub, pageOf, crumb } from '../report';
 
@@ -51,21 +51,12 @@ export default {
     };
   },
   soundVals() {
-    const st = this.state, S = sndS(), set = p => sndSet(p);
-    const rows = [['on', 'Sound', 'Everything Apogee plays', null], ['ui', 'Interface', 'Keys, switches and detents. Quiet, and it follows your phone\u2019s silent switch.', 'ui'],
-      ['events', 'Events', 'Launch day, Go for launch, ten minutes out, holds, liftoff and the outcome.', 'events'], ['launch', 'Listen to Launch', 'The launch and its score on the real clock, when you ask for it on launch day.', 'launch'],
-      ['silent', 'Play through silent mode', 'Only during Listen to Launch. Everything else follows the silent switch.', null], ['mono', 'Mono audio', 'Both sides get the same sound: one earbud, or hearing differences.', null]]
-      .concat('vibrate' in navigator ? [['haptics', 'Haptics', 'A light tick on switches and flight events.', null]] : [])
-      .map(([k, label, desc, pv]) => ({ key: k, label, desc, on: (k === 'on' ? S.on : S.on && S[k]) ? 'true' : 'false', dim: k !== 'on' && !S.on, flip: () => set(k !== 'on' && !S.on ? { on: true, [k]: true } : { [k]: !S[k] }), pv: pv ? () => sndPreview(pv) : null, pvLabel: 'Play a sample of ' + label, ...this.swH('snd.' + k) }));
-    const lv = ['Soft', 'Medium', 'Full'], lvd = Math.abs(S.level - (st.lvFrom ?? S.level)), ldur = this.reduce ? 0 : Math.min(.42, .18 + .1 * lvd), SC = 'cubic-bezier(.45,.05,.35,1)';
-    const modes = [['score', 'With the score'], ['seq', 'Machines only']], mi = S.launchMode === 'seq' ? 1 : 0;
+    const st = this.state, S = sndS(), lv = ['Soft', 'Medium', 'Full'], lvd = Math.abs(S.level - (st.lvFrom ?? S.level)), ldur = this.reduce ? 0 : Math.min(.42, .18 + .1 * lvd), SC = 'cubic-bezier(.45,.05,.35,1)';
     return {
-      openSnd: () => this.openSnd(), sndSub: S.on ? 'On · ' + lv[S.level].toLowerCase() : 'Off', sndRows: rows,
-      lvChips: lv.map((l, i) => ({ label: l, on: S.level === i ? 'true' : 'false', ti: S.level === i ? '0' : '-1', pick: () => { if (i !== S.level) { this.setState({ lvFrom: S.level, lvN: (st.lvN || 0) + 1 }); set({ level: i }); } } })),
+      openSnd: () => this.openSnd(), sndSub: S.on ? 'On · ' + lv[S.level].toLowerCase() : 'Off', sndOn: S.on ? 'true' : 'false', sndFlip: () => sndSet({ on: !S.on }), sndSw: this.swH('snd'),
+      // a level says how loud it is: its own sound comes after the change (and only then)
+      lvChips: lv.map((l, i) => ({ label: l, on: S.level === i ? 'true' : 'false', ti: S.level === i ? '0' : '-1', pick: () => { if (i !== S.level) this.setState({ lvFrom: S.level, lvN: (st.lvN || 0) + 1 }); sndSet({ on: true, level: i }); uiSound('press'); } })),
       lvBead: 'left: calc(' + S.level + ' * 100% / 3 + 13px); top: 14px; transition: left ' + ldur.toFixed(2) + 's ' + SC + '; animation: ' + (st.lvN ? (st.lvN % 2 ? 'beadA' : 'beadB') + ' ' + ldur.toFixed(2) + 's ' + SC : 'none'), lvLand: (ldur * .8).toFixed(2) + 's',
-      hoverChips: (window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches) ? [['hum', 'Hum'], ['glass', 'Glass'], ['breath', 'Air'], ['off', 'Off']].map(([k, l]) => ({ label: l, on: (S.hover || 'hum') === k ? 'true' : 'false', ti: (S.hover || 'hum') === k ? '0' : '-1', pick: () => { set({ hover: k }); if (k !== 'off') hoverSound(k, true); } })) : null,
-      modeChips: modes.map(([k, l], i) => ({ label: l, on: mi === i ? 'true' : 'false', ti: mi === i ? '0' : '-1', pick: () => { if (k !== S.launchMode) { this.setState({ mdN: (st.mdN || 0) + 1 }); set({ launchMode: k }); } } })),
-      mdBead: 'left: calc(' + mi + ' * 100% / 2 + 13px); top: 14px; transition: left .24s ' + SC + '; animation: ' + (st.mdN ? (st.mdN % 2 ? 'beadA' : 'beadB') + ' .24s ' + SC : 'none'),
       sndDim: !S.on
     };
   },
