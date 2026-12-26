@@ -56,8 +56,9 @@ describe('from one page to the next', () => {
     run(2.4); T.drawn('now'); run(1.2); expect(T.on).toBe(false); near(drawn.at(-1).planet.slice(0, 3), [400, 2400, 1700], .5); expect(T.box.querySelectorAll('.ghost').length).toBe(0);
   });
   it('goes down under the window on a page without a planet, and comes up from there again', () => {
-    go('now', 'launches', page.list); run(2.5); expect(T.on).toBe(false); expect(tops().at(-1)).toBeGreaterThan(800); const n = drawn.length; go('launches', 'orbit'); expect(tops()[n]).toBeGreaterThan(800); run(1.8); expect(tops().at(-1)).toBeLessThan(200);
+    go('now', 'launches', page.list); run(3.4); expect(T.on).toBe(false); expect(tops().at(-1)).toBeGreaterThan(800); const n = drawn.length; go('launches', 'orbit'); expect(tops()[n]).toBeGreaterThan(800); run(1.8); expect(tops().at(-1)).toBeLessThan(200);
   });
+  it('gives a thing its own layer only while it moves, so words glide and stand sharp', () => { go('now', 'orbit'); const side = app.bodyEl.querySelector('.oside'), left = T.box.querySelector('.hblk'); expect(side.style.willChange).toBe(''); run(.2); expect(left.style.willChange).toBe('transform,opacity'); run(.6); expect(side.style.willChange).toBe('transform,opacity'); run(1.1); expect(side.style.willChange).toBe(''); expect(T.on).toBe(true); T.drawn('orbit'); run(1.2); expect(side.style.willChange).toBe(''); });
   it('goes on when the page never says that its own planet is there', () => { go('now', 'orbit'); run(9); expect(T.on).toBe(false); });
   it('changes the page at once when things should not move, or without a graphics chip', () => { app.motionOn = () => false; go('now', 'orbit'); expect(T.on).toBe(false); expect(drawn.length).toBe(0); app.motionOn = () => true; T.sky = null; go('orbit', 'now'); expect(T.on).toBe(false); expect(app.bodyEl.querySelector('.hblk')).not.toBe(null); });
   it('stops when the window changes its size, and the page draws its own at once', () => { go('now', 'orbit'); run(.4); T.stop(); expect(T.on).toBe(false); expect(app.here).toEqual(['orbit']); expect(T.box.querySelectorAll('.ghost').length).toBe(0); });

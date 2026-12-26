@@ -5,7 +5,7 @@
 // Below the app lies one layer with the planet in it (sky.js) and, over that, the page that is leaving: the real one, taken out of the
 // app but still on the screen. Nothing is drawn while nothing moves, and the pages do their heavy work only once the planet has landed.
 import { Sky, relief } from './sky.js';
-import { cl, ss, quat, mat, swing, facing, unit, ringPlace, under } from './places.js';
+import { cl, ss, quat, mat, between, swing, facing, unit, ringPlace, under } from './places.js';
 import { gateView, discOf, BALL } from '../explore/halls/view.js';
 import { opened } from '../boot/opened.js';
 
@@ -24,8 +24,8 @@ const PARTS = {
 };
 const STAGE = '.lring,.xstage,.ix-page';   // a page that will have a scene of its own, once it is there
 /** a thing on a page and the part of the page's way in which it comes: scrubbed by hand, so it needs no clock and leaves nothing behind */
-function item(el, from, to, y) { const a = el.animate([y ? { opacity: 0, transform: `translateY(${y}px)` } : { opacity: 0 }, {}], { duration: 1000, fill: 'both' }); a.pause(); a.currentTime = 0; const was = el.style.willChange; el.style.willChange = 'transform,opacity'; return { a, from, to, at: 0, end() { a.cancel(); el.style.willChange = was; } }; }   // its own layer: words glide instead of going pixel by pixel
-const put = (it, p) => { const e = ss(p, it.from, it.to); if (Math.abs(e - it.at) < 5e-4 && e !== 0 && e !== 1 || e === it.at) return; it.at = e; it.a.currentTime = e * 1000; };
+function item(el, from, to, y) { const a = el.animate([y ? { opacity: 0, transform: `translateY(${y}px)` } : { opacity: 0 }, {}], { duration: 1000, fill: 'both' }); a.pause(); a.currentTime = 0; const was = el.style.willChange; return { a, from, to, at: 0, own(on) { el.style.willChange = on ? 'transform,opacity' : was; }, end() { a.cancel(); el.style.willChange = was; } }; }
+const put = (it, p) => { const e = ss(p, it.from, it.to); if (Math.abs(e - it.at) < 5e-4 && e !== 0 && e !== 1 || e === it.at) return; const moving = x => x > 0 && x < 1; if (moving(e) !== moving(it.at)) it.own(moving(e)); it.at = e; it.a.currentTime = e * 1000; };   // on its way a thing is a layer of its own, so words glide instead of going pixel by pixel; once there it is an ordinary part of the page again
 
 export class Travel {
   constructor() { this.app = null; this.sky = null; this.on = false; this.parts = []; this.scenes = {}; this.raf = 0; this.end = 0; }
@@ -125,10 +125,10 @@ export class Travel {
       const wait = !l.dom && !l.scene?.ready(); this.aim(false); l.p.t = wait ? 0 : 1;
       const n = Math.max(1, Math.ceil(dt / .004)), h = dt / n, k = (TAU / WAY) ** 2, c = 2 * TAU / WAY, all = [...Object.values(S), ...this.parts.flatMap(p => [p.p, p.own])]; for (let i = 0; i < n; i++) { for (const s of all) step(s, h); swing(this.turn, this.to, k, c, h); }
       // close enough to stand still, for the eye: from here on the page may work
-      const left = Math.max(Math.abs(S.cx.x - S.cx.t), Math.abs(S.cy.x - Math.exp(S.lr.x) - S.cy.t + Math.exp(S.lr.t)), Math.abs(Math.exp(S.lr.x) - Math.exp(S.lr.t)) * .5), off = Math.acos(Math.min(1, Math.abs(this.turn.q.reduce((s, x, i) => s + x * this.to[i], 0)))) * 2;
+      const left = Math.max(Math.abs(S.cx.x - S.cx.t), Math.abs(S.cy.x - Math.exp(S.lr.x) - S.cy.t + Math.exp(S.lr.t)), Math.abs(Math.exp(S.lr.x) - Math.exp(S.lr.t)) * .5), off = Math.hypot(...between(this.turn.q, this.to));
       if (!l.landed && left < 4 && off < .012) { l.landed = true; l.since = now; this.app.planetHere?.(l.page); }
       if (l.landed && !l.own.t && !l.scene) { if (!l.late.length) l.own.x = l.own.t = 1; else if (!l.layers.length || now - l.since > PATIENCE) l.own.t = 1; }
-      const R = Math.exp(S.lr.t), calm = all.every(s => { const e = s === S.cx || s === S.cy || s === S.floor ? .25 : s === S.lr ? .25 / R : .004; return Math.abs(s.x - s.t) < e && Math.abs(s.v) < e * 8; }), rest = calm && off < .4 / R && Math.hypot(...this.turn.w) < 3 / R;
+      const R = Math.exp(S.lr.t), calm = all.every(s => { const e = s === S.cx || s === S.cy || s === S.floor ? .08 : s === S.lr ? .08 / R : .003; return Math.abs(s.x - s.t) < e && Math.abs(s.v) < e * 8; }), rest = calm && off < .12 / R && Math.hypot(...this.turn.w) < 1 / R;
       for (const p of this.parts.filter(p => !p.live && p.p.x < .004 && p.own.x < .004)) this.drop(p);
       if (rest) { for (const s of all) { s.x = s.t; s.v = 0; } this.turn.q = [...this.to]; this.turn.w = [0, 0, 0]; } if (!rest || !this.still) this.show(); this.still = rest;
       if (this.parts.length === 1 && l.landed && !wait && (l.scene ? rest : calm && l.own.t === 1)) return this.arrive();   // the globe turns by itself: once it is there it need not stand still
