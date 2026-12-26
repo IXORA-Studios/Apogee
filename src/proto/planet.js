@@ -218,10 +218,10 @@ export default {
   paintSky() {
     const a = this.skyArgs; if (!a) return;
     [[this.skyBigEl, false], [this.skyMiniEl, true]].forEach(([el, mini]) => {
-      if (!el) return; const W = mini ? 112 : Math.round(el.clientWidth), H = mini ? 72 : Math.round(el.clientHeight); if (!W || !H) return;
+      if (!el) return; const W = Math.round(el.clientWidth), H = Math.round(el.clientHeight); if (!W || !H) return;
       const q = mini ? 0 : a.q, k = [a.kind, W, H, Math.round(q * 400), a.dark, a.times.join(), this.pgK].join('|'); if (el.dataset.k === k) return; el.dataset.k = k;
       // big screens: draw at a reading size and let the picture scale up, so text and marks grow with the screen
-      const sc = mini ? 1 : Math.max(1, Math.min(2.4, H / 290, W / 760));
+      const sc = mini ? Math.max(1, Math.min(1.75, H / 84, W / 120)) : Math.max(1, Math.min(2.4, H / 290, W / 760));
       el.innerHTML = this.skySvg(a.kind, Math.round(W / sc), Math.round(H / sc), q, { mini, dark: mini ? a.cardDark : true, times: a.times, id: mini ? 'm' : 'b' });
     });
   },
