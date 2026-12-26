@@ -292,7 +292,7 @@ export class CloseView {
   // ---------------- open, leave ----------------
   /** from: { lon, lat, R (px), cy (px) }; how: { ship: fly in to the ship } or { grab: pointer event to continue as a tilt } */
   open(from, how = {}) {
-    this.size(); this.ins = this.api.inset ? this.api.inset() : null; this.oy = this.oy0 = -(1 - 2 * (from.cy / this.H)); this.up = 0; // the flat globe sits a little below centre
+    this.size(); this.ins = this.api.inset ? this.api.inset() : null; this.oy = this.oy0 = -(1 - 2 * (from.cy / this.H)); this.rise = 0; // the flat globe sits a little below centre
     snap(this.lon, from.lon); snap(this.lat, from.lat); snap(this.ld, CloseView.ldFor(from.R, this.H)); snap(this.tilt, 0); snap(this.head, 0); this.alt = 0; this.focus = null;
     this.from = from; this.alive = true; this.leaving = false; this.fadeIn = 0; this.cv.style.opacity = this.ov.style.opacity = '0'; this.hud.style.opacity = '0';
     this.host.classList.add('gc-on');
@@ -623,7 +623,7 @@ export class CloseView {
     const F = this.F = this.flight();
     let mv = this.stepCam(dt, F);
     // beside a craft its middle belongs in the room the panel leaves free (on a phone the panel covers the lower half); back on the globe the view hands over where it began
-    if (!this.split) { const want = (this.focus || this.fl && this.fl.ship) && !this.far && !this.leaving ? 1 : 0, was = this.up || 0; this.up = Math.abs(want - was) < .002 || !this.api.motion() ? want : was + (want - was) * (1 - Math.exp(-dt * 9)); if (this.up !== was) { mv = true; this.dirty = true; } this.oy = (this.oy0 || 0) * (1 - this.up) - (this.ins && this.ins.b && this.H ? Math.min(.75, this.ins.b / this.H) : 0) * this.up; }
+    if (!this.split) { const want = (this.focus || this.fl && this.fl.ship) && !this.far && !this.leaving ? 1 : 0, was = this.rise || 0; this.rise = Math.abs(want - was) < .002 || !this.api.motion() ? want : was + (want - was) * (1 - Math.exp(-dt * 9)); if (this.rise !== was) { mv = true; this.dirty = true; } this.oy = (this.oy0 || 0) * (1 - this.rise) - (this.ins && this.ins.b && this.H ? Math.min(.75, this.ins.b / this.H) : 0) * this.rise; }
     if (this.split) mv = this.inPane(1, () => this.stepCam(dt, F)) || mv;
     // fades: in when opened, out when handed back
     if (this.leaving) { this.leaveT += dt; const a = 1 - ease(this.leaveT / .2); this.cv.style.opacity = this.ov.style.opacity = String(a); this.hud.style.opacity = String(a); if (a <= 0) { this.api.done && this.api.done(); return false; } mv = true; }
