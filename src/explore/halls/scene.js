@@ -216,7 +216,7 @@ return {
   /** where the planet stands behind the gates; in a hall it can't be seen */
   planet: () => ({ ...discOf(gateView(W, HH, 0, { pick, pan: S.pan.x, px: S.px.x, py: S.py.x }), BALL), gone: inside }), ready: () => app.classList.contains('ready'),
   /** @param {{ p: number, at: { cx: number, cy: number, r: number } } | null} v this page while the planet is on its way: drawn now, in step with it; null when it has landed */
-  pass(v) { if (!v && !ride) return; ride = v; app.classList.toggle('way', !!v); if (v) { if (!eng || !Zg || asleep) return; cancelAnimationFrame(raf); raf = 0; frame(performance.now()); } else { cv.style.opacity = ''; wake(); } },
+  pass(v) { if (!v && !ride) return; ride = v; app.classList.toggle('way', !!v); if (!eng || !Zg || asleep) { cv.style.opacity = v ? '0' : ''; return; } if (!v) cv.style.opacity = ''; cancelAnimationFrame(raf); raf = 0; frame(performance.now()); },   // in the same moment, also at the end: nothing half drawn is ever seen
   attach() { asleep = false; measure(); wake(); }, detach() { asleep = true; cancelAnimationFrame(raf); raf = 0; D = null; ride = null; app.classList.remove('way'); cv.style.opacity = ''; cb.deep(false); },
   dark(v) { if (v === dark) return; dark = v; if (Zg) theme(); }, retheme() { if (Zg) cb.deep(night && !dark); },
   refresh() { const n = cb.library(); if (JSON.stringify(n.words) === JSON.stringify(lib.words) && JSON.stringify(n.at) === JSON.stringify(lib.at)) return; lib = n; words_ = { ...words_, ...n.words }; relay(); wake(); if (!inside || open || D || S.j.t > 0 || S.w.x !== S.w.t || S.s.x !== S.s.t) { stale = true; return; } words(true); },

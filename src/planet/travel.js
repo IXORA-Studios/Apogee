@@ -20,11 +20,11 @@ const PARTS = {
   now: { rise: '.hero>:not(.hfield,.hdeco,.edge,svg),.hero>.fz,.nslice,.ntile', small: '.hero>:not(.hfield,.hdeco,.edge,svg),.hero>.fz,.side', fade: '.nfade', own: '.hero>.edge:not(.fz)', late: '.hfield,.hdeco' },
   launches: { rise: '.lmain,.lside,.r-say,.r-top>*,.r-bed', fade: '.r-tags' },
   orbit: { rise: '.oside', fade: '.ostage>:not(.oglobe,.oover)', own: '.oglobe,.oover' },
-  explore: { rise: '.xwrap,.h-say,.h-ask,.h-way', fade: '.h-tags,.h-veil,.h-air' },
+  explore: { rise: '.xwrap,.h-say,.h-ask,.h-way', fade: '.h-tags,.h-nx,.h-veil,.h-air' },
 };
 const STAGE = '.lring,.xstage,.ix-page';   // a page that will have a scene of its own, once it is there
 /** a thing on a page and the part of the page's way in which it comes: scrubbed by hand, so it needs no clock and leaves nothing behind */
-function item(el, from, to, y) { const a = el.animate([y ? { opacity: 0, transform: `translateY(${y}px)` } : { opacity: 0 }, {}], { duration: 1000, fill: 'both' }); a.pause(); a.currentTime = 0; return { a, from, to, at: 0 }; }
+function item(el, from, to, y) { const a = el.animate([y ? { opacity: 0, transform: `translateY(${y}px)` } : { opacity: 0 }, {}], { duration: 1000, fill: 'both' }); a.pause(); a.currentTime = 0; const was = el.style.willChange; el.style.willChange = 'transform,opacity'; return { a, from, to, at: 0, end() { a.cancel(); el.style.willChange = was; } }; }   // its own layer: words glide instead of going pixel by pixel
 const put = (it, p) => { const e = ss(p, it.from, it.to); if (Math.abs(e - it.at) < 5e-4 && e !== 0 && e !== 1 || e === it.at) return; it.at = e; it.a.currentTime = e * 1000; };
 
 export class Travel {
@@ -56,7 +56,7 @@ export class Travel {
   // ---- a page gives way to another
   /** just before the old page goes: where its planet stands, and what is on it */
   before(from, to) {
-    const a = this.app, root = a?.rootEl, body = a?.bodyEl; if (!root || !body || !this.sky || document.hidden || !a.motionOn() || root.matches('.ambient,.sky') || !root.animate) return this.stop();
+    const a = this.app, root = a?.rootEl, body = a?.bodyEl; if (!root || !body || !this.sky || document.hidden || !a.motionOn() || root.matches('.ambient,.sky') || !root.animate || !root.clientWidth) return this.stop();
     try {
       if (!this.sky.ready()) return this.stop(); if (this.end) this.finish(); if (!this.on) this.begin(from); const l = this.live; if (!l) return this.stop();
       l.out = true; l.roots = [...body.children]; const c = body.parentElement, r = root.getBoundingClientRect(), b = c.getBoundingClientRect();
@@ -74,15 +74,16 @@ export class Travel {
     } catch (e) { this.fail(e); }
   }
   begin(page) {
-    const root = this.app.rootEl, r = root.getBoundingClientRect(), cs = getComputedStyle(root), box = this.box; this.W = r.width; this.H = r.height; this.dpr = Math.min(devicePixelRatio || 1, this.W < 620 ? 2.5 : 2); if (this.app.lowPower?.()) this.dpr = Math.min(this.dpr, 1.5);
+    const root = this.app.rootEl, r = root.getBoundingClientRect(), cs = getComputedStyle(root), box = this.box; this.W = r.width; this.H = r.height; this.dpr = Math.min(devicePixelRatio || 1, this.W < 620 ? 2.5 : 2);   // as sharp as the pages draw it themselves
     box.className = 'trv' + (root.classList.contains('dk') ? ' dk' : ''); Object.assign(box.style, { display: 'block', top: r.top + scrollY + 'px', height: r.height + 'px', background: cs.backgroundColor }); this.sky.size(Math.round(this.W * this.dpr), Math.round(this.H * this.dpr));
-    this.on = true; this.sun = sunAt(Date.now()); this.pin = null; const p = { page, live: true, p: spring(1, GO), own: spring(1, OWN), items: [], late: [], layers: [], scene: null, landed: true, out: false }; this.parts = [p]; this.arm(p);
-    const g = this.where(page); this.S = { cx: spring(g.cx, WAY), cy: spring(g.cy, WAY), lr: spring(Math.log(g.r), WAY), app: spring(g.app, .8), night: spring(g.night, .8), pale: spring(g.pale, 1.3), air: spring(g.air, 1.2), foot: spring(g.foot, 1.2), low: spring(g.low, 1.2), show: spring(g.show, .8), pin: spring(g.pin ? 1 : 0, .5) };
+    this.on = true; this.dk = root.classList.contains('dk'); this.sun = sunAt(Date.now()); this.pin = null; const p = { page, live: true, p: spring(1, GO), own: spring(1, OWN), items: [], late: [], layers: [], scene: null, landed: true, out: false }; this.parts = [p]; this.arm(p);
+    const g = this.where(page); this.S = { cx: spring(g.cx, WAY), cy: spring(g.cy, WAY), lr: spring(Math.log(g.r), WAY), app: spring(g.app, .8), night: spring(g.night, .8), pale: spring(g.pale, 1.3), air: spring(g.air, 1.2), foot: spring(g.foot, 1.2), low: spring(g.low, 1.2), show: spring(g.show, .8), pin: spring(g.pin ? 1 : 0, .5), floor: spring(g.floor ?? this.H * 1.6, .9) };
     this.turn = { q: quat(g.turn || facing(unit(24, -30), 0, .5)), w: [0, 0, 0] }; this.to = [...this.turn.q]; this.pin = g.pin;
   }
 
   // ---- where the planet stands on a page, and how it looks there
-  where(page) {
+  where(page) { const g = this.place(page), ok = a => a.every(Number.isFinite); if (g.turn && !ok([...g.turn])) g.turn = g.pin = null; return ok([g.cx, g.cy, g.r]) && g.r > 0 ? g : { ...g, ...under(this.W, this.H) }; }
+  place(page) {
     const a = this.app, W = this.W, H = this.H, s = this.scenes[page], body = a.bodyEl, dark = a.rootEl.classList.contains('dk') ? 1 : 0, none = () => ({ ...under(W, H), app: 1, pale: 0, air: 0, foot: 0, low: 1, night: dark, show: 1 });
     if (page === 'now') { const q = a.limbPlace?.(); return q && q.seen ? { ...q, app: 1, pale: 0, air: 0, foot: 0, low: 1, night: dark, show: 1 } : none(); }
     if (page === 'orbit') { const q = a.globePlace?.(); return q ? { ...q, app: 1, pale: 0, air: 0, foot: 0, low: 0, night: a.gMode?.() === 'ixora' ? 0 : 1, show: 1 } : none(); }
@@ -91,13 +92,13 @@ export class Travel {
   }
   aim(first) {
     // a scene can move its planet a little (the mouse), and the globe can be turned by hand before it is there
-    const l = this.live, S = this.S, v = l.page === 'orbit' && this.app.gv, key = v ? v.lon + ',' + v.lat + ',' + v.zoom : ''; if (!first && !l.scene && key === this.key) return; this.key = key; const g = this.where(l.page); S.cx.t = g.cx; S.cy.t = g.cy; S.lr.t = Math.log(g.r); for (const k of ['app', 'night', 'pale', 'air', 'foot', 'low', 'show']) S[k].t = g[k]; if (g.turn) this.to = quat(g.turn);
+    const l = this.live, S = this.S, v = l.page === 'orbit' && this.app.gv, key = v ? v.lon + ',' + v.lat + ',' + v.zoom : ''; if (!first && !l.scene && key === this.key) return; this.key = key; const g = this.where(l.page); S.cx.t = g.cx; S.cy.t = g.cy; S.lr.t = Math.log(g.r); for (const k of ['app', 'night', 'pale', 'air', 'foot', 'low', 'show']) S[k].t = g[k]; S.floor.t = g.floor ?? this.H * 1.6; pace(S.floor, g.floor ? WAY : .9); if (g.turn) this.to = quat(g.turn);
     // the mark of the launch site stays on the planet when both pages have the same one
     const same = g.pin && this.pin && g.pin.reduce((s, x, i) => s + x * this.pin[i], 0) > .99999; S.pin.t = same || (g.pin && S.pin.x < .02) ? 1 : 0; if (g.pin && S.pin.x < .02) this.pin = g.pin;
   }
   arm(p) {
     p.scene = this.scenes[p.page] || null; if (p.live && p.scene && p.page === 'launches' && !this.app.bodyEl.querySelector('.lring')) p.scene = null; if (p.live && p.scene && p.page === 'explore' && this.app.bodyEl.querySelector('.xwrap')) p.scene = null;
-    const q = PARTS[p.page], root = this.app.bodyEl, wide = this.W >= 900, all = s => (s ? [...root.querySelectorAll(s)].filter(e => e.getClientRects().length) : []), y = wide ? 56 : 40, d = p.items.length ? p.items.concat(p.late) : []; d.forEach(i => i.a.cancel());
+    const q = PARTS[p.page], root = this.app.bodyEl, wide = this.W >= 900, all = s => (s ? [...root.querySelectorAll(s)].filter(e => e.getClientRects().length) : []), y = wide ? 56 : 40, d = p.items.length ? p.items.concat(p.late) : []; d.forEach(i => i.end());
     const late = this.W < 620 && p.page === 'launches' && p.scene ? .24 : 0;   // on a phone the ring comes up through the place where the words will stand
     p.items = all(!wide && q.small || q.rise).slice(0, 16).map((el, i) => item(el, Math.min(.76, .48 + late + i * .025), Math.min(1, .93 + i * .01), y)).concat(all(q.fade).map(el => item(el, .5, 1, 0)));
     p.layers.forEach(o => { o.el.style.transform = o.el.style.transformOrigin = ''; }); const r = this.app.rootEl.getBoundingClientRect(), own = all(q.own); p.late = own.concat(all(q.late)).map(el => item(el, 0, 1, 0));
@@ -107,16 +108,16 @@ export class Travel {
   /** the old page, taken out of the app but still on the screen, below the new one */
   ghost(p) {
     const s = p.shell, g = document.createElement('div'), c = document.createElement('div'), b = document.createElement('div'); g.className = s.cls + ' ghost'; g.style.cssText = s.css; if (s.stage) g.setAttribute('data-stage', ''); g.inert = true;
-    c.className = s.ccls; Object.assign(c.style, { position: 'absolute', left: s.x + 'px', top: s.y + 'px', width: s.w + 'px', height: s.h + 'px' }); b.className = 'body'; b.style.cssText = s.bcss; b.append(...p.roots); c.append(b); g.append(c); this.box.append(g); p.ghost = g;
+    c.className = s.ccls; Object.assign(c.style, { position: 'absolute', margin: 0, left: s.x + 'px', top: s.y + 'px', width: s.w + 'px', height: s.h + 'px' }); b.className = 'body'; b.style.cssText = s.bcss; b.append(...p.roots); c.append(b); g.append(c); this.box.append(g); p.ghost = g;
     s.scroll.forEach(([e, t, x]) => { const el = e === s.body ? b : e; el.scrollTop = t; el.scrollLeft = x; }); if (p.page === 'orbit') this.app.globeAgain?.();
     if (p.page === 'now' && this.S.pin.x > .5) { const m = g.querySelector('.hero>.edge:not(.fz) [data-lit]'); if (m) m.style.visibility = 'hidden'; }   // the launch site's mark goes along on the planet itself
   }
-  drop(p) { this.parts = this.parts.filter(x => x !== p); [...p.items, ...p.late].forEach(i => { try { i.a.cancel(); } catch { /* fine */ } }); const r = p.release; p.release = null; r?.(); p.ghost?.remove(); }
+  drop(p) { this.parts = this.parts.filter(x => x !== p); [...p.items, ...p.late].forEach(i => { try { i.end(); } catch { /* fine */ } }); const r = p.release; p.release = null; r?.(); p.ghost?.remove(); }
 
   // ---- moving
   go() { if (!this.raf && this.on) this.raf = requestAnimationFrame(t => this.tick(t)); }
   tick(now) {
-    this.raf = 0; if (!this.on || !this.sky) return;
+    this.raf = 0; if (!this.on || !this.sky) return; if (this.app.rootEl.classList.contains('dk') !== this.dk) return this.stop();   // day has become night on the way
     try {
       const dt = this.last ? Math.min(.05, (now - this.last) / 1000) : 1 / 60, S = this.S, l = this.live; this.last = now;
       // the page can turn out to be something else than it was when it came: its file has arrived, or you went on inside it
@@ -127,7 +128,7 @@ export class Travel {
       const left = Math.max(Math.abs(S.cx.x - S.cx.t), Math.abs(S.cy.x - Math.exp(S.lr.x) - S.cy.t + Math.exp(S.lr.t)), Math.abs(Math.exp(S.lr.x) - Math.exp(S.lr.t)) * .5), off = Math.acos(Math.min(1, Math.abs(this.turn.q.reduce((s, x, i) => s + x * this.to[i], 0)))) * 2;
       if (!l.landed && left < 4 && off < .012) { l.landed = true; l.since = now; this.app.planetHere?.(l.page); }
       if (l.landed && !l.own.t && !l.scene) { if (!l.late.length) l.own.x = l.own.t = 1; else if (!l.layers.length || now - l.since > PATIENCE) l.own.t = 1; }
-      const R = Math.exp(S.lr.t), calm = all.every(s => { const e = s === S.cx || s === S.cy ? .25 : s === S.lr ? .25 / R : .004; return Math.abs(s.x - s.t) < e && Math.abs(s.v) < e * 8; }), rest = calm && off < .4 / R && Math.hypot(...this.turn.w) < 3 / R;
+      const R = Math.exp(S.lr.t), calm = all.every(s => { const e = s === S.cx || s === S.cy || s === S.floor ? .25 : s === S.lr ? .25 / R : .004; return Math.abs(s.x - s.t) < e && Math.abs(s.v) < e * 8; }), rest = calm && off < .4 / R && Math.hypot(...this.turn.w) < 3 / R;
       for (const p of this.parts.filter(p => !p.live && p.p.x < .004 && p.own.x < .004)) this.drop(p);
       if (rest) { for (const s of all) { s.x = s.t; s.v = 0; } this.turn.q = [...this.to]; this.turn.w = [0, 0, 0]; } if (!rest || !this.still) this.show(); this.still = rest;
       if (this.parts.length === 1 && l.landed && !wait && (l.scene ? rest : calm && l.own.t === 1)) return this.arrive();   // the globe turns by itself: once it is there it need not stand still
@@ -140,7 +141,7 @@ export class Travel {
   show() {
     const S = this.S, r = Math.exp(S.lr.x), at = { cx: S.cx.x, cy: S.cy.x, r }, d = this.dpr, B = mat(this.turn.q); let pin = [0, 0, 0, d];
     if (this.pin && S.pin.x > .01) { const n = [0, 1, 2].map(j => B[j * 3] * this.pin[0] + B[j * 3 + 1] * this.pin[1] + B[j * 3 + 2] * this.pin[2]); pin = [(at.cx + n[0] * r) * d, (at.cy - n[1] * r) * d, S.pin.x * ss(n[2], .02, .12) * S.show.x * (1 - S.pale.x), d]; }
-    this.sky.draw({ dark: this.app.rootEl.classList.contains('dk') ? 1 : 0, planet: [at.cx * d, at.cy * d, r * d, 0], turn: B, pin, show: cl(S.show.x), low: cl(S.low.x), foot: cl(S.foot.x), app: cl(S.app.x), night: cl(S.night.x), pale: cl(S.pale.x), air: cl(S.air.x), sun: this.sun });
+    this.sky.draw({ dark: this.app.rootEl.classList.contains('dk') ? 1 : 0, planet: [at.cx * d, at.cy * d, r * d, 0], turn: B, pin, show: cl(S.show.x), low: cl(S.low.x), foot: cl(S.foot.x), app: cl(S.app.x), night: cl(S.night.x), pale: cl(S.pale.x), air: cl(S.air.x), floor: S.floor.x * d, sun: this.sun });
     const bed = this.app.bedEl; if (bed) this.box.firstChild.style.transform = bed.style.transform;   // the light on the page goes on breathing
     for (const p of this.parts) {
       const x = cl(p.p.x), o = cl(p.own.x); p.items.forEach(i => put(i, x)); p.late.forEach(i => put(i, o)); p.scene?.pass({ p: x, at });
@@ -151,7 +152,7 @@ export class Travel {
   /** the planet has landed and the page has its own: a scene first draws it itself, and only then does this one go */
   arrive() { const l = this.live; if (l.scene) { l.scene.pass(null); let n = 0; const f = () => { this.end = ++n < 3 ? requestAnimationFrame(f) : 0; if (n >= 3) this.finish(); }; this.end = requestAnimationFrame(f); } else this.finish(); }
   finish() {
-    cancelAnimationFrame(this.raf); cancelAnimationFrame(this.end); this.raf = this.end = 0; this.on = false; this.swap = null; for (const p of [...this.parts]) { p.layers.forEach(y => { y.el.style.transform = y.el.style.transformOrigin = ''; }); if (p.live) p.scene?.pass(null); this.drop(p); } this.parts = [];
+    cancelAnimationFrame(this.raf); cancelAnimationFrame(this.end); this.raf = this.end = 0; this.on = false; this.swap = null; for (const p of [...this.parts]) { p.layers.forEach(y => { y.el.style.transform = y.el.style.transformOrigin = ''; }); if (p.live) try { p.scene?.pass(null); } catch (e) { console.error(e); } this.drop(p); } this.parts = [];
     this.app?.rootEl?.classList.remove('on-way'); if (this.box) { this.box.style.display = 'none'; this.box.querySelectorAll('.ghost').forEach(g => g.remove()); } this.sky?.size(1, 1);
   }
   /** at once: the new page as it is, without the rest of the way */

@@ -167,7 +167,7 @@ export function ringScene(cb) {
     /** where the planet stands behind the ring, the launch site you look at on it, and how it is lit there */
     planet() { const r = Math.exp(S.lr.x); return { cx: S.cx.x - S.px.x * 9, cy: S.cy.x + S.py.x * 5, r, turn: facing(dirT, S.nx.x, S.ny.x), pin: !wide && LS[iL] && LS[iL].pad ? dirT : null }; }, ready: () => app.classList.contains('ready'),
     /** @param {{ p: number } | null} v this page while the planet is on its way: drawn now, in step with it; null when it has landed */
-    pass(v) { if (!v && !way) return; way = v; app.classList.toggle('way', !!v); if (v) { if (asleep) return; cancelAnimationFrame(raf); raf = 0; frame(performance.now()); } else { S.in.x = S.in.t = 1; S.in.v = 0; wake(); } },
+    pass(v) { if (!v && !way) return; way = v; if (!v) { S.in.x = S.in.t = 1; S.in.v = 0; } app.classList.toggle('way', !!v); if (asleep) return; cancelAnimationFrame(raf); raf = 0; frame(performance.now()); },   // in the same moment: a page without its planet must not be seen, not even for one picture
     lay, say, go: id => { const i = LS.findIndex(o => o.id === id); if (i >= 0) go(i, { walk: true }); },
     dark(v) { if (v === dark) return; dark = v; S.d.t = v ? 1 : 0; wake(); },
     free() { dead = true; asleep = true; cancelAnimationFrame(raf); clearInterval(tick); ac.abort(); ro.disconnect(); try { stage.free(); } catch { /* fine */ } app.remove(); },

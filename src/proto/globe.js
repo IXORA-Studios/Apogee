@@ -156,13 +156,16 @@ export default {
   gPt(e) { const r = (this.ovEl || e.currentTarget).getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; },
   // nothing chosen: every craft drawn alike, the panel gives the overview
   deselect() { if (this.state.osel === 'none') return; this.setState({ osel: 'none', follow: false, ddOpen: false }); if (this.gv) { this.gv.fly = false; this.gv.touch = performance.now(); } },
-  gBasis() { const r = Math.PI / 180, la = this.gv.lat * r, lo = this.gv.lon * r, C = [Math.cos(la) * Math.cos(lo), Math.cos(la) * Math.sin(lo), Math.sin(la)], E = [-Math.sin(lo), Math.cos(lo), 0], N = [-Math.sin(la) * Math.cos(lo), -Math.sin(la) * Math.sin(lo), Math.cos(la)]; return { E, N, C }; },
+  gBasis(v = this.gv) { const r = Math.PI / 180, la = v.lat * r, lo = v.lon * r, C = [Math.cos(la) * Math.cos(lo), Math.cos(la) * Math.sin(lo), Math.sin(la)], E = [-Math.sin(lo), Math.cos(lo), 0], N = [-Math.sin(la) * Math.cos(lo), -Math.sin(la) * Math.sin(lo), Math.cos(la)]; return { E, N, C }; },
   /** where the globe stands in the window and which side of the Earth looks at you (planet/travel.js) */
   globePlace() {
     const cv = this.gEl, v = this.gv, root = this.rootEl; if (!cv || !cv.isConnected || !v || !root) return null; const a = root.getBoundingClientRect(), b = cv.getBoundingClientRect(), W0 = cv.clientWidth, H0 = cv.clientHeight; if (!W0 || !H0) return null;
     // the first look goes to the chosen craft: the planet comes in already turned to it
     if (v.fly && travel.busy('orbit') && !this.lpSel()) { const o = this.orbObjs().find(o => o.id === this.state.osel); if (o) { const p = this.satPos(o, Date.now()); v.lat = Math.max(-70, Math.min(70, Math.asin(p[2] / Math.hypot(...p)) * 180 / Math.PI)); v.lon = Math.atan2(p[1], p[0]) * 180 / Math.PI; v.fly = false; } }
-    this.pRc = null; const Wv = W0 - this.panelR(), m = this.gMid(W0, H0, Wv), B = this.gBasis(); return { cx: b.left - a.left + m[0], cy: b.top - a.top + m[1], r: Math.min(Wv * (Wv >= 640 ? .36 : .42), H0 * .4) * (v.zoom || 1), turn: [...B.E, ...B.N, ...B.C] };
+    this.pRc = null; const Wv = W0 - this.panelR(), m = this.gMid(W0, H0, Wv), at = B => ({ cx: b.left - a.left + m[0], cy: b.top - a.top + m[1], turn: [...B.E, ...B.N, ...B.C] }), n = this.closeOn && this.closeV;
+    // out of the near view: the same side of the Earth, about as near
+    if (n && n.lon && n.ld) return { ...at(this.gBasis({ lon: n.lon.x, lat: n.lat.x })), r: Math.min(H0 * 3, n.constructor.rFor(n.ld.x, n.H)) };
+    return { ...at(this.gBasis()), r: Math.min(Wv * (Wv >= 640 ? .36 : .42), H0 * .4) * (v.zoom || 1) };
   },
   /** the globe's page is leaving with its canvas still on the screen: draw it once more, since a canvas that is moved can lose its picture */
   globeAgain() { if (!this.gEl || !this.gEl.isConnected || this.closeOn) return; this.gK = ''; this.gLast = 0; this.gFrame(performance.now()); },

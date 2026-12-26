@@ -52,12 +52,12 @@ const EXPECTED_METHODS = [
   ...LOGIC_OWN,
   // routes.js
   'setTitle', 'openPath', 'scrollSnap', 'restoreScroll', 'scrollTop', 'saveTab', 'placeLabel',
-  'tabGo', 'navGo', 'backRet', 'loadExplore', 'loadSearch', 'palOrigin', 'openPal', 'placeDoor',
+  'getSnapshotBeforeUpdate', 'planetHere', 'tabGo', 'navGo', 'backRet', 'loadExplore', 'loadSearch', 'palOrigin', 'openPal', 'placeDoor',
   // globe.js
   'gKick', 'lpSel', 'leaveClose', 'enterRp', 'exitRp', 'lpSetT', 'lpTime', 'orbObjs', 'catFacts', 'catObj',
   'isStarlinkSel', 'pickCat', 'isHidden', 'toggleHide', 'groupDefs', 'groupStats', 'planes',
   'hiddenGroups', 'pickAt', 'satPos', 'inertialPos', 'gUnproj', 'gAim', 'gMid', 'gZoomStep', 'gZoomTo', 'gPt',
-  'deselect', 'gBasis', 'gInit', 'gAux', 'gMode', 'gStart', 'gStop', 'openClose', 'panelR',
+  'deselect', 'gBasis', 'globePlace', 'globeAgain', 'gInit', 'gAux', 'gMode', 'gStart', 'gStop', 'openClose', 'panelR',
   'gFrame', 'swOpts', 'gDrawOverPJ', 'gDrawOver', 'gDrawLaunch', 'lpOd',
   // settings.js
   'fbVals', 'soundVals', 'homeFlow', 'ageOf', 'say', 'enterAmb', 'exitAmb', 'releaseWake',
@@ -65,7 +65,7 @@ const EXPECTED_METHODS = [
   'rel', 'measure', 'shade', 'step', 'swOn', 'wmap', 'swH', 'caustic', 'stepSwitch',
   'barTo', 'scEl', 'stepScroll',
   // planet.js
-  'queueLimb', 'drawOrb', 'drawTopo', 'passGeo', 'compass', 'passLabels', 'skySvg',
+  'limbPlace', 'queueLimb', 'drawOrb', 'drawTopo', 'passGeo', 'compass', 'passLabels', 'skySvg',
   'paintSky', 'drawLimb', 'limbPx',
   // globe-shaders.js
   'gShader', 'gPartVS', 'gPartFS',

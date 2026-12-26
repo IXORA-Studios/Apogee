@@ -1,7 +1,7 @@
 /* Explore's first page: the Gate and the four halls (src/explore/halls). The scene fills the whole window behind the bars;
    the words stand in the haze, on nothing. */
 .ap[data-stage] .body{overflow:visible!important}
-.ap[data-stage] .body>canvas,.ap[data-stage] .xcontent>canvas,.ap[data-stage] .dwp{visibility:hidden}
+.ap[data-stage] .body>canvas,.ap[data-stage] .xcontent>canvas{visibility:hidden}.ap[data-stage] .dwp{opacity:0!important}
 .xh{--g:#157a47;--floor:#141617;--lip:#fff;--sh:36,48,44;--page:#ece9e2;--key:radial-gradient(120% 140% at 30% 18%,#fff,#ece9e2);--l:44px;--b:28px;
   position:absolute;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;background:var(--page);color:var(--ink);font-family:'Red Hat Text',sans-serif}
 .dk .xh{--g:#8ff7bf;--floor:#08090a;--lip:rgba(255,255,255,.16);--sh:0,0,0;--page:#15181a;--key:radial-gradient(120% 140% at 30% 18%,#3b4244,#1f2324)}

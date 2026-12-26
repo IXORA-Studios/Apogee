@@ -16,7 +16,7 @@ export const QV = H + 'in vec2 aP; void main(){ gl_Position = vec4(aP, .99999, 1
 export const SKY = way => H + (way ? '#define WAY\n' : '') + COMMON + `
 uniform sampler2D uTex; uniform vec2 uRes; uniform vec4 uPl; uniform mat3 uB; uniform float uPA; uniform vec4 uPin; uniform float uLow, uFoot; out vec4 o;
 #ifdef WAY
-uniform float uApp, uNight, uPale, uSkyA; uniform vec3 uSun;
+uniform float uApp, uNight, uPale, uSkyA, uFloor; uniform vec3 uSun;
 #endif
 const float PI = 3.14159265;
 void main(){
@@ -30,7 +30,7 @@ void main(){
   // the glow behind the Earth: a thin bright breath at the edge and a wide faint one, stronger toward the light
   { float dd = max(sqrt(r2) - 1., 0.) * uPl.z / uRes.y, side = .72 + .28 * dot(normalize(n + 1e-5), normalize(vec2(-.6, .8))); vec3 gt = mix(vec3(.80,.97,.89), vec3(.93,.90,.99), smoothstep(-.7, .5, -n.x)); if (D < .5) c = mix(c, mix(vec3(1.), gt, .45), (exp(-dd / .022) * .40 + exp(-dd / .10) * .24) * side * uPA); else c += gt * (exp(-dd / .020) * .115 + exp(-dd / .10) * .055) * side * uPA; }
 #ifdef WAY
-  float al = uSkyA; c *= al;
+  float al = uSkyA; c *= al; e *= clamp(uFloor - q.y + .5, 0., 1.);   // on a narrow Now the horizon ends where the tiles begin
 #endif
   if (e > 0.) { vec3 N = normalize(uB * vec3(n, nz)); vec2 uv = vec2(atan(N.y, N.x) / (2. * PI) + .5, .5 - asin(clamp(N.z, -1., 1.)) / PI), tx = vec2(1. / 2048., 1. / 1024.);
     float lat = asin(clamp(N.z, -1., 1.)), lon = atan(N.y, N.x), sl = sin(lat), cla = cos(lat), cl = max(cla, .06); vec3 E = vec3(-sin(lon), cos(lon), 0.), Nn = vec3(-sl * cos(lon), -sl * sin(lon), cla);
@@ -113,6 +113,6 @@ export class Sky {
   size(w, h) { if (this.cv.width !== w || this.cv.height !== h) { this.cv.width = w; this.cv.height = h; } }
   draw(f) {
     if (!this.ready()) return; const gl = this.gl, u = this.pr.u, W = this.cv.width, Hh = this.cv.height; gl.viewport(0, 0, W, Hh); gl.disable(gl.BLEND); gl.useProgram(this.pr.p); gl.bindVertexArray(this.v); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.t); gl.uniform1i(u.uTex, 0);
-    gl.uniform1f(u.uDark, f.dark); gl.uniform2f(u.uRes, W, Hh); gl.uniform4fv(u.uPl, f.planet); gl.uniformMatrix3fv(u.uB, false, f.turn); gl.uniform1f(u.uPA, f.show); gl.uniform4fv(u.uPin, f.pin); gl.uniform1f(u.uLow, f.low); gl.uniform1f(u.uFoot, f.foot); gl.uniform1f(u.uApp, f.app); gl.uniform1f(u.uNight, f.night); gl.uniform1f(u.uPale, f.pale); gl.uniform1f(u.uSkyA, f.air); gl.uniform3fv(u.uSun, f.sun); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.uniform1f(u.uDark, f.dark); gl.uniform2f(u.uRes, W, Hh); gl.uniform4fv(u.uPl, f.planet); gl.uniformMatrix3fv(u.uB, false, f.turn); gl.uniform1f(u.uPA, f.show); gl.uniform4fv(u.uPin, f.pin); gl.uniform1f(u.uLow, f.low); gl.uniform1f(u.uFoot, f.foot); gl.uniform1f(u.uApp, f.app); gl.uniform1f(u.uNight, f.night); gl.uniform1f(u.uPale, f.pale); gl.uniform1f(u.uSkyA, f.air); gl.uniform1f(u.uFloor, f.floor); gl.uniform3fv(u.uSun, f.sun); gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 }
