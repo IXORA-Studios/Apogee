@@ -5,8 +5,9 @@ Every sound here is IXORA's own. It was designed and approved on the IXORA sound
 | Folder | What | When it downloads |
 |---|---|---|
 | `launch/score.mp3` | Listen to Launch: the Stage 0 sequence with Precision gears, plus the score 2c·2. T−0 sits at 12.2 s. | When Listen to Launch is armed |
-| `launch/seq.mp3` | The same sequence with no music (the "Machines only" setting). T−0 sits at 12.2 s. | When armed in that mode |
 | `launch/ign.mp3` | Ignition only: turbopumps, ba-thump and the roar, for the liftoff of a watched launch. T−0 sits at 3.2 s. | At that liftoff |
+
+The version without music (`launch/seq.mp3`) and its setting were taken out on 26 Dec 2026; the file is in the git history.
 
 ## Made live, not from files
 

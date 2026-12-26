@@ -2,17 +2,17 @@
 // Every sound is IXORA's own: the interface and event cues are the brand's eight synthesized cues (made here, no files);
 // Listen to Launch is the IXORA score (public/sound/launch/, see its README).
 // Rules: nothing plays before the first tap (browser rule); the context sleeps 2.5 s after the last sound;
-// interface and events follow the phone's silent switch (iOS "ambient" session); Listen to Launch may play
-// through it for that launch only, if the setting allows. Launch audio is downloaded only when it is needed.
+// interface and events follow the phone's silent switch (iOS "ambient" session); Listen to Launch, which someone asked
+// for, plays through it for that launch only. Launch audio is downloaded only when it is needed.
+// There are two choices, on or off and how loud (Sam, 26 Dec 2026: "you're offering too much"); the rest is decided here.
 import { launchById, onLaunches, scrubOf } from '../sky/launches';
 
 export type Ui = 'press' | 'release' | 'on' | 'off' | 'tick' | 'open' | 'close' | 'confirm' | 'alert' | 'error';
 export type Sting = 'spool' | 'seal' | 'power' | 'scan' | 'go' | 'lift' | 'whoosh' | 'glint';
-export type Hover = 'hum' | 'glass' | 'breath' | 'off';
-export interface SoundSettings { on: boolean; level: 0 | 1 | 2; ui: boolean; events: boolean; launch: boolean; launchMode: 'score' | 'seq'; silent: boolean; mono: boolean; haptics: boolean; hover: Hover }
+export interface SoundSettings { on: boolean; level: 0 | 1 | 2 }
 
 const KEY = 'apogee.sound';
-const DEF: SoundSettings = { on: true, level: 1, ui: true, events: true, launch: false, launchMode: 'score', silent: true, mono: false, haptics: true, hover: 'hum' };
+const DEF: SoundSettings = { on: true, level: 1 };
 const LEVEL = [.42, .7, 1];
 // The IXORA cue set (brand guidelines, Gestures & feedback board): eight cues, one meaning each, made live from tones, so
 // nothing downloads. Each has its haptic pattern (crisp taps, never a long buzz).
@@ -21,32 +21,26 @@ export const CUE_HAPTIC: Record<Cue, number[]> = { tick: [8], press: [12], on: [
 // what the app's moments say: interface (on the interface bus) and events (on the events bus); null is silence
 const UI_CUE: Record<Ui, Cue | null> = { press: 'press', release: null, on: 'on', off: 'off', tick: 'tick', open: null, close: null, confirm: 'done', alert: 'warn', error: 'err' };
 const STING_CUE: Record<Sting, Cue | null> = { spool: 'note', go: 'note', power: 'note', seal: 'done', glint: 'done', scan: 'tick', lift: 'lift', whoosh: null };
-// where liftoff (T−0) sits in each launch file: the score and the machines start 12.2 s before it; ignition-only 3.2 s before
-export const LAUNCH_T0 = { score: 12.2, seq: 12.2, ign: 3.2 } as const;
+// where liftoff (T−0) sits in each launch file: the score starts 12.2 s before it; ignition-only 3.2 s before
+export const LAUNCH_T0 = { score: 12.2, ign: 3.2 } as const;
+const SCORE = 'launch/score.mp3';
 
 let S: SoundSettings = load();
 const subs = new Set<() => void>();
-function load(): SoundSettings { try { return { ...DEF, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return { ...DEF }; } }
-export const settings = () => S;
-function anyAudioOn(): boolean {
-  return S.on && (S.ui || S.events || S.launch);
+function load(): SoundSettings {
+  try {
+    const o = JSON.parse(localStorage.getItem(KEY) || '{}');
+    // from when there were more switches: someone who had turned off both the interface and the events wants quiet
+    return { on: o.on !== false && !(o.ui === false && o.events === false), level: [0, 1, 2].includes(o.level) ? o.level : DEF.level };
+  } catch { return { ...DEF }; }
 }
+export const settings = () => S;
 export function setSettings(p: Partial<SoundSettings>) {
-  const prevMode = S.launchMode;
   S = { ...S, ...p }; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* private mode: keep it for this visit */ }
   applyBus();
-  if (p.launchMode && p.launchMode !== prevMode) {
-    releaseBuffer('launch/' + prevMode + '.mp3');
-    if (L.armed) {
-      L.mode = S.launchMode;
-      if (L.src) stopSrc();
-      scheduleListen();
-    }
-  }
-  if (!S.on || !S.launch) listenStop();
-  if (!S.on || !S.events) { replayIgnitionStop(); releaseBuffer('launch/ign.mp3'); }
+  if (!S.on) { listenStop(); replayIgnitionStop(); releaseBuffer('launch/ign.mp3'); }
   subs.forEach(f => f());
-  if (!anyAudioOn()) {
+  if (!S.on) {
     clearTimeout(sleepT);
     awakeUntil = 0;
     if (ac && ac.state === 'running') ac.suspend().catch(() => {});
@@ -57,7 +51,7 @@ export const firstSoundSeen = () => { try { return localStorage.getItem(KEY + '.
 export const markFirstSound = () => { try { localStorage.setItem(KEY + '.seen', '1'); } catch { /* fine */ } };
 
 // ---------- the context and its buses ----------
-let ac: AudioContext | null = null, master: GainNode, mono: GainNode, ui: GainNode, ev: GainNode, launch: GainNode, pv: GainNode;
+let ac: AudioContext | null = null, master: GainNode, ui: GainNode, ev: GainNode, launch: GainNode;
 const base = (() => { try { return new URL('sound/', document.baseURI).href; } catch { return 'sound/'; } })();
 const bufs = new Map<string, AudioBuffer>(), loading = new Map<string, Promise<AudioBuffer | null>>();
 const MAX_FETCH_TRIES = 3;
@@ -85,9 +79,8 @@ function setSession(t: 'ambient' | 'playback') { const s = session(); if (s && s
 function build() {
   const C = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)({ latencyHint: 'interactive' });
   const lim = C.createDynamicsCompressor(); lim.threshold.value = -6; lim.knee.value = 3; lim.ratio.value = 12; lim.attack.value = .003; lim.release.value = .2;
-  master = C.createGain(); mono = C.createGain(); master.connect(mono); mono.connect(lim); lim.connect(C.destination);
+  master = C.createGain(); master.connect(lim); lim.connect(C.destination);
   ui = C.createGain(); ev = C.createGain(); launch = C.createGain(); [ui, ev, launch].forEach(g => g.connect(master));
-  pv = C.createGain(); pv.connect(mono);   // previews from Settings: heard even with a tier switched off
   ac = C; vIn = {}; applyBus();
 }
 // the board's voice: every cue goes through one soft lowpass with a short echo, into the bus it belongs to
@@ -122,9 +115,7 @@ function voice(k: Cue, bus: GainNode, key: string, gain = 1) {
 function applyBus() {
   if (!ac) return;
   master.gain.value = S.on ? LEVEL[S.level] : 0;
-  // mono: the master is summed to one channel, then the speakers get it on both sides
-  mono.channelCount = S.mono ? 1 : 2; mono.channelCountMode = 'explicit'; mono.channelInterpretation = 'speakers';
-  ui.gain.value = S.ui ? .34 : 0; ev.gain.value = S.events ? .8 : 0; launch.gain.value = S.launch ? 1 : 0;
+  ui.gain.value = .34; ev.gain.value = .8; launch.gain.value = 1;
 }
 function wake(): AudioContext | null {
   if (!ac) build();
@@ -141,7 +132,7 @@ function sleepSoon() {
 }
 // for procedural voices (the globe's sand): the events bus, if events may play now, kept awake for `sec`
 export function eventsHost(sec: number): { C: AudioContext; bus: GainNode } | null {
-  if (!ac || !S.on || !S.events || document.hidden) return null;
+  if (!ac || !S.on || document.hidden) return null;
   awakeUntil = Math.max(awakeUntil, performance.now() + sec * 1000); wake(); return { C: ac, bus: ev };
 }
 function recordFetchFail(path: string) {
@@ -188,9 +179,9 @@ function play(b: AudioBuffer, bus: GainNode, gain = 1, o: { at?: number; off?: n
 // ---------- the interface tier (Thrown Bolt) ----------
 const lastUi: Record<string, number> = {}; let tickN = 0, tickRate = 0, tickAt = 0;
 export function uiSound(e: Ui) {
-  // haptics have their own switch: they follow the moment, not the sound (switches and detents tap for themselves)
+  // a tap in the hand goes with the moment (switches and detents tap for themselves)
   if ((e === 'confirm' || e === 'alert' || e === 'error') && UI_CUE[e]) haptic(CUE_HAPTIC[UI_CUE[e]!]);
-  if (!S.on || !S.ui || !ac) return;   // never creates the context by itself: only a real tap does (see unlock)
+  if (!S.on || !ac) return;   // never creates the context by itself: only a real tap does (see unlock)
   const now = performance.now();
   if (now - (lastUi[e] || 0) < (e === 'tick' ? 25 : 40)) return; lastUi[e] = now;
   let g = 1;
@@ -202,29 +193,18 @@ export function uiSound(e: Ui) {
 const firstFns = new Set<() => void>();
 
 // ---------- hover: a very soft voice when the pointer finds something to press (mouse and trackpad only) ----------
-// Made here, not from a file: a low hum (default), a glass ping or a breath of air. On the interface bus, so it follows
-// the Interface switch, the level and the silent switch; never creates the audio context by itself; at most one every 90 ms.
-let lastHover = 0, noiseBuf: AudioBuffer | null = null;
-export function hoverSound(kind?: Hover, preview = false) {
-  const k = kind || S.hover; if (k === 'off') return;
-  if (!preview && (!S.on || !S.ui || !ac || document.hidden)) return;
-  const now = performance.now(); if (!preview && now - lastHover < 90) return; lastHover = now;
-  const C = wake(); if (!C) return; if (preview) pv.gain.value = LEVEL[S.level] * .34;
-  const t = C.currentTime + .005, out = C.createGain(), lp = C.createBiquadFilter(), det = (Math.random() * 16 - 8) / 1200;
-  out.gain.setValueAtTime(0, t); lp.connect(out); out.connect(preview ? pv : ui);
-  let dur = .2; const srcs: AudioScheduledSourceNode[] = [];
-  const osc = (type: OscillatorType, f: number, g: number) => { const o = C.createOscillator(), a = C.createGain(); o.type = type; o.frequency.value = f * Math.pow(2, det); a.gain.value = g; o.connect(a); a.connect(lp); srcs.push(o); };
-  if (k === 'hum') { // a low, round swell: fundamental and octave, darkened
-    lp.type = 'lowpass'; lp.frequency.value = 650; osc('sine', 110, 1); osc('sine', 220, .32); osc('triangle', 330, .06);
-    out.gain.linearRampToValueAtTime(.2, t + .045); out.gain.exponentialRampToValueAtTime(.0005, t + .2); dur = .22;
-  } else if (k === 'glass') { // a small, high ping with a fifth above it
-    lp.type = 'lowpass'; lp.frequency.value = 2600; osc('triangle', 880, .7); osc('sine', 1320, .25);
-    out.gain.linearRampToValueAtTime(.07, t + .008); out.gain.exponentialRampToValueAtTime(.0005, t + .16); dur = .18;
-  } else { // breath: filtered air
-    if (!noiseBuf) { noiseBuf = C.createBuffer(1, Math.round(C.sampleRate * .3), C.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
-    const n = C.createBufferSource(); n.buffer = noiseBuf; lp.type = 'bandpass'; lp.frequency.value = 1100; lp.Q.value = .9; n.connect(lp); srcs.push(n);
-    out.gain.linearRampToValueAtTime(.16, t + .05); out.gain.exponentialRampToValueAtTime(.0005, t + .17); dur = .19;
-  }
+// Made here, not from a file: a low, round hum. On the interface bus, so it follows the level and the silent switch;
+// never creates the audio context by itself; at most one every 90 ms.
+let lastHover = 0;
+export function hoverSound() {
+  if (!S.on || !ac || document.hidden) return;
+  const now = performance.now(); if (now - lastHover < 90) return; lastHover = now;
+  const C = wake(); if (!C) return;
+  const t = C.currentTime + .005, dur = .22, out = C.createGain(), lp = C.createBiquadFilter(), det = (Math.random() * 16 - 8) / 1200, srcs: OscillatorNode[] = [];
+  // the fundamental, its octave and a trace of the twelfth, darkened
+  lp.type = 'lowpass'; lp.frequency.value = 650; lp.connect(out); out.connect(ui);
+  for (const [type, f, g] of [['sine', 110, 1], ['sine', 220, .32], ['triangle', 330, .06]] as const) { const o = C.createOscillator(), a = C.createGain(); o.type = type; o.frequency.value = f * Math.pow(2, det); a.gain.value = g; o.connect(a); a.connect(lp); srcs.push(o); }
+  out.gain.setValueAtTime(0, t); out.gain.linearRampToValueAtTime(.2, t + .045); out.gain.exponentialRampToValueAtTime(.0005, t + .2);
   active++; srcs.forEach(x => { x.start(t); x.stop(t + dur); });
   srcs[0].onended = () => { active--; out.disconnect(); if (active <= 0) sleepSoon(); };
 }
@@ -232,15 +212,15 @@ const HOVER_SEL = 'button, a[href], [role="button"], [role="option"], [role="tab
 export function onFirstSound(fn: () => void) { firstFns.add(fn); return () => firstFns.delete(fn); }
 export function sting(k: Sting) {
   const hc = STING_CUE[k]; if (hc && !document.hidden) haptic(CUE_HAPTIC[hc]);
-  if (!S.on || !S.events || !ac || document.hidden) return;
+  if (!S.on || !ac || document.hidden) return;
   const c = STING_CUE[k]; if (!c) return;
   voice(c, ev, 'ev');
 }
 // the liftoff moment for a watched launch when Listen to Launch is off: the approved ignition, eased out after the first seconds
 export function liftoffHero(t0: number) {
-  if (!S.on || !S.events || !ac || document.hidden || L.armed || isSaveData()) return;
+  if (!S.on || !ac || document.hidden || L.armed || isSaveData()) return;
   get('launch/ign.mp3').then(b => {
-    if (!b || !ac || !S.on || !S.events || L.armed) return; wake();
+    if (!b || !ac || !S.on || L.armed) return; wake();
     const off = LAUNCH_T0.ign + (Date.now() - t0) / 1000; if (off > 12 || off < 0) return;
     const played = play(b, ev, .9, { off, fadeAt: ac.currentTime + Math.max(0, 9 - off) });
     played.s.addEventListener('ended', () => { if (!rpIgn) releaseBuffer('launch/ign.mp3'); });
@@ -250,10 +230,10 @@ export function liftoffHero(t0: number) {
 let rpIgn: { s: AudioBufferSourceNode; g: GainNode } | null = null;
 export function replayIgnition(tPlus: number) {
   replayIgnitionStop();
-  if (!S.on || !S.events || document.hidden || L.armed || isSaveData() || !wake()) return;
+  if (!S.on || document.hidden || L.armed || isSaveData() || !wake()) return;
   const off = LAUNCH_T0.ign + tPlus; if (off < 0 || off > 10) return;
   get('launch/ign.mp3').then(b => {
-    if (!b || !ac || rpIgn || !S.on || !S.events || L.armed) return; wake();
+    if (!b || !ac || rpIgn || !S.on || L.armed) return; wake();
     rpIgn = play(b, ev, .9, { off, fadeAt: ac.currentTime + Math.max(0, 8 - off) });
     rpIgn.s.addEventListener('ended', () => { rpIgn = null; releaseBuffer('launch/ign.mp3'); });
   });
@@ -263,19 +243,7 @@ export function replayIgnitionStop() {
   const t = ac.currentTime; g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + .35); try { s.stop(t + .4); } catch { /* already stopped */ }
   releaseBuffer('launch/ign.mp3');
 }
-export function haptic(ms: number | number[]) { if (S.haptics && navigator.vibrate) { try { navigator.vibrate(ms); } catch { /* not allowed here */ } } }
-export async function preview(what: 'ui' | 'events' | 'launch') {
-  if (!wake()) return; pv.gain.value = LEVEL[S.level];
-  if (what === 'ui') { voice('press', pv, 'pv', .34); return; }
-  if (what === 'events') { voice('note', pv, 'pv', .8); return; }
-  const path = 'launch/' + S.launchMode + '.mp3';
-  const b = await get(path);
-  if (b && ac) {
-    const played = play(b, pv, .9, { off: 9.5, fadeAt: ac.currentTime + 3 });   // the turbopumps, ba-thump and the first of the roar
-    played.s.addEventListener('ended', () => { if (!L.armed || L.mode !== S.launchMode) releaseBuffer(path); });
-  }
-}
-
+export function haptic(ms: number | number[]) { if (S.on && navigator.vibrate) { try { navigator.vibrate(ms); } catch { /* not allowed here */ } } }
 // ---------- Listen to Launch: the approved launch on the real clock ----------
 // file time LAUNCH_T0 = the launch's T−0. Re-timed when the launch moves; stops on a hold or a scrub; stops when the webcast opens.
 const DONE_STATUS = new Set(['Success', 'Failure', 'Partial Failure']);
@@ -284,13 +252,13 @@ const DL_LEAD_MS = 600e3;
 const WAKE_LEAD_MS = 600e3;
 export type ListenState = { t0: number; status: string | null; scrub?: boolean | object | null };
 interface Listen {
-  armed: boolean; awake: boolean; id: string; t0: number; origT0: number; mode: 'score' | 'seq';
+  armed: boolean; awake: boolean; id: string; t0: number; origT0: number;
   knownScrub: string | null;
   src: { s: AudioBufferSourceNode; g: GainNode } | null; startedFor: number;
   timer: number; dlTimer: number; wakeTimer: number;
   get?: () => ListenState | null;
 }
-const L: Listen = { armed: false, awake: false, id: '', t0: 0, origT0: 0, mode: 'score', knownScrub: null, src: null, startedFor: 0, timer: 0, dlTimer: 0, wakeTimer: 0 };
+const L: Listen = { armed: false, awake: false, id: '', t0: 0, origT0: 0, knownScrub: null, src: null, startedFor: 0, timer: 0, dlTimer: 0, wakeTimer: 0 };
 export const listening = () => (L.armed ? { id: L.id, t0: L.t0, playing: !!L.src } : null);
 function clearListenTimers() {
   if (L.timer) { clearInterval(L.timer); L.timer = 0; }
@@ -335,7 +303,7 @@ function checkListen(): 'ok' | 'retimed' | 'hold' | 'stopped' {
 function enterAwake() {
   if (!L.armed) return;
   L.awake = true;
-  if (S.silent) setSession('playback');
+  setSession('playback');
   wake();
   if (!L.timer) L.timer = window.setInterval(listenTick, 500);
   listenTick();
@@ -345,7 +313,7 @@ function scheduleListen() {
   clearListenTimers();
   const st = checkListen();
   if (st !== 'ok') return;
-  const nowMs = Date.now(), path = 'launch/' + L.mode + '.mp3';
+  const nowMs = Date.now(), path = SCORE;
   const dlAt = L.t0 - DL_LEAD_MS;
   if (!bufs.has(path)) {
     if (nowMs >= dlAt || isUnmetered()) {
@@ -354,7 +322,7 @@ function scheduleListen() {
       L.dlTimer = window.setTimeout(() => {
         L.dlTimer = 0;
         if (!L.armed || checkListen() !== 'ok') return;
-        get('launch/' + L.mode + '.mp3');
+        get(SCORE);
       }, Math.min(dlAt - nowMs, 2147483647));
     }
   }
@@ -376,11 +344,11 @@ export function listenStart(id: string, look: () => ListenState | null) {
   wake(); if (!ac) return false;
   const now = look();
   if (!now || !isFinite(now.t0) || (now.status && DONE_STATUS.has(now.status))) { sleepSoon(); return false; }
-  const lead = LAUNCH_T0[S.launchMode], len = 46 - lead;
+  const lead = LAUNCH_T0.score, len = 46 - lead;
   if (Date.now() > now.t0 + len * 1000) { sleepSoon(); return false; }
   listenStop(true);
-  failInfo.delete('launch/' + S.launchMode + '.mp3');
-  Object.assign(L, { armed: true, awake: false, id, t0: now.t0, origT0: now.t0, mode: S.launchMode, knownScrub: scrubKey(id, now), src: null, startedFor: 0, timer: 0, dlTimer: 0, wakeTimer: 0, get: look });
+  failInfo.delete(SCORE);
+  Object.assign(L, { armed: true, awake: false, id, t0: now.t0, origT0: now.t0, knownScrub: scrubKey(id, now), src: null, startedFor: 0, timer: 0, dlTimer: 0, wakeTimer: 0, get: look });
   scheduleListen();
   subs.forEach(f => f());
   return true;
@@ -388,10 +356,10 @@ export function listenStart(id: string, look: () => ListenState | null) {
 function listenTick() {
   if (!L.armed || !ac) return;
   if (checkListen() !== 'ok') return;
-  const lead = LAUNCH_T0[L.mode], start = L.t0 - lead * 1000, now = Date.now();
+  const lead = LAUNCH_T0.score, start = L.t0 - lead * 1000, now = Date.now();
   if (now > L.t0 + (46 - lead) * 1000) return listenStop();
   if (!L.src && now >= start - 1500) {
-    const path = 'launch/' + L.mode + '.mp3';
+    const path = SCORE;
     const b = bufs.get(path); if (!b) { get(path); return; }
     wake(); const off = Math.max(0, (now - start) / 1000), at = ac.currentTime + Math.max(0, (start - now) / 1000);
     if (off >= b.duration - .5) return listenStop();
@@ -404,9 +372,8 @@ function listenTick() {
 function stopSrc() { if (!L.src || !ac) return; const { s, g } = L.src; L.src = null; const t = ac.currentTime; g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + .6); try { s.stop(t + .65); } catch { /* already stopped */ } subs.forEach(f => f()); }
 export function listenStop(quiet = false) {
   if (!L.armed && !L.src) return;
-  const mode = L.mode;
   clearListenTimers(); stopSrc(); L.armed = false; L.awake = false; L.id = ''; L.knownScrub = null; L.get = undefined;
-  releaseBuffer('launch/' + mode + '.mp3');
+  releaseBuffer(SCORE);
   setSession('ambient'); sleepSoon();
   if (!quiet) subs.forEach(f => f());
 }
@@ -427,7 +394,7 @@ function target(e: Event): Element | null {
 }
 export function installSound() {
   setSession('ambient');
-  const unlock = () => { if (!anyAudioOn()) return; if (!ac) build(); else wake(); };
+  const unlock = () => { if (!S.on) return; if (!ac) build(); else wake(); };
   const onDown = (e: PointerEvent) => {
     unlock(); if (e.button !== 0) return;
     const el = target(e); pressed = el; if (!el) return;
@@ -441,7 +408,7 @@ export function installSound() {
   const onOver = (e: PointerEvent) => {
     if (e.pointerType !== 'mouse') return;
     const el = (e.target as Element | null)?.closest?.(HOVER_SEL) || null; if (el === hoverEl) return; hoverEl = el;
-    if (!el || performance.now() - scrollAt < 220 || (el as HTMLButtonElement).disabled || el.getAttribute('aria-disabled') === 'true' || el.closest('[data-hum="off"]')) return;
+    if (!el || performance.now() - scrollAt < 220 || (el as HTMLButtonElement).disabled || el.getAttribute('aria-disabled') === 'true') return;
     hoverSound();
   };
   const onKeyDown = (e: KeyboardEvent) => {
@@ -451,7 +418,7 @@ export function installSound() {
   const onKeyUp = (e: KeyboardEvent) => { if ((e.key === 'Enter' || e.key === ' ') && target(e) && !(target(e)!.getAttribute('data-snd'))) uiSound('release'); };
   // iOS can leave a context silent after the app was in the background: rebuild it on return if it will not run
   const onVis = () => {
-    if (document.hidden || !ac || !anyAudioOn()) return;
+    if (document.hidden || !ac || !S.on) return;
     if (ac.state !== 'running' && !L.awake && active <= 0) return;
     const C = ac; C.resume().catch(() => {}).finally(() => { setTimeout(() => { if (ac === C && C.state !== 'running' && !L.src) { try { C.close(); } catch { /* fine */ } ac = null; } }, 400); });
   };

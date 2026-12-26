@@ -175,8 +175,8 @@
 .xcw{height:38px;display:flex;align-items:center;margin-bottom:7px;color:var(--ink);max-width:100%;overflow:hidden}
 .xcw .xlogo{max-width:100%}
 .xmono{font-size:12px;letter-spacing:.08em;font-weight:600;color:var(--ink2)}
-.xplate{color:var(--ink);margin:2px 0 14px;max-width:100%;overflow:hidden}
-.xplate .xlogo{max-width:min(100%,320px)}
+.xlplate{color:var(--ink);margin:2px 0 14px;max-width:100%;overflow:hidden}
+.xlplate .xlogo{max-width:min(100%,320px)}
 .xeye .xeyl{display:inline-flex;align-items:center;border:0;background:none;padding:0;margin:0 2px 0 0;color:var(--ink);cursor:pointer;height:16px}
 .xeye .xeyl:hover{opacity:.75}
 .xeye>span[aria-hidden]{opacity:.5}
@@ -185,4 +185,3 @@
 .xpf .xpr{width:36px;height:36px;border-radius:18px;display:grid;place-items:center;color:var(--ink2);flex:none}
 .xpf:hover .xpr,.xpf:focus-visible .xpr{color:var(--ink)}
 .xmorep{align-self:flex-start;margin-top:4px}
-.hvrow{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 2px}
