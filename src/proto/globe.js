@@ -10,6 +10,7 @@ import { globeSand, globeSandSteer, globeSandStop } from '../sound/sand';
 import { replayIgnition, replayIgnitionStop } from '../sound/engine';
 import { P as exP } from '../explore/links.js';
 import { travel } from '../planet/travel.js';
+import { reportBug } from '../report';
 
 export default {
   gKick() { if (this.gTo && this.gLoop) { clearTimeout(this.gTo); this.gTo = 0; this.graf = requestAnimationFrame(this.gLoop); } if (this.closeV && this.closeV.alive) this.closeV.kick(); },
@@ -253,9 +254,14 @@ export default {
           overKey: () => [this.state.osel, this.state.shell, this.rootEl.className, (this.hiddenGroups() || []).join(',')].join('|'),
           swarm: () => { const cat = catalog(); return cat ? { cat, o: this.swOpts(Date.now(), !this.rootEl.classList.contains('dk'), 1) } : null; },
           onLeave: s2 => { st.classList.remove('gc-on'); v.lon = s2.lon; v.lat = s2.lat; v.zoom = v.zt = Math.max(1, Math.min(6, s2.R / (this.gBase || s2.R))); v.za = null; v.fly = false; v.touch = performance.now(); v.hold = !!this.lpSel(); this.closeOn = false; this.setState({ closeOn: false }); this.gK = ''; this.gKick(); },
+          lite: this.closeLost || 0,
+          // the device took the view's graphics memory away: open it again, lighter. After two tries stay on the globe
+          lost: s2 => { const cv = this.closeV; this.closeV = null; try { delete window.__apogeeClose; } catch (e) {} this.closeOn = false; st.classList.remove('gc-on'); this.setState({ closeOn: false }); try { cv && cv.dispose(); } catch (e) {} reportBug(new Error('near view: the device took the graphics memory away'), 'near view'); this.closeLost = (this.closeLost || 0) + 1;
+            const again = () => { if (document.hidden) { document.addEventListener('visibilitychange', again, { once: true }); return; } if ((this.state.tab || 'now') === 'orbit') this.openClose(s2.focus ? { ship: true, target: s2.target } : {}); };
+            if (this.closeLost > 2) this.say('This device has too little graphics memory for the close view right now'); else setTimeout(again, 700); },
           done: () => { if (this.closeV) { const cv = this.closeV; this.closeV = null; try { cv.dispose(); } catch (e) {} try { if (window.__apogeeClose === cv) delete window.__apogeeClose; } catch (e) {} } },
         };
-        if (!this.gGL || !this.img_day) this.gAux(this.gGL, 'day');
+        if (this.gMode() === 'earth' && !this.img_day) this.gAux(this.gGL, 'day');
         this.closeV = new C.CloseView(st, api); this.closeV.open(from, how); try { window.__apogeeClose = this.closeV; } catch (e2) {}
       } catch (e) { console.warn(e); this.closeOn = false; this.setState({ closeOn: false }); st.classList.remove('gc-on'); }
     };

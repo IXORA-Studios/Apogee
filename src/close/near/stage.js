@@ -51,10 +51,10 @@ export class NearStage {
   /** opt: { base: where the models are, small: a phone or little memory, wake(): called when something has arrived } */
   constructor(gl, opt) {
     this.gl = gl; this.o = opt; if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) throw new Error('no high range pictures here'); gl.getExtension('OES_texture_float_linear');
-    this.eng = new Engines3D(gl); this.body = new Body(gl); this.ship = new Ship(gl); this.flame = new Flame(gl, this.eng); this.air = new Air(gl, this.flame); this.comp = program(gl, FULL, COMP, 'near picture'); this.glow = program(gl, FULL, GLOW, 'glow');
+    this.eng = new Engines3D(gl); this.body = new Body(gl); this.ship = new Ship(gl, opt.small); this.flame = new Flame(gl, this.eng); this.air = new Air(gl, this.flame); this.comp = program(gl, FULL, COMP, 'near picture'); this.glow = program(gl, FULL, GLOW, 'glow');
     this.progs = [this.eng.p, this.eng.d, this.body.p, this.body.d, this.ship.p, this.ship.d, this.flame.j, this.flame.p, this.air.p, this.comp, this.glow];
     this.none = gl.createVertexArray(); this.noise = noise3(gl); this.smoke = new Smoke(gl, this.noise); this.progs.push(this.smoke.p); this.SM = opt.small ? 1024 : 1536; this.sd = tex(gl, this.SM, this.SM, gl.DEPTH_COMPONENT24); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE); this.sf = fbo(gl, null, this.sd); gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    this.samples = Math.min(4, gl.getParameter(gl.MAX_SAMPLES)); this.RT = new Map(); this.q = opt.small ? 1 : 0; this.avg = 16; this.hold = 0;
+    this.samples = Math.min(opt.small ? 2 : 4, gl.getParameter(gl.MAX_SAMPLES)); this.RT = new Map(); this.q = opt.lite ? 3 : opt.small ? 1 : 0; this.avg = 16; this.hold = 0;
     // where the engines sit: the ship's as its file says, the booster's from the layout table
     this.set = { boost: ENGINES.superHeavy.rings.flatMap((r, k) => Array.from({ length: r.n }, (_, i) => { const a = r.a + i * 2 * Math.PI / r.n; return { k: 'sea_level', x: Math.cos(a) * r.r, z: Math.sin(a) * r.r, y: [0, .3, .5][k], turn: -a + [0, 1.2, 2.3][k], ring: k }; })) };
     this.start();
@@ -64,7 +64,7 @@ export class NearStage {
     try {
       await this.compiled(); if (this.gone) return; this.progs.forEach(p => p.link());
       this.body.add('booster', buildBooster(true)); FINS.forEach((d, i) => this.body.add('fin' + i, buildFin(d)));
-      await Promise.all([this.eng.load('sea_level', b, this.o.small), this.eng.load('vacuum', b, this.o.small), this.eng.mark(b)]); if (this.gone) return; this.engOk = true; wake();
+      await this.eng.mark(b); await this.eng.load('sea_level', b, this.o.small); await this.eng.load('vacuum', b, this.o.small); if (this.gone) return; this.engOk = true; wake();
       await this.ship.load(b); if (this.gone) return; const E = this.ship.j.engines, O = [0, 2, 1, 3, 4, 5];   // in the order of the layout table (engines.js)
       this.order = O; this.set.ship = O.map((n, i) => { const e = E[n]; return { k: e.kind, x: e.at[0], z: e.at[2], y: e.at[1], turn: e.turn * Math.PI / 180, ring: i < 3 ? 0 : 1 }; });
       this.shipIn = true; wake();
@@ -96,7 +96,7 @@ export class NearStage {
    */
   draw(who, S, q, c) {
     const gl = this.gl, m = 6371000, L = d => [V.dot(d, S.X), V.dot(d, S.Y), V.dot(d, S.Z)], o = V.sub(S.p, c.eye).map(x => x * m), cam = L(V.mul(o, -1)), a = new Float64Array([...S.X, 0, ...S.Y, 0, ...S.Z, 0, ...o, 1]), VP = mul(c.VP, a), IVP = M.inv(VP), ship = who === 'ship', H = ship ? 52.2 : 72.3, lv = LEVEL[this.q];
-    const [vx, vy, vw, vh] = c.vp, sc = lv.s * Math.min(1, Math.sqrt((this.o.small ? 1.5e6 : 2.9e6) / (vw * vh))), t = this.target(Math.max(2, Math.round(vw * sc)), Math.max(2, Math.round(vh * sc)), lv.fx), px = t.h / (2 * Math.tan(Math.PI / 12));
+    const [vx, vy, vw, vh] = c.vp, sc = lv.s * Math.min(1, Math.sqrt((this.o.small ? 1.1e6 : 2.9e6) / (vw * vh))), t = this.target(Math.max(2, Math.round(vw * sc)), Math.max(2, Math.round(vh * sc)), lv.fx), px = t.h / (2 * Math.tan(Math.PI / 12));
     const near = V.sub(cam, [0, cl(cam[1], 0, H), 0]), dist = Math.max(1, Math.hypot(...near) - 4.5);
     // the engines: places, tilt, throttle, and how finely each is drawn
     const set = this.set[who], eng = set.map((e, i) => { const g = q.eng[i], d = Math.max(.4, Math.hypot(cam[0] - e.x, cam[1] - e.y - 1.3, cam[2] - e.z) - 1.2), s = KIND[e.k].h * px / d; return { ...e, ...g, R: KIND[e.k].R, lod: s > (set.length > 6 ? 430 : 230) ? 0 : s > 74 ? 1 : 2 }; });

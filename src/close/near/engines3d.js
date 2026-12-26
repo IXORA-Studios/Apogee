@@ -1,6 +1,7 @@
 // The two Raptors: one mesh each with three levels of detail, drawn many times in one call. Every engine has its own place,
 // tilt, throttle and heat. Points are packed into 20 bytes; the fine detail comes from baked pictures.
 import { program, FULL, ENV } from './gl.js';
+import { strips } from '../upload.js';
 const PLACE = `
 in vec4 aP; in vec2 aN, aT, aU; in vec4 iA, iB; // iA: x y z turn · iB: tilt x, tilt z, throttle, heat (after the comma) and last flare (before it, of 32)
 uniform vec3 uLo, uHi; uniform mat4 uVP; uniform float uPivot;
@@ -51,15 +52,15 @@ void main(){
 // where the IXORA mark sits (picked 23 Dec): just above the rim, or above the ring on the vacuum engine, whose lower nozzle is ribbed. Angle from +Z, height, size, radius (m)
 const MARK = { sea_level: [-1.18, .15, .13, .625], vacuum: [-1.18, 1.98, .15, .76] };
 const DVS = PLACE + 'void main(){ gl_Position = uVP*vec4(place(mix(uLo, uHi, aP.xyz), pose()), 1.); }';
-/** A picture that holds two square planes one above the other: one texture for each entry of `frag`, with smaller copies for distance. shift: halve the size that many times */
-export function planes(gl, bmp, frag, ifmt, shift = 0) {
-  const W = bmp.width >> shift, H = bmp.height >> (shift + 1), src = gl.createTexture(), edge = (min) => { for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, min], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); };
-  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, src); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, bmp); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.BROWSER_DEFAULT_WEBGL); edge(gl.LINEAR);
+/** A picture that holds two planes one above the other, brought in strip by strip. kind 'rgb': two colour textures; 'rg': one texture with the red of both (a relief). shift: halve the size that many times (one figure for each texture) */
+export async function planes(gl, bmp, kind, shift = [0, 0], alive = () => true) {
+  const W = bmp.width, H = bmp.height >> 1, part = (n, ifmt, fmt, mip, sh) => strips(gl, bmp, { ifmt, fmt, mip, y: n * H, h: H, tw: W >> sh, th: H >> sh, alive });
+  if (kind === 'rgb') { const a = await part(0, gl.RGBA8, gl.RGBA, true, shift[0]), b = a && await part(1, gl.RGBA8, gl.RGBA, true, shift[1]); bmp.close(); if (!b) { if (a) gl.deleteTexture(a); return null; } return [a, b]; }
+  const a = await part(0, gl.R8, gl.RED, false, shift[0]), b = a && await part(1, gl.R8, gl.RED, false, shift[0]); bmp.close(); if (!b) { if (a) gl.deleteTexture(a); return null; }
+  const w = W >> shift[0], h = H >> shift[0], t = gl.createTexture(), fb = gl.createFramebuffer(); gl.activeTexture(gl.TEXTURE14); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 7, gl.RG8, w, h); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
   gl.disable(gl.SCISSOR_TEST); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.bindVertexArray(null);
-  const an = gl.getExtension('EXT_texture_filter_anisotropic'), out = frag.map(f => { const t = gl.createTexture(), fb = gl.createFramebuffer(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 7, ifmt, W, H); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
-    const p = program(gl, FULL, 'in vec2 vQ; out vec4 o; uniform sampler2D uS; void main(){ vec2 a = vec2(vQ.x, vQ.y*.5), b = a + vec2(0., .5); o = ' + f + '; }', 'split'), u = p.use(); gl.bindTexture(gl.TEXTURE_2D, src); gl.uniform1i(u.uS, 0); gl.viewport(0, 0, W, H); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fb); gl.deleteProgram(p.p);
-    gl.bindTexture(gl.TEXTURE_2D, t); gl.generateMipmap(gl.TEXTURE_2D); edge(gl.LINEAR_MIPMAP_LINEAR); if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, 4); return t; });
-  gl.deleteTexture(src); bmp.close(); return out;
+  const p = program(gl, FULL, 'in vec2 vQ; out vec4 o; uniform sampler2D uA, uB; void main(){ o = vec4(texture(uA, vQ).r, texture(uB, vQ).r, 0., 1.); }', 'relief'), u = p.use(); [[a, u.uA], [b, u.uB]].forEach(([x, l], i) => { gl.activeTexture(gl.TEXTURE12 + i); gl.bindTexture(gl.TEXTURE_2D, x); gl.uniform1i(l, 12 + i); }); gl.viewport(0, 0, w, h); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fb); gl.deleteProgram(p.p); gl.deleteTexture(a); gl.deleteTexture(b);
+  gl.activeTexture(gl.TEXTURE14); gl.bindTexture(gl.TEXTURE_2D, t); gl.generateMipmap(gl.TEXTURE_2D); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); const an = gl.getExtension('EXT_texture_filter_anisotropic'); if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, 4); return [t];
 }
 export class Engines3D {
   constructor(gl) { this.gl = gl; this.k = {}; this.p = program(gl, VS, FS, 'engine'); this.d = program(gl, DVS, 'void main(){}', 'engine depth'); this.bytes = 0; }
@@ -68,7 +69,7 @@ export class Engines3D {
   async load(name, base, small) {
     const gl = this.gl, j = await (await fetch(base + name + '.mesh.json')).json(), buf = await (await fetch(base + name + '.bin')).arrayBuffer(); this.bytes += buf.byteLength;
     const pic = async s => { const b = await (await fetch(base + name + s + '.webp')).blob(); this.bytes += b.size; return createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); }, [nb, mb] = await Promise.all([pic('_n'), pic('_m')]);
-    const split = (bmp, frag, ifmt) => planes(gl, bmp, frag, ifmt, small ? 1 : 0), [nor] = split(nb, ['vec4(texture(uS, a).r, texture(uS, b).r, 0., 1.)'], gl.RG8), [mat, orm] = split(mb, ['vec4(texture(uS, a).rgb, 1.)', 'vec4(texture(uS, b).rgb, 1.)'], gl.RGBA8);
+    const alive = () => !this.gone, sh = small ? [1, 1] : [0, 0], N = await planes(gl, nb, 'rg', sh, alive), C = N && await planes(gl, mb, 'rgb', sh, alive); if (!C) return; const [nor] = N, [mat, orm] = C;
     const vb = gl.createBuffer(), ib = gl.createBuffer(), nb2 = j.verts * j.stride; gl.bindVertexArray(null); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(buf, 0, nb2), gl.STATIC_DRAW); const idx = new Uint16Array(buf, nb2); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
     const inst = gl.createBuffer(), mk = (prog, el) => { const vao = gl.createVertexArray(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, vb); const at = (n, s, ty, nz, off) => { const l = gl.getAttribLocation(prog.p, n); if (l < 0) return; gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, s, ty, nz, j.stride, off); };
       at('aP', 4, gl.UNSIGNED_SHORT, true, 0); at('aN', 2, gl.SHORT, true, 8); at('aT', 2, gl.SHORT, true, 12); at('aU', 2, gl.UNSIGNED_SHORT, true, 16); gl.bindBuffer(gl.ARRAY_BUFFER, inst); for (const [n, off] of [['iA', 0], ['iB', 16]]) { const l = gl.getAttribLocation(prog.p, n); if (l >= 0) { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 4, gl.FLOAT, false, 32, off); gl.vertexAttribDivisor(l, 1); } } gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, el); gl.bindVertexArray(null); return vao; };
@@ -82,7 +83,7 @@ export class Engines3D {
   uni(u, m, VP, piv) { const gl = this.gl; gl.uniform3fv(u.uLo, m.j.lo); gl.uniform3fv(u.uHi, m.j.hi); gl.uniformMatrix4fv(u.uVP, false, VP); gl.uniform1f(u.uPivot, piv); }
   draw(name, VP, common, opt) { const gl = this.gl, m = this.k[name]; if (!m || !m.n) return 0; const u = this.p.use(); this.uni(u, m, VP, opt.pivot); common(u); [m.nor, m.mat, m.orm].forEach((t, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); }); gl.uniform1i(u.uNor, 0); gl.uniform1i(u.uMat, 1); gl.uniform1i(u.uOrm, 2); gl.uniform2fv(u.uBell, opt.bell); gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, this.wm); gl.uniform1i(u.uMark, 6); gl.uniform4fv(u.uWm, MARK[name]); gl.uniform1f(u.uBay, opt.bay); gl.uniform1f(u.uVac, opt.vac ? 1 : 0); gl.bindVertexArray(m.vao); let tri = 0; this.each(m, (l, c, f) => { this.at(this.p, f); const [o, n] = m.lods[l]; gl.drawElementsInstanced(gl.TRIANGLES, n, gl.UNSIGNED_SHORT, o * 2, c); tri += n / 3 * c; }); gl.bindVertexArray(null); return tri; }
   depth(name, VP, piv) { const gl = this.gl, m = this.k[name]; if (!m || !m.n) return; const u = this.d.use(); this.uni(u, m, VP, piv); gl.bindVertexArray(m.dvao); this.each(m, (l, c, f) => { this.at(this.d, f); const [o, n] = m.lods[Math.max(1, l)]; gl.drawElementsInstanced(gl.TRIANGLES, n, gl.UNSIGNED_SHORT, o * 2, c); }); gl.bindVertexArray(null); }
-  dispose() { const gl = this.gl; for (const k in this.k) { const m = this.k[k]; m.bufs.forEach(b => gl.deleteBuffer(b)); [m.nor, m.mat, m.orm].forEach(t => gl.deleteTexture(t)); gl.deleteVertexArray(m.vao); gl.deleteVertexArray(m.dvao); } this.k = {}; if (this.wm) gl.deleteTexture(this.wm); gl.deleteProgram(this.p.p); gl.deleteProgram(this.d.p); }
+  dispose() { this.gone = true; const gl = this.gl; for (const k in this.k) { const m = this.k[k]; m.bufs.forEach(b => gl.deleteBuffer(b)); [m.nor, m.mat, m.orm].forEach(t => gl.deleteTexture(t)); gl.deleteVertexArray(m.vao); gl.deleteVertexArray(m.dvao); } this.k = {}; if (this.wm) gl.deleteTexture(this.wm); gl.deleteProgram(this.p.p); gl.deleteProgram(this.d.p); }
 }
 
 // ---- a body built in code (vehicle.js), in the same light: the booster until its finished model arrives. Pieces that move have a place of their own

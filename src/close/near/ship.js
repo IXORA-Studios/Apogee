@@ -27,7 +27,7 @@ const aim = (at, to, across) => { const y = V.nrm(V.sub(to, at)), x = V.nrm(V.su
 export const tilted = (l, p, h, tx, tz) => { const y = V.nrm([-tx, 1, -tz]), x = V.nrm([1, tx, 0]), z = V.cross(x, y), q = [p[0], p[1] + h, p[2]], d = V.sub(l, q); return V.add(q, V.add(V.add(V.mul(x, d[0]), V.mul(y, d[1])), V.mul(z, d[2]))); };
 
 export class Ship {
-  constructor(gl) { this.gl = gl; this.p = program(gl, VS, FS, 'ship'); this.d = program(gl, PLACE + 'void main(){ gl_Position = uVP*uM*vec4(mix(uLo, uHi, aP.xyz), 1.); }', 'void main(){}', 'ship depth'); this.t = {}; this.busy = {}; }
+  constructor(gl, small) { this.gl = gl; this.small = small; this.p = program(gl, VS, FS, 'ship'); this.d = program(gl, PLACE + 'void main(){ gl_Position = uVP*uM*vec4(mix(uLo, uHi, aP.xyz), 1.); }', 'void main(){}', 'ship depth'); this.t = {}; this.busy = {}; }
   async load(base) {
     const [j, buf] = await Promise.all([fetch(base + 'ship.mesh.json').then(r => r.json()), fetch(base + 'ship.bin').then(r => r.arrayBuffer())]), gl = this.gl; if (this.gone) return; this.j = j;
     const vb = gl.createBuffer(), ib = gl.createBuffer(), n = j.verts * j.stride; gl.bindVertexArray(null); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(buf, 0, n), gl.STATIC_DRAW); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(buf, n), gl.STATIC_DRAW);
@@ -39,7 +39,7 @@ export class Ship {
     const key = set + (small ? 's' : 'b'), have = this.t[set]; if (this.busy[key] || have && (have.big || small)) return; this.busy[key] = 1;
     try { const r = await fetch(base + 'ship_' + set + (small ? '_small' : '') + '.webp'); if (!r.ok) throw new Error('ship picture ' + r.status);
       const b = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), gl = this.gl; if (this.gone) { b.close(); return; }
-      const T = set === 'n' ? planes(gl, b, ['vec4(texture(uS, a).r, texture(uS, b).r, 0., 1.)'], gl.RG8) : planes(gl, b, ['vec4(texture(uS, a).rgb, 1.)', 'vec4(texture(uS, b).rgb, 1.)'], gl.RGBA8), old = this.t[set]; this.t[set] = { T, big: !small }; if (old) old.T.forEach(t => gl.deleteTexture(t)); done && done(); }
+      const T = await planes(gl, b, set === 'n' ? 'rg' : 'rgb', small && this.small ? [0, 1] : [0, 0], () => !this.gone); if (!T) return; const old = this.t[set]; this.t[set] = { T, big: !small }; if (old) old.T.forEach(t => gl.deleteTexture(t)); done && done(); }
     finally { this.busy[key] = 0; }
   }
   drop(set) { const o = this.t[set]; if (o) { o.T.forEach(t => this.gl.deleteTexture(t)); delete this.t[set]; } }

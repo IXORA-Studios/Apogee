@@ -4,6 +4,7 @@ import { Vehicles } from './vehicle.js';
 import { SHIP } from '../launch/starship.js';
 import { Plumes, Trails, Puffs, ENGINES } from './plume';
 import { NearStage } from './near/stage.js';
+import { strips, bitmap } from './upload.js';
 import { partsAt } from './near/parts.js';
 import { padCloud, catchCloud, breath, vent } from './near/smoke.js';
 import { Imagery, IMAGERY_GLSL, EOX } from './imagery';
@@ -203,6 +204,8 @@ export class CloseView {
     on(ov, 'pointerdown', e => this.route(e, 'down')); on(ov, 'pointermove', e => this.route(e, 'move')); on(ov, 'pointerup', e => this.route(e, 'up')); on(ov, 'pointercancel', e => this.route(e, 'up'));
     on(ov, 'wheel', e => this.route(e, 'wheel'), { passive: false }); on(ov, 'contextmenu', e => e.preventDefault()); on(ov, 'dblclick', e => this.route(e, 'dbl'));
     on(window, 'keydown', e => this.key(e), true);
+    // a phone can take the graphics memory away at any time (too much in use, the app in the background). Nothing can be drawn after that: say so, and let the page open the view again
+    on(cv, 'webglcontextlost', e => { e.preventDefault(); if (!this.alive) return; this.alive = false; cancelAnimationFrame(this.raf); clearTimeout(this.to); this.api.lost && this.api.lost({ target: this.target, focus: !!this.focus, split: !!this.split }); });
     this.ro = new ResizeObserver(() => { this.dirty = true; }); this.ro.observe(host);
   }
   // ---------------- GL ----------------
@@ -235,18 +238,21 @@ export class CloseView {
     try { this.veh = new Vehicles(gl); } catch (e) { console.warn(e); this.veh = null; }
 
     // textures: elevation (needed), then day and night when the app has them
-    this.tex = {}; this.texSet('elev', this.api.elev, false);
-    // the 8K relief (about 5 km a pixel, from the IXORA globe board) streams in where the device can hold it
-    if (gl.getParameter(gl.MAX_TEXTURE_SIZE) >= 8192) { const im = new Image(); im.decoding = 'async'; im.onload = () => { this.hiImg = im; this.dirty = true; this.kick(); }; im.src = 'tex/elevation-8k.jpg'; }
+    // a phone shares its memory between everything on the screen: smaller pictures there. lite: the second try after the device took the memory away
+    this.small = !!this.api.lite || (navigator.deviceMemory || 8) < 4 || Math.min(innerWidth, innerHeight) < 500; this.tex = {}; this.coming = {}; this.texSet('elev', this.api.elev, false);
+    // the 8K relief (about 5 km a pixel, from the IXORA globe board; half that on phones) streams in: height and land, two channels
+    if (!this.api.lite) bitmap('tex/elevation-' + (this.small || gl.getParameter(gl.MAX_TEXTURE_SIZE) < 8192 ? '4k' : '8k') + '.jpg').then(async b => { const w = b.width, h = b.height, t = await strips(gl, b, { ifmt: gl.RG8, fmt: gl.RG, wrap: gl.REPEAT, alive: () => this.alive }); b.close(); if (!t) return; this.tex.elevHi = t; this.eW = w; this.eH = h; this.hiAt = performance.now(); this.dirty = true; this.kick(); }).catch(e => console.warn(e));
   }
   texSet(k, img, mip) {
-    if (!img || this.tex[k] || !img.complete || !img.naturalWidth) return;
-    const gl = this.gl, t = gl.createTexture(); gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D, t);   // a spare unit: never the planet's
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-    if (mip) { gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); const an = gl.getExtension('EXT_texture_filter_anisotropic'); if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, 8); }
-    else gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    this.tex[k] = t; if (k === 'elev' || k === 'elevHi') { this.eW = img.naturalWidth; this.eH = img.naturalHeight; } this.dirty = true;
+    if (!img || this.tex[k] || this.coming[k] || !img.complete || !img.naturalWidth) return; const gl = this.gl;
+    if (mip) {   // day and night: large, so in strips; half size on a phone
+      this.coming[k] = 1; const f = this.small && img.naturalWidth > 2048 ? 2 : 1;
+      strips(gl, img, { ifmt: gl.RGBA8, fmt: gl.RGBA, mip: 8, wrap: gl.REPEAT, tw: img.naturalWidth / f, th: img.naturalHeight / f, alive: () => this.alive }).then(t => { if (t) { this.tex[k] = t; this.dirty = true; this.kick(); } }, e => console.warn(e)); return;
+    }
+    const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D, t);   // a spare unit: never the planet's
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, gl.RG, gl.UNSIGNED_BYTE, img); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    for (const [a, b] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, a, b);
+    this.tex[k] = t; this.eW = img.naturalWidth; this.eH = img.naturalHeight; this.dirty = true;
   }
   // the imagery's credit, shown while its tiles are on screen (CC BY 4.0 asks for it)
   credit(on) {
@@ -256,7 +262,7 @@ export class CloseView {
   }
   // ---------------- camera ----------------
   size() {
-    const r = this.host.getBoundingClientRect(), W = Math.max(1, r.width), H = Math.max(1, r.height), dpr = Math.min(2, window.devicePixelRatio || 1);
+    const r = this.host.getBoundingClientRect(), W = Math.max(1, r.width), H = Math.max(1, r.height), dpr = Math.min(this.api.lite ? 1.5 : 2, window.devicePixelRatio || 1);
     this.FW = W; this.FH = H; if (this.W !== W || this.H !== H || this.dpr !== dpr) { this.W = W; this.H = H; this.dpr = dpr; for (const c of [this.cv, this.ov]) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); } this.dirty = true; }
   }
   view() {
@@ -618,7 +624,7 @@ export class CloseView {
   frame(dt, now) {
     this.size(); this.tFrame = this.api.now(); this.ins = this.api.inset ? this.api.inset() : null; this.ox = !this.split && this.ins && this.ins.r && this.W ? this.ins.r / this.W : 0;
     // the textures the app has by now
-    this.texSet('elev', this.api.elev, false); if (this.hiImg && !this.tex.elevHi) { this.texSet('elevHi', this.hiImg, false); this.hiAt = performance.now(); } this.texSet('day', this.api.day && this.api.day(), true); this.texSet('night', this.api.night && this.api.night(), true);
+    this.texSet('elev', this.api.elev, false); if (this.api.mode() === 'earth') this.texSet('day', this.api.day && this.api.day(), true); this.texSet('night', this.api.night && this.api.night(), true);
     const F = this.F = this.flight();
     // the first pictures prepare everything unseen; the globe below stays until the same view is ready above it, and only then does the camera leave
     if (this.first && this.tex.elev) this.first--; const wait = this.first > 0 || this.fadeIn < 1 && !this.leaving;
@@ -724,7 +730,7 @@ export class CloseView {
       const PSg = g.length ? groupPS(g) : null, bIn = !!bNear, sIn = !!(shipNear || bNear && sNear), pair = !bIn && !sIn && sNear ? groupPS([F.ship.p, F.boost.p]) : null;   // pair: away from the pad the two still share one range while they are near each other
       if (PSg) gl.clear(gl.DEPTH_BUFFER_BIT);
       // the real models and their fire, smoke and plasma: loaded the first time a craft is near
-      if (!this.near && !this.nearOff && (this.fadeS > .01 || this.fadeB > .01) && !(this.dbg && this.dbg.noNear)) { try { this.near = new NearStage(gl, { base: 'models/near/', small: (navigator.deviceMemory || 8) < 4 || Math.min(this.FW, this.FH) < 500 || !!(navigator.connection && navigator.connection.saveData), wake: () => { this.dirty = true; this.kick(); } }); } catch (e) { console.warn(e); this.nearOff = true; } }
+      if (!this.near && !this.nearOff && (this.fadeS > .01 || this.fadeB > .01) && !(this.dbg && this.dbg.noNear)) { try { this.near = new NearStage(gl, { base: 'models/near/', small: this.small || !!(navigator.connection && navigator.connection.saveData), lite: !!this.api.lite, wake: () => { this.dirty = true; this.kick(); } }); } catch (e) { console.warn(e); this.nearOff = true; } }
       const ns = this.near, Q = ns && !ns.bad ? partsAt(this.api.launch(), F.c, F) : null, real = md === 1 || inSp, vp = this.vpR || [0, 0, this.cv.width, this.cv.height];
       if (Q && Q.ship && this.fadeS > .01) ns.pics(Q.ship.wear, dist(F.ship.p) / M - 26);
       const stage = (who, S, a, rg) => { if (a < .01 || this.occl(v, S.p)) return; if (!rg) gl.clear(gl.DEPTH_BUFFER_BIT); const r = rg || own(S.p); ns.draw(who, S, Q[who], { eye: v.eye, VP: r.m, n: r.n, f: r.f, vp, fade: a, sun, up: nrm(S.p), studio: real ? 0 : md === 2 ? .82 : 1, paper: so.paper && !inSp, view: { x: v.xA, y: v.yA, z: v.zA }, t: F.c, floor: F.pad && near(S.p, F.pad.p) ? -dot(sub(S.p, F.pad.p), F.pad.Y) / M : -1e6, scissor: !!this.vpR }); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); };
