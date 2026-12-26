@@ -2,7 +2,7 @@
 // flight plan's event times, never live telemetry: so this is an estimate, drawn and labelled as one.
 // Model: the whole flight rides one inertial great circle through the pad at T0 (the orbit plane), climbing
 // along it until cutoff, then circling; the Earth turns underneath. The booster gets its own short arc home.
-import { climbV, climbH, homeV, homeH, CUTOFF, INSERT, DEORBIT, curve, flown } from './profile.js';
+import { climbV, climbH, climbFlat, homeV, homeH, homeFlat, homeWay, TURN, TOWER, CUTOFF, INSERT, DEORBIT, curve, flown } from './profile.js';
 
 const R_E = 6371, W_E = 2 * Math.PI / 86164.1, D = Math.PI / 180;
 const find = (ev, re, after = -1e9) => { const e = ev.find(x => x[0] > after && re.test(x[1])); return e ? e[0] : null; };
@@ -76,8 +76,10 @@ export function orbitGuess(l) {
   return est;
 }
 
-// seconds before the catch when a returning ship leaves its orbit's track and steers straight for the tower
+// seconds before the catch by which a returning ship has been brought onto the line that leads to its last turn
 const STEER = 445;
+/** where the tower's arms reach, in degrees from north. Pad 2 of Starbase is measured (profile.js); the others are taken as east */
+const armsOf = l => l.lat > 25.99 && l.lat < 26 && l.lon < -97.1565 && l.lon > -97.17 ? TOWER : 90;
 /** an orbital Starship's angle round its orbit, height and speed over the ground, by the pattern in profile.js.
  *  tS: cutoff, tIns: orbit insertion (or null), tC: the catch at the tower (or null), h: the orbit's mean height, sink: how far it starts above
  *  that mean and ends below it (thin air drags a low orbit down, so it goes round slower at first and faster later) */
@@ -89,9 +91,8 @@ function measured({ tS, tIns, tC, inc, h, sink = 0, heights }) {
   const vO = r => Math.sqrt(MU / r) - W_E * r * ci;   // over the turning ground, along the track
   // sums of the angle flown: the climb (over the ground), the coast up to the orbit, and the way home counted back from the catch
   const sum = (f, x0, x1, step) => { const N = Math.max(1, Math.ceil((x1 - x0) / step)), d = (x1 - x0) / N, S = [0]; let p = f(x0); for (let i = 1; i <= N; i++) { const q = f(x0 + i * d); S.push(S[i - 1] + (p + q) / 2 * d); p = q; } return x => { const u = Math.max(0, Math.min(N, (x - x0) / d)), i = Math.min(N - 1, Math.floor(u)); return S[i] + (S[i + 1] - S[i]) * (u - i); }; };
-  const flat = (v, H, x) => { const c = H(x + .5) - H(x - .5); return Math.sqrt(Math.max(0, v(x) ** 2 - c * c)) / (R_E + H(x)); };
-  const up = sum(x => flat(climbV, climbH, x), 0, CUTOFF, 2), r1 = RQ + hO(t1), L = r1 * (Math.sqrt(MU / r1) - INSERT), co = sum(t => L / Math.pow(RQ + hO(t), 2), tS, t1, 8);
-  const thS = up(CUTOFF) * kC, th1 = thS + co(t1), home = tC != null ? sum(x => flat(homeV, homeH, x), DEORBIT, 0, 2) : null, all = home ? home(0) : 0, th2 = home ? th1 + nU * (t2 - t1) : 0;
+  const up = sum(x => climbFlat(x) / (R_E + climbH(x)), 0, CUTOFF, 1), r1 = RQ + hO(t1), L = r1 * (Math.sqrt(MU / r1) - INSERT), co = sum(t => L / Math.pow(RQ + hO(t), 2), tS, t1, 8);
+  const thS = up(CUTOFF) * kC, th1 = thS + co(t1), home = tC != null ? sum(x => homeFlat(x) / (R_E + homeH(x)), DEORBIT, 0, 2) : null, all = home ? home(0) : 0, th2 = home ? th1 + nU * (t2 - t1) : 0;
   const h2 = home ? hO(t2) - homeH(DEORBIT) : 0;
   const M = t => {
     if (t <= tS) { const x = Math.max(0, t) / kC; return { th: up(x) * kC, h: climbH(x), v: climbV(x), sT: 0 }; }
@@ -101,7 +102,6 @@ function measured({ tS, tIns, tC, inc, h, sink = 0, heights }) {
     const x = Math.min(0, t - tC);   // the air carries the ship round with the Earth, so the turning ground is added back along the track
     return { th: th2 + home(x) + W_E * ci * (x - DEORBIT), h: Math.max(0, homeH(x) + h2 * Math.max(0, 1 - (x - DEORBIT) / 900)), v: homeV(x), sT: T };
   };
-  M.left = t => home ? all - home(Math.min(0, t - tC)) : 0;   // how far there is still to fly over the ground, as an angle
   return M;
 }
 
@@ -155,20 +155,26 @@ export function launchPath(l) {
   // see) so that its entry ends over the pad, arriving from the west as a real return does; what is left (a little in
   // latitude) is taken out over the entry
   let home = null;
-  const homeFix = () => { if (home) return home; const G = nrm(raw(tE).g), lonG = Math.atan2(G[1], G[0]), lonP = Math.atan2(p0[1], p0[0]);
-    let b = lonP - lonG; b = Math.atan2(Math.sin(b), Math.cos(b)); const R1 = spin(G, -b / W_E), ax = [R1[1] * p0[2] - R1[2] * p0[1], R1[2] * p0[0] - R1[0] * p0[2], R1[0] * p0[1] - R1[1] * p0[0]];
-    const sn = Math.hypot(...ax), ang = Math.atan2(sn, R1[0] * p0[0] + R1[1] * p0[1] + R1[2] * p0[2]); return (home = { b, ax: sn > 1e-12 ? ax.map(x => x / sn) : [0, 0, 1], ang }); };
+  // the last four minutes of a measured return: the turn over the Gulf, laid out over the ground backwards from the arms (km east
+  // and north of them). It takes over where the orbit's track arrives, in the direction it arrives
+  const lay = (way0, arms) => { const n0 = -TURN * 4, X = new Float64Array(n0 + 1), Y = new Float64Array(n0 + 1), dirA = x => homeWay(x) + (way0 - homeWay(TURN)) * (1 - ease((x - TURN) / 60)) + (arms - TOWER) * ease((x + 70) / 25);
+    for (let i = 1; i <= n0; i++) { const x = -(i - .5) / 4, d = homeFlat(x) / (1 + homeH(x) / R_E) / 4, a = dirA(x) * D; X[i] = X[i - 1] - Math.sin(a) * d; Y[i] = Y[i - 1] - Math.cos(a) * d; }
+    return x => { const u = Math.max(0, Math.min(n0, -x * 4)), i = Math.min(n0 - 1, Math.floor(u)), f = u - i, e = X[i] + (X[i + 1] - X[i]) * f, n = Y[i] + (Y[i + 1] - Y[i]) * f, r = Math.hypot(e, n) / R_E, s = r > 1e-12 ? Math.sin(r) / r / R_E : 1 / R_E, c = Math.cos(r); return [0, 1, 2].map(k => p0[k] * c + (E[k] * e + N[k] * n) * s); }; };
+  const arms = armsOf(l), tH = M && shipC != null ? shipC + TURN : tE;
+  const fixTo = q => { const G = nrm(raw(tH).g), lonG = Math.atan2(G[1], G[0]), lonP = Math.atan2(q[1], q[0]);
+    let b = lonP - lonG; b = Math.atan2(Math.sin(b), Math.cos(b)); const R1 = spin(G, -b / W_E), ax = [R1[1] * q[2] - R1[2] * q[1], R1[2] * q[0] - R1[0] * q[2], R1[0] * q[1] - R1[1] * q[0]];
+    const sn = Math.hypot(...ax), ang = Math.atan2(sn, R1[0] * q[0] + R1[1] * q[1] + R1[2] * q[2]); return { b, ax: sn > 1e-12 ? ax.map(x => x / sn) : [0, 0, 1], ang }; };
+  const homeFix = () => { if (home) return home; if (!M) return (home = fixTo(p0));
+    let way = homeWay(TURN), H, go; for (let i = 0; i < 4; i++) { go = lay(way, arms); H = fixTo(nrm(go(TURN))); const on = t => steer(t, spin(raw(t).g, -H.b / W_E), H), a = nrm(on(tH - 1)), q = nrm(on(tH)), d = [0, 1, 2].map(k => q[k] - a[k]), lo = Math.atan2(q[1], q[0]), la = Math.asin(q[2]);
+      way = Math.atan2(d[1] * Math.cos(lo) - d[0] * Math.sin(lo), d[2] * Math.cos(la) - Math.sin(la) * (d[0] * Math.cos(lo) + d[1] * Math.sin(lo))) / D; }
+    return (home = { ...H, go }); };
   const rot = (v, k, a) => { const c = Math.cos(a), s = Math.sin(a), d = k[0] * v[0] + k[1] * v[1] + k[2] * v[2], x = [k[1] * v[2] - k[2] * v[1], k[2] * v[0] - k[0] * v[2], k[0] * v[1] - k[1] * v[0]]; return [0, 1, 2].map(i => v[i] * c + x[i] * s + k[i] * d * (1 - c)); };
-  // the last stretch of a measured return: a straight line over the ground to the tower, joined to the orbit's track once
-  // the ship is slow enough to steer
-  const steer = (t, g) => { const H = homeFix(), t0 = shipC + DEORBIT, u = ease((t - t0) / (-STEER - DEORBIT)); return u > 0 ? rot(g, H.ax, H.ang * u) : g; };
-  let last = null;
-  const final = t => { if (!last) { const tb = shipC - STEER, q = nrm(steer(tb, spin(raw(tb).g, -homeFix().b / W_E))); last = { q, th: M.left(tb) }; }
-    return slerp(p0, last.q, last.th ? M.left(t) / last.th : 0); };
+  // from the deorbit burn until it is slow enough to steer, what is left in latitude is taken out
+  const steer = (t, g, H) => { const t0 = shipC + DEORBIT, u = ease((t - t0) / (-STEER - DEORBIT)); return u > 0 ? rot(g, H.ax, H.ang * u) : g; };
   const at = t => {
     const r = raw(t); let g = r.g;
     if (shipC != null && t > tS) { const H = homeFix(), end = M ? shipC + DEORBIT : tEnt, f = Math.min(1, (t - tS) / Math.max(1, end - tS)); g = spin(g, -H.b * f / W_E);
-      if (M) { g = steer(t, g); const w = ease((t - (shipC - STEER)) / 90); if (w > 0) g = slerp(g, final(t), w); }
+      if (M) g = t > tH ? H.go(Math.min(0, t - shipC)) : steer(t, g, H);
       else if (t > tEnt) { const u = Math.min(1, (t - tEnt) / Math.max(60, tE - tEnt)); g = rot(g, H.ax, H.ang * (1 - Math.pow(1 - u, 2.6))); } }
     const k = 1 + r.h / R_E; return { p: g.map(x => x * k), h: r.h, v: r.v, dr: r.th * R_E };
   };
@@ -205,11 +211,14 @@ export function launchPath(l) {
       };
       // after separation it keeps coasting downrange for a while (its speed is still the stack's), then the boostback turns it home
       const fwd = tau => nrm(at(tSep + 38 * (1 - Math.exp(-Math.max(0, tau) / 24))).p);
-      booster = { tSep, tLand, tLb, top, at: t => { const u = Math.max(0, Math.min(1, (t - tSep) / (tLand - tSep))), w = u < .08 ? 0 : u > .85 ? 1 : (x => x * x * (3 - 2 * x))((u - .08) / .77), gp = slerp(fwd(t - tSep), gL, w), h = hAt(t); return { p: gp.map(x => x * (1 + Math.max(0, h) / R_E)), h: Math.max(0, h) }; }, ground: gL, label: L.whereAbbr || L.where || '' };
+      // a booster that comes home to its tower does not drop on it from above: it falls towards the sea in front of it, and the
+      // landing burn brings it in over the last few hundred metres. The share of the way back it still holds, by the seconds left
+      const back = Math.acos(Math.max(-1, Math.min(1, gs[0] * gL[0] + gs[1] * gL[1] + gs[2] * gL[2]))) * R_E, short = left => starship && gL === p0 ? Math.min(.05, 1.4 / Math.max(20, back)) * (1 - Math.exp(-Math.pow(Math.max(0, left) / 25, 1.5))) : 0;
+      booster = { tSep, tLand, tLb, top, at: t => { const u = Math.max(0, Math.min(1, (t - tSep) / (tLand - tSep))), w = u < .08 ? 0 : u > .85 ? 1 : (x => x * x * (3 - 2 * x))((u - .08) / .77), aim = slerp(gL, fwd(t - tSep), short(tLand - t)), gp = slerp(fwd(t - tSep), aim, w), h = hAt(t); return { p: gp.map(x => x * (1 + Math.max(0, h) / R_E)), h: Math.max(0, h) }; }, ground: gL, label: L.whereAbbr || L.where || '' };
       void g0; void gs;
     }
   }
   // the booster's own events: after staging, until it is down (the ship's "Landing Flip" hours later is not one)
   const marks = ev.filter(e => e[0] > 0 && e[0] <= tEnd).map(e => ({ t: e[0], name: e[1], booster: booster && e[0] > booster.tSep && e[0] <= booster.tLand + 60 && /boostback|entry burn|landing|catch|booster|stage 1/i.test(e[1]) && !/ship|seco|deploy/i.test(e[1]) }));
-  return { at, booster, marks, tS, tEnd, tEnt: M && shipC != null ? shipC + DEORBIT : tEnt, pad: p0, inc: g.inc, why: g.why, measured: !!g.measured, hI, hO, starship, shipCatch: shipC };
+  return { at, booster, marks, tS, tEnd, tEnt: M && shipC != null ? shipC + DEORBIT : tEnt, pad: p0, inc: g.inc, why: g.why, measured: !!g.measured, hI, hO, starship, shipCatch: shipC, arms };
 }

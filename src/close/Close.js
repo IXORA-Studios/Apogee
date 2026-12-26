@@ -820,9 +820,9 @@ export class CloseView {
     if (!real) this.drawSat('door', tr([0, 1.02 * z.door, .02 * z.door], S.X, S.Y, S.Z), this.fadeS, PS, v, look);
     if (z.door < .05) return;
     for (let i = 0; i < z.n; i++) {
-      const s0 = F.t - (z.t0 + i * z.dT); if (s0 < -1 || s0 > 1500) continue;
-      const out = s0 < 0 ? 0 : s0 < 4 ? ease(s0 / 4) : 1, zz = 2.6 + 2.2 * out + (s0 > 4 ? .35 * (s0 - 4) : 0), sg = i % 2 ? 1 : -1, yy = (SHIP.door[0] + SHIP.door[1]) / 2 + (s0 > 4 ? .015 * (s0 - 4) * sg : 0);
-      const ang = s0 > 4 ? .0035 * (s0 - 4) * ((i % 3) - 1 || .6) : 0, c = Math.cos(ang), sn = Math.sin(ang);
+      const s0 = F.t - (z.t0 + i * z.dT); if (s0 < -1 || s0 > 2700) continue;   // pushed out at walking pace: each one falls behind and follows the ship along its orbit
+      const out = s0 < 0 ? 0 : s0 < 4 ? ease(s0 / 4) : 1, zz = 2.6 + 2.2 * out + (s0 > 4 ? .4 * (s0 - 4) : 0), sg = i % 2 ? 1 : -1, yy = (SHIP.door[0] + SHIP.door[1]) / 2 + (s0 > 4 ? .006 * (s0 - 4) * sg : 0);
+      const ang = s0 > 4 ? .0012 * Math.min(400, s0 - 4) * ((i % 3) - 1 || .6) : 0, c = Math.cos(ang), sn = Math.sin(ang);
       const X = add(mul(S.X, c), mul(S.Y, sn)), Y = add(mul(S.Y, c), mul(S.X, -sn));
       if (s0 < 0 && z.door < .99) continue;
       this.drawSat(z.gen + ':f', tr([0, yy - GENS[z.gen].bus[1] / 2, zz], X, Y, S.Z), this.fadeS, PS, v, look);
