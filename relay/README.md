@@ -46,7 +46,7 @@ exact `<!-- fb:<hash> -->` marker. Labels: `auto-report` + `bug` for crashes; `f
 ## The clock
 
 `wrangler deploy` sets it from `wrangler.toml`. In the dashboard instead: the worker → Settings → Trigger Events → Add →
-Cron Triggers → `3-53/10 * * * *`. Whether it works shows under the worker's Cron Events and on GitHub under Actions,
+Cron Triggers → `3,13,23,33,43,53 * * * *`. Whether it works shows under the worker's Cron Events and on GitHub under Actions,
 as a "Deploy" run started by `workflow_dispatch` every 10 minutes.
 
 ## A new token
