@@ -241,7 +241,8 @@ export default {
       if (!this.closeOn || !this.ovEl || this.ovEl.parentElement !== st || !st.isConnected) { this.closeOn = false; return; }
       try {
         const api = {
-          mode: () => this.gMode(), now: () => Date.now(), elev: this.texImg, day: () => this.img_day, night: () => this.img_night, motion: () => this.motionOn(),
+          mode: () => this.gMode(), now: () => { const L = this.state.rpm && this.lpSel(), t = L && this.lpTime(L); return L && t != null ? Date.parse(L.l.net) + t * 1000 : Date.now(); },   // a replay has the Sun, the Moon and the stars of its own moment
+          elev: this.texImg, day: () => this.img_day, night: () => this.img_night, motion: () => this.motionOn(),
           inset: () => { const r = this.panelR(); if (r) return { r, b: 0 }; const pn = this.state.rpm && st.querySelector('.rpanel'); if (!pn) return null; const a = st.getBoundingClientRect(), b = pn.getBoundingClientRect(); return { r: 0, b: Math.max(0, a.bottom - b.top + 8) }; },
           panel: () => !!this.state.rpm, asked: this.splitAsked || (this.splitAsked = {}),
           launch: () => { const L = this.lpSel(); return L ? { P: L.P, l: L.l } : null; }, time: () => { const L = this.lpSel(); return L ? this.lpTime(L) : null; },
