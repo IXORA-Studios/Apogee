@@ -160,7 +160,7 @@ export async function loadLaunches(url = 'data/launches.json') {
       await reload(url);
       if (!document.hidden) await nearT0(true);
     };
-    setInterval(() => reload(url), 10 * 60e3);
+    setInterval(() => { if (!document.hidden) void reload(url); }, 5 * 60e3);   // the file is new every 10 minutes; unchanged, the server says so without sending it again
     setInterval(() => nearT0(false), 30e3);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) void wakeAndPoll(false); });
     window.addEventListener('online', () => { void wakeAndPoll(true); });

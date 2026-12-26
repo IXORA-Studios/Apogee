@@ -383,9 +383,17 @@ export async function restoreHistory({ outDir = OUT, fetchJSON = getJSON, siteUr
   return sanitizeHistory(local);
 }
 
-// Up to three calls per run (soonest 40 in full, next 100 in brief, last 30 in full).
-// When the 60-minute Launch Library call budget only has room for 1-2 calls, fetch only the soonest 40 and keep
-// later and recent launches from the last good launches.json. When 0 calls remain, keep launches.json as it is.
+// The soonest 40 in full with every run (1 call): they are what moves. The next 100 in brief and the last 30 in full once
+// an hour (1 call each); the last 30 sooner, every 15 minutes, while a launch that has just gone up has no result yet.
+// In between, and when the 60-minute call budget is tight, those two come from the last good launches.json.
+// When 0 calls remain, or the file is only a few minutes old (a merge right after a scheduled run), it stays as it is.
+const LAUNCHES_MIN = 8, REST_MIN = 55, RESULT_MIN = 15, JUST_FLOWN_MS = 3 * 3600e3;
+const sinceMin = (at, now) => { const ms = Date.parse(at || ''); return Number.isFinite(ms) ? (now - ms) / 60e3 : Infinity; };
+/** launches of the last three hours that have no result yet */
+export function justFlown(d, now = Date.now()) {
+  const done = new Set((Array.isArray(d?.recent) ? d.recent : []).filter(l => /Success|Failure/.test(l?.status || '')).map(l => l.id));
+  return [...(Array.isArray(d?.launches) ? d.launches : []), ...(Array.isArray(d?.recent) ? d.recent : [])].filter(l => { const t = now - Date.parse(l?.net || ''); return t >= 0 && t < JUST_FLOWN_MS && !done.has(l.id); });
+}
 export async function launches({ outDir = OUT, fetchJSON = getJSON, llUrl = LL, siteUrl = DATA_SITE, restoreFile = restore, now = Date.now(), retryDelayMs = 1000 } = {}) {
   const room = remainingCalls(outDir, now);
   if (room < 1) {
@@ -393,11 +401,15 @@ export async function launches({ outDir = OUT, fetchJSON = getJSON, llUrl = LL, 
     if (!existsSync(new URL('launches.json', outDir)) && restoreFile) await restoreFile('launches.json');
     return false;
   }
-  const at = new Date(now).toISOString();
-  const baseHist = await restoreHistory({ outDir, fetchJSON, siteUrl, retryDelayMs });
   const prevRaw = readJSON('launches.json', null, outDir);
   const prevFile = prevRaw && typeof prevRaw === 'object' && prevRaw.src !== 'fixture' ? prevRaw : null;
-  const full = room >= 3;
+  const age = sinceMin(prevFile?.at, now);
+  if (age >= 0 && age < LAUNCHES_MIN) { console.log('launches.json: only minutes old, skipped'); return []; }
+  const at = new Date(now).toISOString();
+  const baseHist = await restoreHistory({ outDir, fetchJSON, siteUrl, retryDelayMs });
+  const flown = justFlown(prevFile, now);
+  const wantLater = room >= 3 && sinceMin(prevFile?.laterAt, now) >= REST_MIN;
+  const wantRecent = room >= 3 && sinceMin(prevFile?.recentAt, now) >= (flown.length ? RESULT_MIN : REST_MIN);
   let up, more = { results: [] }, prev = { results: [] };
   try { up = await llFetch(`${llUrl}/launches/upcoming/?limit=40&mode=detailed`, { fetchJSON, outDir, now }); } catch (e) {
     console.warn(`launches.json: ${e.message}${existsSync(new URL('launches.json', outDir)) ? ' (kept the last file)' : ''}`);
@@ -405,20 +417,21 @@ export async function launches({ outDir = OUT, fetchJSON = getJSON, llUrl = LL, 
     return false;
   }
   const upPacked = (up.results || []).map(packLaunch);
-  let laterPacked = [];
-  let recent = [];
-  if (full) {
-    try { more = await llFetch(`${llUrl}/launches/upcoming/?limit=100&offset=40&mode=normal`, { fetchJSON, outDir, now }); } catch (e) { console.warn(`launches (later): ${e.message}`); }
-    try { prev = await llFetch(`${llUrl}/launches/previous/?limit=30&mode=detailed`, { fetchJSON, outDir, now }); } catch (e) { console.warn(`launches (recent): ${e.message}`); }
-    laterPacked = (more.results || []).map(packLaunch);
-    recent = (prev.results || []).map(packLaunch);
-  } else {
-    console.log('launches.json: hourly Launch Library call limit tight (fetched soonest 40 only; kept later and recent from last file)');
-    laterPacked = Array.isArray(prevFile?.launches) ? prevFile.launches : [];
-    recent = Array.isArray(prevFile?.recent) ? prevFile.recent : [];
+  // what the last file knew: launches after the soonest 40 (an earlier one that is missing there was moved or taken off),
+  // and one that has just gone up, until its result is in
+  const last = upPacked.reduce((m, l) => Math.max(m, Date.parse(l.net) || 0), 0), keep = new Set(flown.map(l => l.id));
+  let laterPacked = (Array.isArray(prevFile?.launches) ? prevFile.launches : []).filter(l => Date.parse(l.net) >= last || keep.has(l.id));
+  let recent = Array.isArray(prevFile?.recent) ? prevFile.recent : [];
+  let laterAt = prevFile?.laterAt, recentAt = prevFile?.recentAt, fetched = [];
+  if (wantLater) {
+    try { more = await llFetch(`${llUrl}/launches/upcoming/?limit=100&offset=40&mode=normal`, { fetchJSON, outDir, now }); laterPacked = [...(more.results || []).map(packLaunch), ...laterPacked.filter(l => keep.has(l.id))]; laterAt = at; } catch (e) { console.warn(`launches (later): ${e.message} (kept the last ones)`); }
   }
-  writeLaunches(at, [...upPacked, ...laterPacked], recent, 'Launch Library 2 (The Space Devs)', baseHist, { outDir });
-  return recent;
+  if (wantRecent) {
+    try { prev = await llFetch(`${llUrl}/launches/previous/?limit=30&mode=detailed`, { fetchJSON, outDir, now }); fetched = recent = (prev.results || []).map(packLaunch); recentAt = at; } catch (e) { console.warn(`launches (recent): ${e.message} (kept the last ones)`); }
+  }
+  const has = new Set(recent.map(l => l.id));   // a launch stands in one of the two lists, never in both
+  writeLaunches(at, [...upPacked, ...laterPacked].filter(l => !has.has(l.id)), recent, 'Launch Library 2 (The Space Devs)', baseHist, { outDir, laterAt, recentAt });
+  return fetched;
 }
 
 // The archive grows backwards a page (100 launches) an hour until it reaches 2000; after that it costs no calls at all,
@@ -696,7 +709,7 @@ export function writeRockets({ outDir = OUT } = {}) {
   return out;
 }
 
-export function writeLaunches(at, upcoming, recent, src, baseHist, { outDir = OUT } = {}) {
+export function writeLaunches(at, upcoming, recent, src, baseHist, { outDir = OUT, laterAt, recentAt } = {}) {
   const seen = new Set(), list = upcoming.filter(l => !seen.has(l.id) && seen.add(l.id)).sort((a, b) => Date.parse(a.net) - Date.parse(b.net));
   const curHist = baseHist ?? readJSON('launch-history.json', {}, outDir);
   const hist = updateHistory(curHist, dedupeLaunches([...list, ...recent]), at);
@@ -705,7 +718,7 @@ export function writeLaunches(at, upcoming, recent, src, baseHist, { outDir = OU
   attachMeasuredOrbits(recent, readJSON('sats.json', null, outDir));
   saveHistory(hist, { outDir });
   mkdirSync(outDir, { recursive: true });
-  writeFileSync(new URL('launches.json', outDir), JSON.stringify({ v: 2, at, src, launches: list, recent, stats }));
+  writeFileSync(new URL('launches.json', outDir), JSON.stringify({ v: 2, at, laterAt, recentAt, src, launches: list, recent, stats }));
   console.log(`launches.json: ${list.length} coming, ${recent.length} recent`);
 }
 
@@ -890,12 +903,13 @@ function launchFixture() {
 }
 
 /**
- * One scheduled data run (called 3 times an hour by Actions, plus deploys on merges to main).
+ * One data run: every 10 minutes when the relay's clock starts it (relay/worker.js), about four times a day by GitHub's own
+ * schedule as a fallback, and with every merge to main.
  * Launch Library real-call budget (cap 15/h; enforced at 14 calls in any sliding 60 minutes via data/tried.json "calls"):
  * Priority order when budget is tight (lowest priority dropped first):
- *   1. launches      3 calls (soonest 40 full, next 100 brief, last 30 full); falls back to 1 call (soonest 40 only) if only 1-2 left
+ *   1. launches      1 call every run (soonest 40), plus next 100 and last 30 once an hour (last 30 every 15 min after a liftoff)
  *   2. stations      2 calls once an hour (55 min after success or failure via data/tried.json)
- *   3. fleet         3 calls twice a day (715 min after success, 175 min after failure via data/tried.json)
+ *   3. fleet         3 calls twice a day (715 min after success, 175 min after failure via data/tried.json); never right after a liftoff
  *   4. archive       1 backfill page an hour until complete (merging recent results costs 0 calls)
  *   5. rocket-sizes  at most 1 call/h (retired configs), ONLY in a run that tried neither stations nor fleet,
  *                    neither within 55 min after a fleet attempt (success or failure) nor within 55 min before one
@@ -925,6 +939,8 @@ export async function runScheduled({ outDir = OUT, fetchJSON = getJSON, now = Da
 
   if (fresh('fleet.json', 715, outDir, now) || triedWithin('fleet', 175, outDir, now)) {
     console.log('fleet.json: still fresh or tried recently, skipped');
+  } else if (justFlown(readJSON('launches.json', null, outDir), now).length) {
+    console.log('fleet.json: skipped (a launch has just gone up: its result comes first)');
   } else if (budgetTight || !hasRoomFor(3, outDir, now)) {
     budgetTight = true;
     console.log('fleet.json: skipped (Launch Library hourly call limit reached; kept last file)');
@@ -947,7 +963,7 @@ if (isMain) {
   else {
     await runScheduled();
     // a deploy with no launches or no orbits, or with sample data in them, must not happen: fail the run, and the site keeps
-    // serving the last good deploy (the scheduled job tries again in 20 minutes)
+    // serving the last good deploy (the next run tries again)
     const bad = ['sats.json', 'launches.json'].filter(f => { const d = readJSON(f, null); return !d || d.src === 'fixture'; });
     if (bad.length) { console.error(`No real data for ${bad.join(' and ')}: not deploying.`); process.exitCode = 1; }
   }
