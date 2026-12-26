@@ -1,16 +1,8 @@
 // Draws the Gate and the halls (WebGL 2). The light was worked out once in Blender and is only mixed here; nothing is drawn while nothing moves.
+import { WATER, BALL } from './view.js';
+import { Program } from '../../planet/sky.js';
 const TAU = Math.PI * 2, cl = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x;
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], nrm = a => { const l = Math.hypot(...a) || 1; return a.map(x => x / l); }, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-export const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3]; return o; };
-export const WATER = -1.1;
-// a camera as Blender has it: place, point it looks at, lens on 36 mm, picture shifted off centre
-export function camera(c, W, H) {
-  const asp = W / H; let hw, hh, s = 18 / c.lens; if (c.tall) { hh = s; hw = hh * asp; } else { hh = s / Math.max(1.2, Math.min(asp, 1.6)); hw = hh * asp; }
-  const px = 2 * c.sx * s / hw, py = (c.low ? Math.max(2 * c.sy * s, hh - c.low) : 2 * c.sy * s) / hh, n = 1.5, f = 6000, P = new Float32Array([1 / hw, 0, 0, 0, 0, 1 / hh, 0, 0, px, py, -(f + n) / (f - n), -1, 0, 0, -2 * f * n / (f - n), 0]);
-  const F = nrm([c.to[0] - c.at[0], c.to[1] - c.at[1], c.to[2] - c.at[2]]), R = nrm(cross(F, [0, 0, 1])), U = cross(R, F), e = c.at;
-  const V = new Float32Array([R[0], U[0], -F[0], 0, R[1], U[1], -F[1], 0, R[2], U[2], -F[2], 0, -dot(R, e), -dot(U, e), dot(F, e), 1]), M = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, 0, 0, 0, 2 * WATER, 1]), VP = mul(P, V);
-  return { VP, VM: mul(VP, M), eye: e, F, R, U, hw, hh, px, py, sky: [R.map((x, i) => x * hw), U.map((x, i) => x * hh)], put: p => { const x = VP[0] * p[0] + VP[4] * p[1] + VP[8] * p[2] + VP[12], y = VP[1] * p[0] + VP[5] * p[1] + VP[9] * p[2] + VP[13], w = VP[3] * p[0] + VP[7] * p[1] + VP[11] * p[2] + VP[15]; return [(x / w * .5 + .5) * W, (.5 - y / w * .5) * H, w]; } };
-}
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], nrm = a => { const l = Math.hypot(...a) || 1; return a.map(x => x / l); };
 
 const V0 = `#version 300 es
 precision highp float;`;
@@ -82,6 +74,11 @@ void main() { int q = gl_VertexID/6, c = gl_VertexID%6, i = q%64, j = q/64; i +=
 const ballF = `#version 300 es
 ${AIR}
 uniform vec3 uSun; in vec3 vN; in float vD; out vec4 o; void main() { vec3 n = normalize(vN); vec3 L = vec3(.70,.69,.66)*(uSkyD*(.5+.5*n.z)+vec3(1.,.955,.88)*.8*max(dot(n, uSun), 0.)); o = finish(mix(L, vec3(.6)*uSkyN, uDk), vD); }`;
+// the same disc while the planet is on its way to it or from it (planet/travel.js): drawn where the planet is in the picture, so the two are one
+const discF = `#version 300 es
+${AIR}
+uniform vec3 uSun, uDisc; out vec4 o; void main() { vec2 q = gl_FragCoord.xy/uRes, p = vec2((q.x-uDisc.x)*uRes.x/uRes.y, uDisc.y-1.+q.y)/uDisc.z; if (uMir > .5) p.y = -p.y; float r = length(p), a = clamp((1.-r)*uDisc.z*uRes.y+.5, 0., 1.); if (a <= 0.) discard;
+  float z = sqrt(max(0., 1.-r*r)); vec3 n = vec3(p.x, -z, p.y), L = vec3(.70,.69,.66)*(uSkyD*(.5+.5*n.z)+vec3(1.,.955,.88)*.8*max(dot(n, uSun), 0.)); vec4 f = finish(mix(L, vec3(.6)*uSkyN, uDk), 3100.-1500.*z); o = vec4(f.rgb*a, a); }`;
 const fullV = `${V0}
 out vec2 vU; void main() { vec2 q = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); vU = q; gl_Position = vec4(q*2.-1., .99999, 1.); }`;
 const skyF = `#version 300 es
@@ -129,10 +126,12 @@ const idle = () => new Promise(r => (window.requestIdleCallback ? requestIdleCal
 export class Engine {
   constructor(cv) {
     const gl = this.gl = cv.getContext('webgl2', { antialias: false, alpha: false, depth: false, powerPreference: 'high-performance', preserveDrawingBuffer: false }); if (!gl) throw new Error('no webgl2'); this.cv = cv; this.tris = 0;
-    const mk = (v, f) => { const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(x)); gl.attachShader(p, x); } gl.linkProgram(p); const u = {}; const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) || 0; for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i), k = a.name.replace('[0]', ''); u[k] = gl.getUniformLocation(p, a.name); } gl.useProgram(p); ['tA', 'tB', 'tC'].forEach((t, i) => u[t] && gl.uniform1i(u[t], i)); return { p, u }; };
-    this.S = { wall: mk(wallV, wallF), rock: mk(rockV, rockF), leaf: mk(leafV, leafF), card: mk(cardV, cardF), ring: mk(ringV, ringF), ball: mk(ballV, ballF), sky: mk(fullV, skyF), sea: mk(seaV, seaF), down: mk(fullV, downF), blur: mk(fullV, blurF), end: mk(fullV, endF) };
+    const mk = (v, f) => new Program(gl, v, f);
+    this.S = { wall: mk(wallV, wallF), rock: mk(rockV, rockF), leaf: mk(leafV, leafF), card: mk(cardV, cardF), ring: mk(ringV, ringF), ball: mk(ballV, ballF), disc: mk(fullV, discF), sky: mk(fullV, skyF), sea: mk(seaV, seaF), down: mk(fullV, downF), blur: mk(fullV, blurF), end: mk(fullV, endF) };
     this.none = gl.createVertexArray(); this.T = {}; this.used = {}; this.born = {}; this.coming = {}; this.tick = 0; gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); this.fb = {}; this.hold = false;
   }
+  /** the shaders are made on the side; this settles when they can be used */
+  made() { const gl = this.gl, all = Object.values(this.S); return new Promise((ok, no) => { const t = () => { try { if (!all.every(s => s.ready())) return void setTimeout(t, 16); for (const s of all) { gl.useProgram(s.p); ['tA', 'tB', 'tC'].forEach((n, i) => s.u[n] && gl.uniform1i(s.u[n], i)); } ok(undefined); } catch (e) { gl.isContextLost() ? ok(undefined) : no(e); } }; t(); }); }
   tex(img, { mip = false, pre = false } = {}) { const gl = this.gl, t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, pre); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, img); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); if (mip) gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); return t; }
   async image(f, o) { const i = new Image(); i.src = 'halls/' + f; await i.decode(); return this.tex(i, o); }
   // silhouettes: a drawn one is a small file, one with "#" is painted from its sizes; make() gives either. Those not asked for in a long time are let go,
@@ -160,7 +159,7 @@ export class Engine {
   free() { this.gl.getExtension('WEBGL_lose_context')?.loseContext(); }
   keep() { const gl = this.gl; gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.fb.res.f); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.fb.hold.f); gl.blitFramebuffer(0, 0, this.w, this.h, 0, 0, this.w, this.h, gl.COLOR_BUFFER_BIT, gl.NEAREST); }
   draw(Z, cam, f) {   // f: dark, go[4], bay, state, cards[], rings[], fog, hold, zoom, centre
-    const gl = this.gl, S = this.S, hall = f.hall, L = hall ? { air: f.air || [160, 700, .80], airN: [150, 1319, .576], up: 1.18, upN: 2.0, sky: [1.07, 1.092, 1.115], sea: [-300, cam.eye[1] - 230, 300, cam.eye[1] + 1370] } : { air: [330, 1900, .62], airN: [300, 1700, .55], up: 1.07, upN: 1.77, sky: [.72, .752, .784], sun: [-.62, -.42, .66], ball: [330, 2700, -520, 1500], sea: [-900, -900, 900, 1400] }; let last;
+    const gl = this.gl, S = this.S, hall = f.hall, L = hall ? { air: f.air || [160, 700, .80], airN: [150, 1319, .576], up: 1.18, upN: 2.0, sky: [1.07, 1.092, 1.115], sea: [-300, cam.eye[1] - 230, 300, cam.eye[1] + 1370] } : { air: [330, 1900, .62], airN: [300, 1700, .55], up: 1.07, upN: 1.77, sky: [.72, .752, .784], sun: [-.62, -.42, .66], ball: BALL, sea: [-900, -900, 900, 1400] }; let last;
     const use = (s, m) => { gl.useProgram(s.p); const u = s.u; u.uDk && gl.uniform1f(u.uDk, f.dark); u.uAir && gl.uniform4f(u.uAir, ...L.air, 0); u.uAirN && gl.uniform4f(u.uAirN, ...L.airN, 0); u.uUpD && gl.uniform1f(u.uUpD, L.up); u.uUpN && gl.uniform1f(u.uUpN, L.upN); u.uMir && gl.uniform1f(u.uMir, m ? 1 : 0); u.uFog && gl.uniform1f(u.uFog, f.fog || 0); const t = m ? this.fb.mir : this.fb.main; u.uRes && gl.uniform2f(u.uRes, t.w, t.h); u.uVP && gl.uniformMatrix4fv(u.uVP, false, m ? cam.VM : cam.VP); u.uHall && gl.uniform1f(u.uHall, hall ? 1 : 0); u.uBay && gl.uniform1f(u.uBay, f.bay); u.uDeep && gl.uniform1f(u.uDeep, f.deep || 0); u.uLampY && gl.uniform1f(u.uLampY, f.bay * 19 + 7.6 - 40); u.uGo && gl.uniform4fv(u.uGo, f.go); u.uState && gl.uniform4fv(u.uState, f.state); u.uSkyD && gl.uniform3fv(u.uSkyD, L.sky); u.uSkyN && gl.uniform3f(u.uSkyN, .005, .007, .009); u.uFar && gl.uniform1f(u.uFar, hall && (s === S.wall || s === S.rock || s === S.leaf || s === S.card) ? 1 : 0); u.uDy && gl.uniform1f(u.uDy, 0); return u; };
     const tx = (i, t) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); };
     let tris = 0; const pass = m => {
@@ -169,10 +168,10 @@ export class Engine {
       u = use(S.rock, m); gl.uniform3fv(u.uLo, Z.lo); gl.uniform3fv(u.uSz, Z.sz); gl.uniform1fv(u.uSc, [...Z.H.rs, 0, 0, 0].slice(0, 6)); gl.uniform3fv(u.uTD, Z.H.rtint.day); gl.uniform3fv(u.uTN, Z.H.rtint.night); gl.bindVertexArray(Z.rock.v); const near = r => r.y - cam.eye[1]; if (!f.rocks) { gl.drawElements(gl.TRIANGLES, Z.rock.n, gl.UNSIGNED_INT, 0); tris += Z.rock.n / 3; }
       else for (const r of f.rocks) { if (near(r) < -46 || near(r) > 860) continue; const p = Z.H.pieces[r.i], [a, n] = near(r) > (m ? 100 : 190) ? p.b : p.a; gl.uniform1f(u.uDy, r.dy); gl.drawElements(gl.TRIANGLES, n * 3, gl.UNSIGNED_INT, a * 12); tris += n; }
       if (Z.wood) { gl.uniform1fv(u.uSc, [...Z.H.ws, 0, 0, 0].slice(0, 6)); gl.bindVertexArray(Z.wood.v); const grow = f.rocks ? f.rocks.filter(r => Z.H.pieces[r.i].tree && near(r) > -16 && near(r) < 700) : [{ dy: 0 }]; for (const r of grow) { const [a, n] = f.rocks ? Z.H.pieces[r.i].tree : [0, Z.wood.n / 3]; gl.uniform1f(u.uDy, r.dy); gl.drawElements(gl.TRIANGLES, n * 3, gl.UNSIGNED_INT, a * 12); tris += n; } u = use(S.leaf, m); gl.uniform1fv(u.uSc, [...Z.H.ts, 0, 0, 0].slice(0, 6)); for (const r of grow) for (const l of Z.leaf) { if (f.rocks && l.p !== r.i) continue; const far = l.y + r.dy - cam.eye[1]; if (hall && (far < -14 || (m && far > 185))) continue; gl.uniform1f(u.uDy, r.dy); gl.bindVertexArray(l.v); gl.drawElementsInstanced(gl.TRIANGLES, l.n, gl.UNSIGNED_SHORT, 0, l.c); tris += l.n / 3 * l.c; } }
-      gl.bindVertexArray(this.none); if (!hall) { u = use(S.ball, m); gl.uniform4fv(u.uBall, L.ball); gl.uniform3fv(u.uSun, nrm(L.sun)); gl.drawArrays(gl.TRIANGLES, 0, 64 * 32 * 6); }
+      gl.bindVertexArray(this.none); if (!hall && !f.disc) { u = use(S.ball, m); gl.uniform4fv(u.uBall, L.ball); gl.uniform3fv(u.uSun, nrm(L.sun)); gl.drawArrays(gl.TRIANGLES, 0, 64 * 32 * 6); }
       if (!m) { u = use(S.sea, m); gl.uniform4fv(u.uEx, L.sea); gl.uniform3fv(u.uEye, cam.eye); gl.uniform1f(u.uRoll, f.roll || 0); tx(0, this.fb.mirt.t); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
-      gl.depthFunc(gl.LEQUAL); use(S.sky, m); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.depthFunc(gl.LESS);
-      gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); u = use(S.ring, m); for (const r of f.rings) { gl.uniform3fv(u.uAt, r.at); gl.uniform2f(u.uR, r.r0, r.r1); gl.uniform4fv(u.uCol, r.c); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 194); }
+      gl.depthFunc(gl.LEQUAL); use(S.sky, m); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+      if (!hall && f.disc) { u = use(S.disc, m); const [x, y, r] = f.disc; gl.uniform1f(u.uFog, 0); gl.uniform3f(u.uDisc, x, m ? 2 * f.level - y : y, r); gl.uniform3fv(u.uSun, nrm(L.sun)); gl.drawArrays(gl.TRIANGLES, 0, 3); } gl.depthFunc(gl.LESS); u = use(S.ring, m); for (const r of f.rings) { gl.uniform3fv(u.uAt, r.at); gl.uniform2f(u.uR, r.r0, r.r1); gl.uniform4fv(u.uCol, r.c); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 194); }
       u = use(S.card, m); for (const c of f.cards) { const t = this.T[c.n]; if (!t || c.show < .01) continue; tx(0, t); gl.uniform3fv(u.uTint, c.tint || GO); gl.uniform3fv(u.uAt, c.at); gl.uniform4fv(u.uBox, c.box); gl.uniform1f(u.uLit, c.lit || 0); gl.uniform1f(u.uPale, c.pale || 0); gl.uniform1f(u.uShow, c.show ?? 1); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
       gl.depthMask(true); };
     pass(true); { const { mir, mirt } = this.fb; gl.bindFramebuffer(gl.READ_FRAMEBUFFER, mir.f); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, mirt.f); gl.blitFramebuffer(0, 0, mir.w, mir.h, 0, 0, mir.w, mir.h, gl.COLOR_BUFFER_BIT, gl.NEAREST); gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]); } pass(false); this.tris = tris;

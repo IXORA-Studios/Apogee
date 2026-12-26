@@ -8,6 +8,7 @@ import { allLaunches, recentLaunches, readWatch, movedInCalendar, launchesAt, on
 import { statusOf, titleOf, shortSite } from '../LaunchesTab.js';
 import { shortRocket } from '../ics.mjs';
 import { P as XP } from '../../explore/links.js';
+import { travel } from '../../planet/travel.js';
 
 const KEEP_MS = 5 * 60e3, DAY = 864e5, esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 let scene = null, host = null, keepT = 0;
@@ -48,12 +49,13 @@ export class Ring extends Component {
     this.show(); this.offW = onWatch(() => { scene?.say(); this.setState({}); });
     this.ro = new ResizeObserver(() => this.place()); if (this.ap) this.ro.observe(this.ap); this.ro.observe(this.el.parentElement);
   }
-  show() { this.el.prepend(scene.el); this.place(); scene.dark(!!this.props.dark); scene.attach(); }
+  show() { this.el.prepend(scene.el); this.place(); scene.dark(!!this.props.dark); scene.attach(); travel.scene('launches', scene); }
   ring() { return ringOf(allLaunches(), recentLaunches(), statusOf); }
   make() {
     const s = ringScene({
       dark: !!this.props.dark, ring: this.ring(), id: this.props.id || null, wide: false, words: (o, wide, ring) => wordsOf(o, wide, ring, Date.now(), readWatch()), clock: o => clockOf(o),
       act: (a, o) => { const p = host?.props; if (!p || !o) return; if (a === 'open') p.onOpen(o.id); else if (a === 'watch') p.onWatch(o.l); else if (a === 'rocket') p.onRocket(XP.vehicle(o.l), titleOf(o.l)); },
+      fail: e => { console.error('Launches:', e); if (scene !== s) return; drop(); host?.props.onFail(); },
       lost: () => { if (scene !== s) return; const id = s.id; drop(); if (host) try { scene = host.make(); if (id) scene.go(id); host.show(); } catch { host.props.onFail(); } },
     });
     return s;
@@ -63,7 +65,8 @@ export class Ring extends Component {
   componentDidUpdate(p) { if (!scene || !this.ro) return; if (p.dark !== this.props.dark) scene.dark(!!this.props.dark); if (p.tick !== this.props.tick) scene.lay(this.ring()); if (p.id !== this.props.id && this.props.id) scene.go(this.props.id); }
   componentWillUnmount() {
     this.offW?.(); this.ro?.disconnect(); this.ap?.removeAttribute('data-stage'); if (host === this) host = null;
-    if (scene) { scene.detach(); scene.el.remove(); clearTimeout(keepT); keepT = setTimeout(drop, KEEP_MS); }
+    // on the way to another page the ring stays until it has sunk
+    const s = scene, off = () => { s.detach(); s.el.remove(); if (scene !== s) return; clearTimeout(keepT); keepT = setTimeout(drop, KEEP_MS); }; if (s && !travel.leave('launches', off)) off();
   }
   render() {
     const moved = movedInCalendar(), at = launchesAt(), age = at ? (Date.now() - Date.parse(at)) / 36e5 : 0;

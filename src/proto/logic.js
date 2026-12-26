@@ -12,6 +12,7 @@ import { checkWatchAlerts } from '../launch/alerts.js';
 import { loadRing } from '../launch/LaunchesTab.js';
 import { setNavHandler, setPaletteHandler, tabFromHash } from '../nav.js';
 import { installTips } from '../tips.js';
+import { travel } from '../planet/travel.js';
 import { TAB_OF_PROP } from './shared.js';
 const FROSTED = '.body, .lmain, .lside, .xwrap, .sidein';
 export { DEFAULTS, OPTIONS } from './shared.js';
@@ -87,7 +88,7 @@ export class Logic extends Component {
     // the browser's Back and Forward move between tabs too
     this.onHist = () => { const t = tabFromHash() || 'now'; if (t !== this.state.tab) { if (t === 'now' || t === 'orbit') { needCatalog(); this.needTex(); } this.setState({ tab: t, ret: this.state.ret && this.state.ret.tab === t ? null : this.state.ret }); } };
     window.addEventListener('popstate', this.onHist); window.addEventListener('hashchange', this.onHist);
-    this.offTips = installTips(this.rootEl);
+    this.offTips = installTips(this.rootEl); travel.join(this);
     // Explore and search load after first paint, when the app is idle (or at once when asked for), so startup stays light
     const idle = window.requestIdleCallback || (f => setTimeout(f, 1200));
     idle(() => { loadRing().catch(() => {}); this.loadExplore(); this.loadSearch(); }, { timeout: 4000 });
@@ -126,8 +127,13 @@ export class Logic extends Component {
     };
     this.lloop = loop; this.raf = requestAnimationFrame(loop);
   }
-  componentWillUnmount() { this._unmounted = true; clearTimeout(this._preT); this._preT = 0; if (this._onPreAct) { window.removeEventListener('pointerdown', this._onPreAct, true); window.removeEventListener('keydown', this._onPreAct, true); } this.cleanupMotion && this.cleanupMotion(); setNavHandler(null); setPaletteHandler(null); window.removeEventListener('keydown', this.onPalKey, true); window.removeEventListener('pointerdown', this.onPalPress, true); window.removeEventListener('popstate', this.onHist); window.removeEventListener('hashchange', this.onHist); this.offTips && this.offTips(); this.offSnd && this.offSnd(); this.offFirst && this.offFirst(); this.offWW && this.offWW(); clearTimeout(this.lto); clearTimeout(this.gTo); clearTimeout(this.zhT); window.removeEventListener('resize', this.onDoorResize); this.offIn && this.offIn(); this.offHome && this.offHome(); this.offSt && this.offSt(); this.offLL && this.offLL(); this.offCat && this.offCat(); clearInterval(this.iv); clearTimeout(this.nt); cancelAnimationFrame(this.raf); cancelAnimationFrame(this.lr); cancelAnimationFrame(this.lq); this.fx && this.fx.remove(); this.fx = null; this.gStop(); clearTimeout(this.idT); this.limbTok = -1; window.removeEventListener('keydown', this.onKey); document.removeEventListener('fullscreenchange', this.onFs); if (this.bodyEl) this.bodyEl.removeEventListener('scroll', this.onScroll); if (this.sideEl) { this.sideEl.removeEventListener('scroll', this.onScroll); this.sideEl = null; } try { this.ro && this.ro.disconnect(); this.io && this.io.disconnect(); this.fzRO && this.fzRO.disconnect(); } catch (e) {} this.fzRO = null; this.releaseWake(); document.removeEventListener("scroll", this.onScFrost, { capture: true }); }
+  // one planet for all pages: it goes from where the old page has it to where the new one wants it (planet/travel.js)
+  getSnapshotBeforeUpdate(pp, ps) { if (ps.tab !== this.state.tab) travel.before(ps.tab || 'now', this.state.tab || 'now'); return null; }
+  /** it has landed: the page may draw its own */
+  planetHere(page) { if (page === 'now') { this.limbSig = ''; this.queueLimb(); } else if (page === 'orbit') { this.gK = ''; this.gLast = 0; this.gKick(); } }
+  componentWillUnmount() { this._unmounted = true; travel.leaveApp(); clearTimeout(this._preT); this._preT = 0; if (this._onPreAct) { window.removeEventListener('pointerdown', this._onPreAct, true); window.removeEventListener('keydown', this._onPreAct, true); } this.cleanupMotion && this.cleanupMotion(); setNavHandler(null); setPaletteHandler(null); window.removeEventListener('keydown', this.onPalKey, true); window.removeEventListener('pointerdown', this.onPalPress, true); window.removeEventListener('popstate', this.onHist); window.removeEventListener('hashchange', this.onHist); this.offTips && this.offTips(); this.offSnd && this.offSnd(); this.offFirst && this.offFirst(); this.offWW && this.offWW(); clearTimeout(this.lto); clearTimeout(this.gTo); clearTimeout(this.zhT); window.removeEventListener('resize', this.onDoorResize); this.offIn && this.offIn(); this.offHome && this.offHome(); this.offSt && this.offSt(); this.offLL && this.offLL(); this.offCat && this.offCat(); clearInterval(this.iv); clearTimeout(this.nt); cancelAnimationFrame(this.raf); cancelAnimationFrame(this.lr); cancelAnimationFrame(this.lq); this.fx && this.fx.remove(); this.fx = null; this.gStop(); clearTimeout(this.idT); this.limbTok = -1; window.removeEventListener('keydown', this.onKey); document.removeEventListener('fullscreenchange', this.onFs); if (this.bodyEl) this.bodyEl.removeEventListener('scroll', this.onScroll); if (this.sideEl) { this.sideEl.removeEventListener('scroll', this.onScroll); this.sideEl = null; } try { this.ro && this.ro.disconnect(); this.io && this.io.disconnect(); this.fzRO && this.fzRO.disconnect(); } catch (e) {} this.fzRO = null; this.releaseWake(); document.removeEventListener("scroll", this.onScFrost, { capture: true }); }
   componentDidUpdate(pp, ps) {
+    if (ps && ps.tab !== this.state.tab) travel.after(this.state.tab || 'now');
     if (this.state.rpm && ((this.state.tab || 'now') !== 'orbit' || !String(this.state.osel || '').startsWith('L:'))) this.exitRp();
     if (pp.tab !== this.props.tab && this.props.tab && TAB_OF_PROP(this.props.tab) !== this.state.tab) this.setState({ tab: TAB_OF_PROP(this.props.tab) });
     const tab = this.state.tab || 'now';

@@ -8,6 +8,7 @@ import { COMPANIES, STATIONS, MISSIONS, VEHICLES } from '../catalog.js';
 import { deep, fleetData, get, onModel } from '../model.js';
 import { allLaunches, recentLaunches } from '../../sky/launches';
 import { go, openSearch } from '../../nav.js';
+import { travel } from '../../planet/travel.js';
 
 const KEEP_MS = 5 * 60e3, DEEP_KEY = { voyager1: 'v1' };
 let scene = null, host = null, keepT = 0, families = null, asked = null;
@@ -31,7 +32,7 @@ export class Halls extends Component {
     this.ap = this.el.closest('.ap'); this.ap?.setAttribute('data-stage', '');
     if (scene && scene.path !== this.props.path) scene.api.show(this.props.path);
     if (!scene) scene = this.make();
-    this.el.appendChild(scene.el); this.place(); scene.api.dark(!!this.props.dark); scene.api.attach(); scene.api.retheme(); scene.api.refresh();
+    this.el.appendChild(scene.el); this.place(); scene.api.dark(!!this.props.dark); scene.api.attach(); scene.api.retheme(); scene.api.refresh(); travel.scene('explore', scene.api);
     let t = 0; const news = () => { t ||= setTimeout(() => { t = 0; scene?.api.refresh(); }, 600); };   // several files arrive at once: one look at them all
     waiting.add(news); this.offM = onModel(news); this.off = () => { clearTimeout(t); waiting.delete(news); this.offM(); };
     this.iv = setInterval(() => { if (!document.hidden) news(); }, 60000);
@@ -42,7 +43,7 @@ export class Halls extends Component {
     s.api = hallScene({
       dark: !!this.props.dark, path: this.props.path, library: lay, ready: loadFamilies(), has, eager,
       deep: on => host?.props.onDeep(on), route: (p, push, name) => { s.path = p; if (!host) return; host.props.onRoute(p, push); document.title = (name ? name + ' · ' : '') + 'Explore · Apogee'; }, open: p => host?.props.onOpen(p),
-      go, search: () => openSearch('explore'), fail: () => { if (scene === s) scene = null; host?.props.onFail(); }, lost: () => { if (scene === s) { drop(); if (host) { scene = host.make(); host.el.appendChild(scene.el); host.place(); scene.api.attach(); } } },
+      go, search: () => openSearch('explore'), fail: () => { if (scene === s) scene = null; host?.props.onFail(); }, lost: () => { if (scene === s) { drop(); if (host) { scene = host.make(); host.el.appendChild(scene.el); host.place(); scene.api.attach(); travel.scene('explore', scene.api); } } },
     });
     s.el = s.api.el; return s;
   }
@@ -51,7 +52,8 @@ export class Halls extends Component {
   componentDidUpdate(p) { if (!scene) return; if (p.dark !== this.props.dark) scene.api.dark(!!this.props.dark); if (p.path !== this.props.path && this.props.path !== scene.path) { scene.path = this.props.path; scene.api.show(this.props.path); } }
   componentWillUnmount() {
     this.off?.(); clearInterval(this.iv); this.ro?.disconnect(); this.ap?.removeAttribute('data-stage'); if (host === this) host = null;
-    if (scene) { scene.api.detach(); scene.el.remove(); clearTimeout(keepT); keepT = setTimeout(drop, KEEP_MS); }
+    // on the way to another page the gates stay until the haze has them
+    const s = scene, off = () => { s.api.detach(); s.el.remove(); if (scene !== s) return; clearTimeout(keepT); keepT = setTimeout(drop, KEEP_MS); }; if (s && !travel.leave('explore', off)) off();
     this.props.onDeep(false);
   }
   shouldComponentUpdate(n) { return n.dark !== this.props.dark || n.path !== this.props.path; }

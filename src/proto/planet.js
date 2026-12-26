@@ -1,19 +1,26 @@
 // Now's planet: the limb and its relief, the contour field behind the hero, and the sky chart for passes.
 // Mixed into Logic (logic.js): `this` is the app.
-import { LimbFX, spring } from './limbfx.js';
+import { LimbFX, limbFrame, spring } from './limbfx.js';
+import { travel } from '../planet/travel.js';
 import { compass as cmp16, fists as fistsOf } from '../sky/passes';
 
 export default {
+  /** where the horizon stands in the window and which side of the Earth looks out of it (planet/travel.js) */
+  limbPlace() {
+    const cv = this.limbEl, p = this.lp, root = this.rootEl; if (!cv || !cv.isConnected || !p || !root) return null; const a = root.getBoundingClientRect(), b = cv.getBoundingClientRect(); if (!b.width || !b.height) return null;
+    const d = Math.min(2, window.devicePixelRatio || 1), f = limbFrame({ lat: p.lat, lon: p.lon, t: p.t, rF: 1.4, top: Math.round(10 * d) / d, padY: .3, vw: b.width - this.sideW() }, b.width, b.height), x = b.left - a.left, y = b.top - a.top;
+    return { cx: x + f.cx, cy: y + f.cy, r: f.R, turn: [...f.Rv, ...f.U, ...f.C], pin: f.P, floor: y + b.height, seen: y > 0 && y < a.height - 40 };
+  },
   queueLimb() { cancelAnimationFrame(this.lq); this.lq = requestAnimationFrame(() => { this.drawLimb(); this.drawTopo(); this.drawOrb(); }); },
   // In orbit now: the same planet as a whole disc, drawn once (and every 10 min for the day-night edge)
   drawOrb() {
     const cv = this.orbEl; if (!cv || !this.tex) return;
     const S0 = cv.clientWidth; if (!S0) return;
     const dpr = Math.min(2, window.devicePixelRatio || 1), S = Math.round(S0 * dpr), dark = !!(this.rootEl && this.rootEl.classList.contains('dk')), t = Date.now();
-    const sig = [S, dark, Math.round(t / 6e5)].join('|'); if (sig === this.orbSig) return; this.orbSig = sig;
+    const sig = [S, dark, Math.round(t / 6e5)].join('|'); if (sig === this.orbSig) return; this.orbSig = sig; cv.width = S; cv.height = S; if (this.orbKeep && this.orbKeep.sig === sig) { cv.getContext('2d').putImageData(this.orbKeep.img, 0, 0); return; }   // as it was when you left
     const top = Math.round(S * .02), R = S * .48;
     const r = this.limbPx(this.tex, this.TW, this.TH, S, S, { lat: 24, lon: -42, t, dark, rF: .48, top, padY: R / (S - top), relief: 9, s: dpr });
-    cv.width = S; cv.height = S; cv.getContext('2d').putImageData(new ImageData(r.px, S, S), 0, 0);
+    this.orbKeep = { sig, img: new ImageData(r.px, S, S) }; cv.getContext('2d').putImageData(this.orbKeep.img, 0, 0);
   },
   // look 02: contour lines of the ground around the site, drawn once into a mask; the pearl colour lives in CSS
   drawTopo() {
@@ -24,6 +31,7 @@ export default {
     // the ground is centred on the planet: in the space the side window leaves on a wide window
     const pw = this.sideW();
     const dpr = Math.min(2, window.devicePixelRatio || 1), sig = [W0, H0, pw, p.lat, p.lon, dpr].join('|'); if (sig === this.topoSig) return; this.topoSig = sig;
+    if (this.topoKeep === sig && this.topoURL) { el.style.webkitMaskImage = el.style.maskImage = 'url(' + this.topoURL + ')'; return; }   // the same ground as when you left
     const W = Math.round(W0 * dpr), H = Math.round(H0 * dpr), cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
     const tex = this.tex, TW = this.TW, TH = this.TH;
     const smp = (la, lo, ch) => { let x = ((lo + 180) / 360) * TW - .5, y = Math.min(TH - 1.001, Math.max(0, ((90 - la) / 180) * TH - .5)); x = ((x % TW) + TW) % TW; const x0 = x | 0, y0 = y | 0, x1 = (x0 + 1) % TW, fx = x - x0, fy = y - y0, A = tex[(y0 * TW + x0) * 4 + ch], B = tex[(y0 * TW + x1) * 4 + ch], C = tex[((y0 + 1) * TW + x0) * 4 + ch], D = tex[((y0 + 1) * TW + x1) * 4 + ch]; return ((A * (1 - fx) + B * fx) * (1 - fy) + (C * (1 - fx) + D * fx) * fy) / 255; };
@@ -88,7 +96,7 @@ export default {
     const apply = blob => {
       if (!blob || this.topoSig !== sig || !el.isConnected) { fl && fl.done(); return; }
       const obj = URL.createObjectURL(blob), url = 'url(' + obj + ')', oldUrl = this.topoURL;
-      this.topoURL = obj;
+      this.topoURL = obj; this.topoKeep = sig;
       el.style.webkitMaskImage = url; el.style.maskImage = url;
       setTimeout(() => { if (oldUrl) URL.revokeObjectURL(oldUrl); }, 100);
       fl && fl.done();
@@ -226,7 +234,7 @@ export default {
     });
   },
   drawLimb() {
-    const cv = this.limbEl, p = this.lp; if (!cv || !this.tex || !p) return;
+    const cv = this.limbEl, p = this.lp; if (!cv || !this.tex || !p || travel.busy('now')) return;   // the planet is still on its way here
     const W0 = cv.clientWidth, H0 = cv.clientHeight; if (!W0 || !H0) return;
     // on a wide window the side panel floats over the right of the planet: centre and size it in the part left visible
     const pw = this.sideW();
@@ -236,11 +244,11 @@ export default {
     // I1: the first planet of an opening gathers out of its points; a new pad turns the planet to it; anything else
     // (a resize, the time, the look, coming back to Now) just draws. Reduced motion: the planet fades in.
     const motion = this.motionOn(), prev = this.limbO, moved = prev && prev.site !== site && prev.W === W && prev.H === H && prev.Wv === Wv;
-    let mode = !prev && !this.gathered ? (motion ? 'gather' : 'fade') : moved && motion ? 'turn' : 'draw';
+    let mode = travel.on ? 'draw' : !prev && !this.gathered ? (motion ? 'gather' : 'fade') : moved && motion ? 'turn' : 'draw';
     this.limbO = { ...o, site, W, H, Wv };
     if (mode !== 'draw' && mode !== 'fade') { try { const host = cv.parentElement && cv.parentElement.parentElement; if (!this.fx || this.fx.host !== host) { this.fx && this.fx.remove(); this.fx = new LimbFX(host); } if (!this.fx.ensure(this.tex, this.TW, this.TH)) mode = 'draw'; } catch (e) { console.warn(e); mode = 'draw'; } }
     if (this.fx && mode === 'draw') this.fx.stop();
-    const buf = new Uint8ClampedArray(W * H * 4), mem = {}, tok = this.limbTok = (this.limbTok || 0) + 1, ctx = cv.getContext('2d');
+    const kept = this.limbKeep && this.limbKeep.sig === sig ? this.limbKeep : null, buf = kept ? null : new Uint8ClampedArray(W * H * 4), mem = {}, tok = this.limbTok = (this.limbTok || 0) + 1, ctx = cv.getContext('2d');
     let done = H, r = null, fxDone = mode === 'draw' || mode === 'fade', drawn = false;
     const pin = () => this.pinEl, lbl = () => this.padLblEl;
     if (mode === 'gather' || mode === 'turn') { cv.style.opacity = '0'; [pin(), lbl()].forEach(e => { if (e) e.style.opacity = '0'; }); if (!this.state.texOn) this.setState({ texOn: true }); }
@@ -256,13 +264,13 @@ export default {
     // the drawn planet takes over once both it and the move are done
     const show = () => {
       if (tok !== this.limbTok || !fxDone || !r || done > 0 || drawn) return; drawn = true;
-      cv.width = W; cv.height = H; ctx.putImageData(new ImageData(buf, W, H), 0, 0);
+      cv.width = W; cv.height = H; if (!kept) this.limbKeep = { sig, r, img: new ImageData(buf, W, H) }; ctx.putImageData(this.limbKeep.img, 0, 0); travel.drawn('now');
       if (mode === 'fade') { cv.style.transition = 'none'; cv.style.opacity = '0'; void cv.offsetWidth; cv.style.transition = 'opacity .4s cubic-bezier(.45,.05,.35,1)'; cv.style.opacity = '1'; }
       else { cv.style.transition = ''; cv.style.opacity = ''; }
       if (mode === 'gather' || mode === 'turn') this.fx.fade(mode === 'turn' ? 160 : 220);
       land();
     };
-    if (mode === 'fade') this.gathered = true;
+    if (mode === 'fade' || travel.on) this.gathered = true;
     if (mode === 'gather') { this.gathered = true; this.fx.gather(o, W, H, () => { fxDone = true; show(); }); }
     else if (mode === 'turn') this.fx.turn(prev, o, W, H, () => { fxDone = true; show(); });
     const step = () => {
@@ -271,7 +279,7 @@ export default {
       while (done > 0 && performance.now() < end) { const a = Math.max(0, done - 12); r = this.limbPx(this.tex, this.TW, this.TH, W, H, o, buf, a, done, mem); done = a; }
       if (done > 0) this.lr = requestAnimationFrame(step); else show();
     };
-    cancelAnimationFrame(this.lr); this.lr = requestAnimationFrame(step);
+    cancelAnimationFrame(this.lr); if (kept) { r = kept.r; done = 0; show(); } else this.lr = requestAnimationFrame(step);
   },
   limbPx(tex, TW, TH, W, H, o, out, y0, y1, mem) {
     // draws rows y1-1 up to y0, bottom first; mem keeps the neighbouring row for screen-space edges

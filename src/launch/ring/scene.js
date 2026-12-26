@@ -2,12 +2,13 @@
 // are about. Springs move everything, and nothing is drawn while nothing moves. Ring.js puts this into the app.
 import { distancesOf } from '../../silhouettes/index.js';
 import { Stage, CELLS } from './stage.js';
+import { cl, mix, ss, unit, facing, ringPlace } from '../../planet/places.js';
+import { relief } from '../../planet/sky.js';
 import { waiting } from '../../boot/Loader.js';
 import { nextOn, placeOf } from './order.js';
 
-const TAU = Math.PI * 2, DAY = 864e5, cl = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x, mix = (a, b, t) => a + (b - a) * t, ss = (x, a, b) => { const t = cl((x - a) / (b - a)); return t * t * (3 - 2 * t); }, p2 = n => String(n).padStart(2, '0');
-const nrm = a => { const l = Math.hypot(...a) || 1; return a.map(x => x / l); }, cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const unit = (la, lo) => { const a = la / 180 * Math.PI, o = lo / 180 * Math.PI; return [Math.cos(a) * Math.cos(o), Math.cos(a) * Math.sin(o), Math.sin(a)]; };
+const TAU = Math.PI * 2, DAY = 864e5, p2 = n => String(n).padStart(2, '0');
+const nrm = a => { const l = Math.hypot(...a) || 1; return a.map(x => x / l); };
 const still = matchMedia('(prefers-reduced-motion: reduce)'), TAN = Math.tan(15 * Math.PI / 180);
 const dayS = t => { const d = new Date(t); return d.toLocaleDateString([], { weekday: 'short' }) + ' ' + d.getDate(); }, hm = t => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
@@ -15,7 +16,7 @@ const dayS = t => { const d = new Date(t); return d.toLocaleDateString([], { wee
  * Builds the ring in its own element.
  * @param {{ dark: boolean, ring: { items: any[], rest: number }, id: string | null, wide: boolean,
  *   words: (o: any, wide: boolean, ring: any) => string, clock: (o: any) => string | null, act: (name: string, o: any) => void,
- *   lost: () => void }} cb what the app gives it and wants to hear from it
+ *   lost: () => void, fail: (e: any) => void }} cb what the app gives it and wants to hear from it
  */
 export function ringScene(cb) {
   const app = document.createElement('div'), ac = new AbortController(); app.className = 'xr';
@@ -49,7 +50,8 @@ export function ringScene(cb) {
   // is there a place on the ring is empty
   const PERSON = { c: 0, m: 1 }; let loading = null;
   function cell(o) { const q = made.get(o.k); return q && q.m ? { c: q.c, m: q.m, late: false } : { c: 0, m: 1, late: true }; }
-  let ld = null; const shown = () => { if (app.classList.contains('ready')) { if (!asleep) S.in.t = 1; return wake(); } (ld ? ld.done() : Promise.resolve()).then(() => { if (dead) return; app.classList.add('ready'); if (!asleep) S.in.t = 1; wake(); }); };
+  let ld = null, coming = false; const shown = () => { if (app.classList.contains('ready')) { if (!asleep) S.in.t = 1; return wake(); } if (coming) return; coming = true;
+    const t = () => { if (dead) return; try { if (!stage.ready()) return void setTimeout(t, 16); } catch (e) { return cb.fail(e); } (ld ? ld.done() : Promise.resolve()).then(() => { if (dead) return; app.classList.add('ready'); if (!asleep) S.in.t = 1; wake(); }); }; t(); };
   function shapes() { return loading ||= (async () => {
     try {
       if (!made.has('person')) { const q = await distancesOf('person'); if (dead) return; Object.assign(PERSON, { c: stage.place(0, q.data), m: q.m }); made.set('person', PERSON); }
@@ -71,12 +73,12 @@ export function ringScene(cb) {
   }
   // the planet: where it stands
   function planet(snap) {
-    const big = Math.max(W, HH * 1.15), w = wide, r = big * mix(.78, .98, w), cx = W * (ph ? .5 : mix(.52, .5, w)), top = HH * (ph ? mix(.30, .34, w) : mix(.36, .47, w)), n = ph ? [-.16, .86] : [-.30, .80];
-    const v = { cx, cy: top + r, lr: Math.log(r), nx: n[0], ny: n[1] }; for (const k in v) { S[k].t = v[k]; if (snap) { S[k].x = v[k]; S[k].v = 0; } }
+    const q = ringPlace(W, HH, wide), v = { cx: q.cx, cy: q.cy, lr: Math.log(q.r), nx: q.at[0], ny: q.at[1] }; for (const k in v) { S[k].t = v[k]; if (snap) { S[k].x = v[k]; S[k].v = 0; } }
   }
+  // the planet on its way here or away from here (planet/travel.js): how far this page has come. The ring rises in front of it and
+  // sinks again; the planet itself and the air are not drawn here meanwhile
+  let way = null;
   const aim = () => { const p = LS[iL] && LS[iL].pad; if (p) dirT = p; };
-  function basis(P, x, y) { const z = Math.sqrt(Math.max(.02, 1 - x * x - y * y)), E = nrm(cross([0, 0, 1], P)), Nn = cross(P, E), c = z, vx = -y, vy = x, q = 1 / (1 + c), R = [[c + vx * vx * q, vx * vy * q, vy], [vx * vy * q, c + vy * vy * q, -vx], [-vy, vx, c]], M = [E, Nn, P], o = new Float32Array(9);
-    for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) o[j * 3 + i] = M[0][i] * R[j][0] + M[1][i] * R[j][1] + M[2][i] * R[j][2]; return o; }
   const hAt = s => { if (!LS.length) return 60; let i = 0; while (i < LS.length - 1 && LS[i + 1].s < s) i++; const a = LS[i], b = LS[Math.min(i + 1, LS.length - 1)]; return a === b ? a.h : mix(a.h, b.h, ss(s, a.s, b.s)); };
   const sizeK = h => ph ? 38 + h * .72 : 22.9 + h * .835;
 
@@ -122,15 +124,15 @@ export function ringScene(cb) {
     for (let i = 0; i < DAYS; i++) { const L = dcount[i], n = L.length, x = bx(i), nr = Math.exp(-((i - pos) ** 2) / 5), h = Math.min(bh - 27, (n ? 13 + n * 5 : 5) + nr * (n ? 8 : 6)), w = n ? 3 : 1.5, d = new Date(b0 + i * DAY + DAY / 8); c.fillStyle = n ? (nr > .8 ? (L.some(l => l.state === 2) ? '#f6bd62' : '#8ff7bf') : L.every(l => !l.state) ? '#777d80' : '#e6e2d9') : '#4a5053'; c.beginPath(); c.roundRect(x - w / 2, base - h, w, h, w / 2); c.fill(); if ((d.getDate() === 1 && x < bw - 40) || (i === 0 && d.getDate() < 26)) { c.fillStyle = '#a9a59e'; c.font = "500 12px 'Red Hat Mono'"; c.fillText(d.toLocaleString([], { month: 'short' }).toUpperCase(), x - 1, 14); } } }
 
   // ---- the loop: draws while something moves, then sleeps
-  function wake() { if (!raf && !asleep && stage) { lt = 0; raf = requestAnimationFrame(frame); } }
+  function wake() { if (!raf && !asleep && stage && !way) { lt = 0; raf = requestAnimationFrame(frame); } }
   function frame(t) {
-    raf = 0; if (asleep) return; const dt = lt ? Math.min(.05, (t - lt) / 1000) : .016; lt = t; let go_ = false;
+    raf = 0; if (asleep) return; if (way) { S.in.x = S.in.t = way.p; S.in.v = 0; dir = [...dirT]; pinA = 1; } const dt = lt ? Math.min(.05, (t - lt) / 1000) : .016; lt = t; let go_ = false;
     if (still.matches) for (const k in S) { S[k].x = S[k].t; S[k].v = 0; } else for (const k in S) if (!(drag && drag.on && k === 'l')) go_ = step(S[k], dt) || go_;
     { const q = 1 - Math.exp(-dt * 4.6), e = Math.hypot(dir[0] - dirT[0], dir[1] - dirT[1], dir[2] - dirT[2]); if (dirOn && e > .0006 && !still.matches) { const b = dir[0] * dirT[0] + dir[1] * dirT[1] + dir[2] * dirT[2] < -.9 ? [.02, .01, 0] : [0, 0, 0]; dir = nrm(dir.map((x, i) => x + (dirT[i] + b[i] - x) * q)); go_ = true; } else { dir = [...dirT]; dirOn = true; } const p = e < .05 && !wide && LS[iL] && LS[iL].pad ? 1 : 0; if (Math.abs(p - pinA) > .01) { pinA += (p - pinA) * (still.matches ? 1 : Math.min(1, dt * 9)); go_ = true; } else pinA = p; }
-    const r = Math.exp(S.lr.x), cx = S.cx.x - S.px.x * 9, cy = S.cy.x + S.py.x * 5, B = basis(dir, S.nx.x, S.ny.x), p = S.in.x;
-    F = { dark: S.d.x, dpr, w: S.w.x, basis: B, planet: [cx * dpr, cy * dpr, r * dpr, 0], pin: [(cx + S.nx.x * r) * dpr, (cy - S.ny.x * r) * dpr, pinA * ss(p, .6, 1), dpr], low: ss(r / HH, .5, .85), foot: 1, ring: LS.length ? ringFrame(p, dt) : null };
+    const r = Math.exp(S.lr.x), cx = S.cx.x - S.px.x * 9, cy = S.cy.x + S.py.x * 5, B = facing(dir, S.nx.x, S.ny.x), p = S.in.x;
+    F = { dark: S.d.x, dpr, w: S.w.x, basis: B, planet: [cx * dpr, cy * dpr, r * dpr, 0], pin: [(cx + S.nx.x * r) * dpr, (cy - S.ny.x * r) * dpr, pinA * ss(p, .6, 1), dpr], low: ss(r / HH, .5, .85), foot: 1, bare: !!way, ring: LS.length ? ringFrame(p, dt) : null };
     if (F.ring && F.ring.moving) go_ = true; stage.draw(F); if (F.ring) { place(); drawBed(); }
-    if (go_ || (drag && drag.on)) raf = requestAnimationFrame(frame); else lt = 0;
+    if (way) return; if (go_ || (drag && drag.on)) raf = requestAnimationFrame(frame); else lt = 0;
   }
 
   // ---- moving
@@ -155,13 +157,17 @@ export function ringScene(cb) {
   // ---- start, sleep, end
   on(cv, 'webglcontextlost', e => { e.preventDefault(); cancelAnimationFrame(raf); raf = 0; if (!dead) cb.lost(); });
   try { stage = new Stage(cv); } catch (e) { ac.abort(); clearInterval(tick); throw e; }
-  { const im = new Image(); im.onload = () => { if (dead) return; stage.relief(im); wake(); }; im.src = 'ring/relief.webp'; }
+  relief().then(d => { if (dead) return; stage.relief(d); wake(); }).catch(() => { /* the ring stands without its planet */ });
   ld = waiting(app, 'Opening Launches');
   const ro = new ResizeObserver(measure); ro.observe(app); lay(cb.ring, cb.id);
   return {
     el: app, get id() { return LS[iL] ? LS[iL].id : null; }, get wide() { return !!wide; },
     attach() { asleep = false; S.in.x = still.matches ? 1 : .12; S.in.v = 0; if (stage.hasSil) S.in.t = 1; measure(); say(); wake(); },
-    detach() { asleep = true; cancelAnimationFrame(raf); raf = 0; drag = null; },
+    detach() { asleep = true; cancelAnimationFrame(raf); raf = 0; drag = null; way = null; app.classList.remove('way'); },
+    /** where the planet stands behind the ring, the launch site you look at on it, and how it is lit there */
+    planet() { const r = Math.exp(S.lr.x); return { cx: S.cx.x - S.px.x * 9, cy: S.cy.x + S.py.x * 5, r, turn: facing(dirT, S.nx.x, S.ny.x), pin: !wide && LS[iL] && LS[iL].pad ? dirT : null }; }, ready: () => app.classList.contains('ready'),
+    /** @param {{ p: number } | null} v this page while the planet is on its way: drawn now, in step with it; null when it has landed */
+    pass(v) { if (!v && !way) return; way = v; if (!v) { S.in.x = S.in.t = 1; S.in.v = 0; } app.classList.toggle('way', !!v); if (asleep) return; cancelAnimationFrame(raf); raf = 0; frame(performance.now()); },   // in the same moment: a page without its planet must not be seen, not even for one picture
     lay, say, go: id => { const i = LS.findIndex(o => o.id === id); if (i >= 0) go(i, { walk: true }); },
     dark(v) { if (v === dark) return; dark = v; S.d.t = v ? 1 : 0; wake(); },
     free() { dead = true; asleep = true; cancelAnimationFrame(raf); clearInterval(tick); ac.abort(); ro.disconnect(); try { stage.free(); } catch { /* fine */ } app.remove(); },
