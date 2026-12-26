@@ -66,6 +66,20 @@ describe('from one page to the next', () => {
   it('does not lose the planet when a launch site has no coordinates', () => { app.limbPlace = () => ({ ...place.now, turn: Array(9).fill(NaN), pin: [NaN, NaN, NaN] }); go('now', 'orbit'); run(.5); expect([...drawn.at(-1).turn, ...drawn.at(-1).planet].every(Number.isFinite)).toBe(true); });
 });
 
+describe('the globe in its Earth skin', () => {
+  const earth = real => { app.gMode = () => 'earth'; T.sky.real = real; };
+  it('is Earth on the way there and stays Earth on the way out, without a jump', () => {
+    earth(true); go('now', 'orbit'); expect(drawn[0].real).toBe(0); run(.6); expect(drawn.at(-1).real).toBeGreaterThan(.5); run(1.8); expect(drawn.at(-1).real).toBeGreaterThan(.99); T.drawn('orbit'); run(1.2); expect(T.on).toBe(false);
+    const i = drawn.length; go('orbit', 'now'); expect(drawn[i].real).toBe(1); run(1.6); expect(drawn.at(-1).real).toBeLessThan(.02); const v = drawn.map(f => f.real); for (let j = i + 1; j < v.length; j++) expect(Math.abs(v[j] - v[j - 1])).toBeLessThan(.08);
+  });
+  it('turns into Earth on the way when its pictures come late', () => { earth(false); go('now', 'orbit'); run(.5); expect(drawn.at(-1).real).toBe(0); T.sky.real = true; run(.1); const a = drawn.at(-1).real; expect(a).toBeGreaterThan(0); expect(a).toBeLessThan(.5); run(1.6); expect(drawn.at(-1).real).toBeGreaterThan(.98); });
+  it('is out of sight until it has been drawn, and only the Earth skin needs its pictures', () => {
+    const asked = []; T.sky.earth = on => asked.push(on); T.skin('earth'); T.skin('ixora'); expect(asked).toEqual([true, false]);
+    expect(T.hidden('orbit')).toBe(false); go('now', 'orbit'); expect(T.hidden('orbit')).toBe(true); expect(T.hidden('now')).toBe(false); run(2.2); T.drawn('orbit'); expect(T.hidden('orbit')).toBe(false);
+  });
+  it('keeps its edge below the globe’s own while the two change over', () => { go('now', 'orbit'); run(2.2); expect(drawn.at(-1).tuck).toBe(0); T.drawn('orbit'); run(1.2); expect(drawn.at(-1).tuck).toBeCloseTo(2, 1); });
+});
+
 describe('a page that draws itself, in step with the planet', () => {
   const ring = (ready = true) => { const r = { passes: [], ready }; r.api = { ready: () => r.ready, planet: () => ({ cx: 650, cy: 1290, r: 1000, turn: turnOf(28, -80), pin: unit(28, -80) }), pass: v => r.passes.push(v && v.p) }; return r; };
   it('rises with the planet, then draws it itself before this one goes', () => { app.ring = ring(); go('now', 'launches'); expect(app.ring.passes[0]).toBe(0); run(1); expect(app.ring.passes.at(-1)).toBeGreaterThan(.8); expect(T.on).toBe(true); run(2.5); expect(app.ring.passes).toContain(null); expect(T.on).toBe(false); });

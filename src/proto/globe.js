@@ -211,7 +211,7 @@ export default {
   gAux(G, k) {
     if (!G || G.has[k] || G['ld' + k]) return; G['ld' + k] = true;
     const img = new Image(); img.decoding = 'async';
-    img.onload = () => { this['img_' + k] = img; if (this.gGL !== G) return; const gl = G.gl, tx = gl.createTexture(); gl.activeTexture(k === 'day' ? gl.TEXTURE1 : gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, tx); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); gl.activeTexture(gl.TEXTURE0); G.has[k] = true; this.gK = ''; if (k === 'day') this.forceUpdate(); };
+    img.onload = () => { this['img_' + k] = img; if (this.gGL !== G) return; const gl = G.gl, tx = gl.createTexture(); gl.activeTexture(k === 'day' ? gl.TEXTURE1 : gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, tx); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); gl.activeTexture(gl.TEXTURE0); G.has[k] = true; this.gK = ''; if (k === 'day') this.forceUpdate(); this.gKick(); };
     img.src = k === 'day' ? 'tex/earth-day.jpg' : 'tex/earth-night.jpg';
   },
   gMode() { const m = this.state.gmode; return m || (this.rootEl && this.rootEl.classList.contains('dk') ? 'graphite' : 'ixora'); },
@@ -305,7 +305,9 @@ export default {
     // a new material paints in behind a green meridian, left limb to right (1.1 s); Earth waits for its imagery
     const MI = { ixora: 0, earth: 1, graphite: 2 }, want = this.gMode(), gm = this.gm || (this.gm = { cur: want, prev: want, t0: 0, mx: 1 });
     const canGo = want !== 'earth' || !this.gGL || (this.gGL.has && this.gGL.has.day);
-    if (want === 'earth' && this.gGL) this.gAux(this.gGL, 'day');
+    if (want === 'earth' && this.gGL) this.gAux(this.gGL, 'day'); travel.skin(want);
+    // a picture that comes late fades in; one that comes while the globe is still out of sight is simply there
+    const soft = k => { const g = this.gGL; if (!g || !g.has[k]) return 0; const a = g.at ||= {}; a[k] ??= motion && !travel.hidden('orbit') ? now : -1e6; const x = Math.min(1, (now - a[k]) / 700); return x * x * (3 - 2 * x); }, hasD = soft('day'), hasN = soft('night'); if (hasD % 1 || hasN % 1) busy = true;
     const fxK = 4;
     if (want !== gm.cur && canGo) {
       // a new pick while particles are still in the air: steer them to it, never restart
@@ -317,7 +319,7 @@ export default {
     // draw at most 30 a second while anything moves, else once a second (the craft move about 4 degrees a minute)
     const passive = this.lowPower() ? 83 : 41, toSec = 1010 - t % 1000;
     const inAir = LP && motion && this.lpS == null && (tl => tl > 0 && tl < LP.P.tEnd)(this.lpTime(LP)); if (inAir) busy = true;   // a rocket in flight moves less than a pixel a second here: at one frame a second that shows as steps
-    const key = [W0, H0, this.rootEl.className, Math.round(v.lon * 50 * v.zoom), Math.round(v.lat * 50 * v.zoom), inAir ? Math.floor(t / passive) : '', v.zoom.toFixed(4), v.rev.toFixed(3), this.state.osel, this.state.shell, Math.floor(t / 1000), this.lpS == null ? '' : this.lpS.toFixed(2), sweepT < 0 ? -1 : Math.round(sweepT * 600), gm.cur, ga ? tt.toFixed(3) : -1].join('|');
+    const key = [W0, H0, this.rootEl.className, Math.round(v.lon * 50 * v.zoom), Math.round(v.lat * 50 * v.zoom), inAir ? Math.floor(t / passive) : '', v.zoom.toFixed(4), v.rev.toFixed(3), this.state.osel, this.state.shell, Math.floor(t / 1000), this.lpS == null ? '' : this.lpS.toFixed(2), sweepT < 0 ? -1 : Math.round(sweepT * 600), gm.cur, hasD.toFixed(3), hasN.toFixed(3), ga ? tt.toFixed(3) : -1].join('|');
     if (key === this.gK) return busy || ga ? (hand || ga ? 0 : passive) : toSec;
     if (busy && !ga && !hand && this.lpS == null && now - (this.gLast || 0) < passive - 4) return passive - (now - (this.gLast || 0)); this.gK = key; this.gLast = now;
     // in a replay the globe is centred in what the replay panel leaves free
@@ -338,7 +340,7 @@ export default {
         const dm = !tr ? 0 : s2 ? (lightPg ? .14 : .3) * cl((tt - tB + .05) / .15) * (1 - cl((tt - tL) / .5)) : (lightPg ? .32 : .38) * cl(tt / .8) * (1 - cl((tt - (T2 - 1.1)) / 1.1));
         this.gBP = tr && !s2 ? -1.8 + 3.6 * cl(tt / (ga.spread + ga.dur)) : -9;
         gl.uniform1f(G.U.dim, dm); gl.uniform1f(G.U.sty, s2); gl.uniform1f(G.U.liftAt, s2 ? .15 : 0); gl.uniform1f(G.U.bPos, this.gBP);
-        gl.uniform1f(G.U.fl, s2 ? Math.exp(-Math.pow((tt - tB) / .09, 2)) : 0); gl.uniform1f(G.U.pul, s2 && tt > tL ? Math.min(1, (tt - tL) / .8) : -1); } gl.uniform1f(G.U.hasD, G.has.day ? 1 : 0); gl.uniform1f(G.U.hasN, G.has.night ? 1 : 0); gl.uniform1f(G.U.R, R);
+        gl.uniform1f(G.U.fl, s2 ? Math.exp(-Math.pow((tt - tB) / .09, 2)) : 0); gl.uniform1f(G.U.pul, s2 && tt > tL ? Math.min(1, (tt - tL) / .8) : -1); } gl.uniform1f(G.U.hasD, hasD); gl.uniform1f(G.U.hasN, hasN); gl.uniform1f(G.U.R, R);
       gl.uniform1f(G.U.swL, (sweepT < 0 ? 0 : sweepT * 2 * Math.PI - Math.PI)); gl.uniform1f(G.U.swA, sweepT < 0 ? 0 : 1); gl.uniform2f(G.U.C, cx0 * dpr, (H0 - cy0) * dpr); gl.drawArrays(gl.TRIANGLES, 0, 3);
       { const cat = catalog(); if (cat && (G.sw !== false || G.swCat !== cat)) { if (!G.sw || G.swCat !== cat) { G.sw = makeSwarm(gl, cat) || false; G.swCat = cat; }
         if (G.sw) { const so = this.orbObjs().find(o => o.id === this.state.osel), T3 = ga ? ga.spread + .22 + ga.dur : 0;
@@ -359,7 +361,8 @@ export default {
       if (sig !== this.gCpuSig) { this.gCpuSig = sig; const px = this.limbPx(this.tex, this.TW, this.TH, S2, S2, { lat: v.lat, lon: v.lon, t, dark, rF: .5, top: 0, padY: .5, relief: 9, s: dpr }).px; if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } const x = cv.getContext('2d'); x.clearRect(0, 0, W, H); const tmp = document.createElement('canvas'); tmp.width = S2; tmp.height = S2; tmp.getContext('2d').putImageData(new ImageData(px, S2, S2), 0, 0); x.drawImage(tmp, Math.round(cx0 * dpr - S2 / 2), Math.round(cy0 * dpr - S2 / 2)); }
     }
     if (!this.closeOn) this.gDrawOver(ov, W0, H0, dpr, cx0, cy0, R0, B, t, sel, dark, ga && ga.kind === 0 ? .6 + .4 * Math.max(0, Math.min(1, (tt - ga.spread - ga.dur) / .5)) : 1);
-    travel.drawn('orbit'); return hand || ga ? 0 : busy ? passive : toSec;
+    if (gm.cur !== 'earth' || !G || hasD === 1) travel.drawn('orbit');   // the planet that came here as Earth stays until this one is Earth too
+    return hand || ga ? 0 : busy ? passive : toSec;
   },
   // what the swarm shows right now: the chosen craft, a focused group or Starlink shell, hidden groups
   swOpts(t, light, show) {

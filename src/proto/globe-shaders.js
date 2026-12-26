@@ -46,6 +46,8 @@ vec3 shade(int md) {
   col = mix(col, vec3(.86 + .1 * pc, .9, .96 - .06 * pc), term);
   return col * (1. - (D ? .35 : .14) * gFres) + irid(gDl * .6) * gFres * (D ? .1 : .06);
 }
+// until the picture of the Earth is there the globe is graphite, and then turns into Earth: hasD goes from 0 to 1
+vec3 skin(int md) { return md == 1 && hasD < 1. ? mix(shade(2), shade(1), hasD) : shade(md); }
 void main() {
   vec2 p = (gl_FragCoord.xy - C) / R; float r = length(p);
   // the same timing as the particles: each point of the face lifts and lands on its own schedule, left limb first
@@ -72,13 +74,13 @@ void main() {
   gInL = clamp((texture(T, uv + of).g - .5) / fm + .5, 0., 1.); gInD = clamp((texture(T, uv - of).g - .5) / fm + .5, 0., 1.);
   gF = gH * 22.12; gW = fwidth(gF) + 1e-4; gSd = dot(gN, S); gTw = fwidth(gSd) + 1e-5; gDayF = smoothstep(-.1, .1, gSd);
   float q = 1. - nv.z; gFres = q * q * q;
-  gDay = hasD > .5 ? textureGrad(Dy, uv, gx, gy).rgb : vec3(.55); gLt = hasN > .5 ? textureGrad(Nt, uv, gx, gy).rgb : vec3(0.); gLum = dot(gLt, vec3(.3, .5, .2));
+  gDay = hasD > 0. ? textureGrad(Dy, uv, gx, gy).rgb : vec3(.55); gLt = hasN > 0. ? textureGrad(Nt, uv, gx, gy).rgb * hasN : vec3(0.); gLum = dot(gLt, vec3(.3, .5, .2));
   // a new pick mid-flight: whatever already landed melts from the old target into the new one
-  vec3 col = rt < 1. ? mix(shade(mdT), shade(md1), rt) : shade(md1); float al0 = 1.;
+  vec3 col = rt < 1. ? mix(skin(mdT), skin(md1), rt) : skin(md1); float al0 = 1.;
   if (kind >= 0) {
     // between the two: a faint glass core, so the points have a planet to leave and to return to
     bool Lp = lightPg > .5; vec3 cc = Lp ? vec3(.88, .87, .84) : vec3(.11, .12, .13); float ca = (Lp ? .14 : .42) + gFres * (Lp ? .3 : .35);
-    vec3 c0 = kind > 0 ? shade(md0) : cc; col = mix(mix(cc, c0, oldV), col, newV);
+    vec3 c0 = kind > 0 ? skin(md0) : cc; col = mix(mix(cc, c0, oldV), col, newV);
     float fr = exp(-pow(ptl / .07, 2.)) * step(-.2, ptl); col = mix(col, Lp ? vec3(.2, .78, .48) : vec3(.56, .97, .75), fr * .8);
     al0 = max(ca, max(max(oldV, newV), fr * .9));
   }
