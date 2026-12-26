@@ -204,11 +204,13 @@ export default {
     // compass along the ground, with you in the middle facing south
     Array.from({ length: 16 }, (_, k) => [k * 22.5, cmp16(k * 22.5), k % 2 === 0 ? 1 : 0]).filter(([a2]) => Math.abs(wrap(a2 - Lb.face)) <= half).forEach(([a2, l, big]) => {
       const x = X(a2); if (x < padL - 4 || x > W - padR + 4) return;
+      if (o.quiet) return;
       if (mini) { if (big && a2 % 90 === 0) c += '<text x="' + f(x) + '" y="' + f(base + 10) + '" font-family="Red Hat Mono,monospace" font-size="7" fill="' + gDim + '" text-anchor="middle">' + l + '</text>'; return; }
       c += '<path d="M' + f(x) + ' ' + f(base + 5) + 'v' + (big ? 5 : 3) + '" stroke="' + gDim + '"></path><text x="' + f(x) + '" y="' + f(base + 23) + '" font-family="' + (big ? 'Red Hat Display,sans-serif' : 'Red Hat Mono,monospace') + '" font-size="' + (big ? 13 : 9) + '" font-weight="' + (big ? 600 : 400) + '" fill="' + (big ? gInk : gDim) + '" text-anchor="middle">' + l + '</text>';
     });
     if (!mini) c += '<path d="M' + f(X(Lb.face) - 4) + ' ' + f(base + 37) + 'l4 -5l4 5" fill="none" stroke="' + gDim + '" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"></path>' + T(X(Lb.face) + 9, base + 37, 'YOU, FACING ' + cmp16(Lb.face), 'start', gDim);
-    c += trail(XY);
+    // nothing to see for now: the sky alone. No home yet: a path without a time, a name or a direction, because none of them is known
+    if (!o.quiet) c += trail(XY); else if (o.quiet === 'ask') c += '<defs><linearGradient id="skP' + id + '" x1="0" x2="1"><stop offset="0" stop-color="#b8a6e0"></stop><stop offset=".5" stop-color="#8cc6ec"></stop><stop offset="1" stop-color="#8fe0bd"></stop></linearGradient></defs><path d="' + pts.map(XY).map((p, k) => (k ? 'L' : 'M') + f(p[0]) + ' ' + f(p[1])).join('') + '" fill="none" stroke="url(#skP' + id + ')" stroke-width="1.2" stroke-dasharray="1.5 3" stroke-linecap="round" opacity=".7"></path>';
     if (!mini) {
       // numbered moments on the path, and the key underneath that explains them
       const pk = pts.reduce((b, p, k) => p.el > pts[b].el ? k : b, 0), ms = [[pts[0], 1, 'APPEARS', stops[0], Lb.r + ' · 10° up'], [pts[pk], 2, 'HIGHEST', stops[1], Lb.h + ' · ' + Lb.he + '° up'], [pts[n], 3, 'GONE', stops[2], Lb.g + ' · fades low']];
@@ -227,10 +229,10 @@ export default {
     const a = this.skyArgs; if (!a) return;
     [[this.skyBigEl, false], [this.skyMiniEl, true]].forEach(([el, mini]) => {
       if (!el) return; const W = Math.round(el.clientWidth), H = Math.round(el.clientHeight); if (!W || !H) return;
-      const q = mini ? 0 : a.q, k = [a.kind, W, H, Math.round(q * 400), a.dark, a.times.join(), this.pgK].join('|'); if (el.dataset.k === k) return; el.dataset.k = k;
+      const q = mini ? 0 : a.q, quiet = mini ? a.quiet : '', k = [a.kind, W, H, Math.round(q * 400), a.dark, a.times.join(), this.pgK, quiet].join('|'); if (el.dataset.k === k) return; el.dataset.k = k;
       // big screens: draw at a reading size and let the picture scale up, so text and marks grow with the screen
       const sc = mini ? Math.max(1, Math.min(1.75, H / 84, W / 120)) : Math.max(1, Math.min(2.4, H / 290, W / 760));
-      el.innerHTML = this.skySvg(a.kind, Math.round(W / sc), Math.round(H / sc), q, { mini, dark: mini ? a.cardDark : true, times: a.times, id: mini ? 'm' : 'b' });
+      el.innerHTML = this.skySvg(quiet ? 1 : a.kind, Math.round(W / sc), Math.round(H / sc), q, { mini, quiet, dark: mini ? a.cardDark : true, times: a.times, id: mini ? 'm' : 'b' });
     });
   },
   drawLimb() {
