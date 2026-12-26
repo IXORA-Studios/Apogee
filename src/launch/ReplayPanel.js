@@ -96,9 +96,35 @@ function Catch({ c, dark }) {
   </section>`;
 }
 
+// a phone: is the panel pulled down to its slim bar? Kept while the app is open, so the next replay starts the way the last one was left
+let LOW = false;
+// a spring that settles without swinging back, as a list the browser can play by itself
+const SPRING = (() => { const n = 24, v = Array.from({ length: n + 1 }, (_, i) => { const x = i / n * 7.2; return (1 - (1 + x) * Math.exp(-x)).toFixed(4); }); v[n] = '1'; return `linear(${v.join(',')})`; })();
+/** let go after pulling by `dy` points at `v` points a millisecond: should the panel now be low? */
+export function lands(low, dy, v) { return low ? !(dy < -28 || v < -.35) : dy > 90 || (v > .5 && dy > 24); }
+
 export class ReplayPanel extends Component {
-  constructor(p) { super(p); this.state = { t: p.start ?? 0, playing: false, sp: SPEEDS[0], pick: null, auto: null }; this.last = 0; }
-  componentWillUnmount() { cancelAnimationFrame(this.rf); }
+  constructor(p) { super(p); this.state = { low: LOW, t: p.start ?? 0, playing: false, sp: SPEEDS[0], pick: null, auto: null }; this.last = 0; }
+  componentDidMount() { if (this.state.low) this.shift(80); }
+  componentWillUnmount() { cancelAnimationFrame(this.rf); cancelAnimationFrame(this.sf); this.props.onShift && this.props.onShift(); }
+  // ---- the pull: the sheet follows the finger, then settles as the whole panel or as the slim bar (phones only; the style sheet decides where the grip shows) ----
+  shift(ms) { cancelAnimationFrame(this.sf); const end = performance.now() + ms, f = () => { this.props.onShift && this.props.onShift(); this.sf = performance.now() < end ? requestAnimationFrame(f) : 0; }; f(); }   // the globe keeps its middle in the room that is left
+  grip = e => {
+    if (e.button > 0 || this.pull || !this.gripEl || !this.gripEl.offsetHeight || (e.target.closest && e.target.closest('.rpk'))) return; const el = this.el; el.getAnimations && el.getAnimations().forEach(a => a.cancel()); el.style.animation = 'none';
+    const P = this.pull = { y: e.clientY, last: e.clientY, t: performance.now(), v: 0, h: el.offsetHeight, id: e.pointerId, on: false }, mv = x => { if (x.pointerId !== P.id) return; const d = x.clientY - P.y, n = performance.now(); P.v = P.v * .5 + (x.clientY - P.last) / Math.max(1, n - P.t) * .5; P.last = x.clientY; P.t = n; if (!P.on && Math.abs(d) < 6) return; P.on = true; x.cancelable && x.preventDefault();
+        if (this.state.low) { el.style.height = (P.h + (d < 0 ? -d : -Math.min(10, d * .2))) + 'px'; el.style.maxHeight = 'none'; } else el.style.transform = `translateY(${d > 0 ? d : Math.max(-14, d * .15)}px)`; this.shift(0); },
+      up = x => { if (x.pointerId !== P.id) return; removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); this.pull = null; if (!P.on) return; this.ate = performance.now(); const d = x.clientY - P.y; this.settle(x.type === 'pointercancel' ? this.state.low : lands(this.state.low, d, performance.now() - P.t > 90 ? 0 : P.v)); };
+    addEventListener('pointermove', mv, { passive: false }); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+  };
+  settle(low) {
+    const el = this.el, a = el.getBoundingClientRect(); LOW = low;
+    this.setState({ low }, () => {
+      el.style.transform = el.style.height = el.style.maxHeight = ''; el.style.animation = 'none'; if (low) el.scrollTop = 0; this.drum && this.drum.draw(); const b = el.getBoundingClientRect(), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (!still && el.animate) { const h = Math.max(60, b.bottom - a.top); if (Math.abs(h - b.height) > 1) { el.animate([{ height: h + 'px', maxHeight: 'none', overflow: 'hidden' }, { height: b.height + 'px', maxHeight: 'none', overflow: 'hidden' }], { duration: 520, easing: CSS.supports && CSS.supports('transition-timing-function', SPRING) ? SPRING : 'cubic-bezier(.2,.8,.25,1)' }); } }
+      this.shift(still ? 60 : 640);
+    });
+  }
+  flip = () => { if (this.ate && performance.now() - this.ate < 350) return; this.settle(!this.state.low); };
   // the drum hands itself over through `api` (Preact 11 passes `ref` on as a prop, so a ref never reached it and Play and speed did nothing)
   drumRef = d => { this.drum = d; if (d && SPEEDS[d.state.sp] !== this.state.sp) this.setState({ sp: SPEEDS[d.state.sp] }); };   // show the speed the drum really plays at
   onTime = s => {
@@ -117,13 +143,15 @@ export class ReplayPanel extends Component {
     const lost = T && !T.booster && T.tSep != null && t > T.tSep ? html`<div class="rpcard rpfold quiet"><span class="mono">${P.starship ? 'Super Heavy' : 'First stage'}</span><span class="rpfv mono">not followed after separation</span></div>` : null;
     if (T && T.cat) T.cat.tNow = t;
     const card = ([w, S]) => html`<${Card} key=${w} which=${w} S=${S} T=${T} t=${t} end=${P.tEnd} dark=${dark} open=${w === open} onPick=${() => this.setState({ pick: w })} />`;
-    return html`<aside class="rpanel" aria-label=${'Replay of ' + (l.mission || l.rocket)}>
-      <div class="rphead">
+    const low = this.state.low;
+    return html`<aside class="rpanel ${low ? 'low' : ''}" ref=${n => (this.el = n)} aria-label=${'Replay of ' + (l.mission || l.rocket)}>
+      <button class="rpgrip" ref=${n => (this.gripEl = n)} aria-expanded=${low ? 'false' : 'true'} aria-label=${low ? 'Show the whole replay panel' : 'Pull the replay panel down to a slim bar'} onPointerDown=${this.grip} onClick=${this.flip}><i></i></button>
+      <div class="rphead" onPointerDown=${this.grip}>
         <div class="rpttl"><div class="mono">Replay · ${(l.rocket || '').replace(/ Block \d+$/, '')}</div><div class="rpname">${l.mission || l.name || l.rocket}</div></div>
         <button class="rpk raised" data-lit="1" aria-label="End the replay" title="End the replay (Esc)" onClick=${onExit}><svg width="18" height="18" aria-hidden="true"><use href="#ic-close"></use></svg></button>
       </div>
       <div class="rpclockrow">
-        <div style="min-width:0"><div class="rpclock">${clock(t)}</div>
+        <div class="rpwhen" style="min-width:0" onPointerDown=${this.grip}><div class="rpclock">${clock(t)}</div>
           <div class="mono rpnow ${now ? 'on' : ''}">${now ? now[1] : ph ? ph[2].toLowerCase() : 'flight complete'}${nx ? html`<span> · next ${nx[1]} ${short(nx[0])}</span>` : null}</div></div>
         <div class="rpctl">
           <button class="rpk raised ${this.state.playing ? 'zon' : ''}" data-lit="1" aria-pressed=${this.state.playing ? 'true' : 'false'} aria-label=${this.state.playing ? 'Pause' : 'Play'} onClick=${() => this.drum && this.drum.play()}><svg width="18" height="18" aria-hidden="true"><use href=${this.state.playing ? '#ic-pause' : '#ic-play'}></use></svg></button>

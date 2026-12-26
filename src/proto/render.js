@@ -229,7 +229,7 @@ export default {
       }
       if (o && !PASS[o.id]) PASS[o.id] = ['', o.kind + (o.norad ? ' · NORAD ' + o.norad : ''), o.cospar ? '· launch ID ' + o.cospar : '', null];
       const LPs = this.lpSel();
-      if (LPs) { od = this.lpOd(LPs); if (st.rpm) rp = { L: LPs, start: this.rpStart, onTime: od.rpTime, onExit: this.exitRpFn || (this.exitRpFn = () => this.exitRp()), key: LPs.l.id + ':' + (st.rpEpoch || 0) }; }
+      if (LPs) { od = this.lpOd(LPs); if (st.rpm) rp = { L: LPs, start: this.rpStart, onTime: od.rpTime, onExit: this.exitRpFn || (this.exitRpFn = () => this.exitRp()), onShift: this.shiftFn || (this.shiftFn = () => { this.pRc = null; const c = this.closeV; if (c && c.alive) { c.dirty = true; c.kick(); } }), key: LPs.l.id + ':' + (st.rpEpoch || 0) }; }
       else if (o) od = { name: o.name, kind: o.kind + (o.crew ? ' · ' + o.crew + ' aboard' : o.crew == null ? '' : ' · uncrewed'), /* crew comes only from the hourly feed: no number at all beats an invented one */ facts: [{ k: 'Height', v: o.alt, u: 'km' }, { k: 'Speed', v: spd(o).toLocaleString('en'), u: 'km/h' }, { k: 'Once round', v: o.P.toFixed(1), u: 'min' }, { k: 'Orbit tilt', v: o.inc.toFixed(1), u: '°' }], over: 'Now over ' + ll(o), hasChips: o.chips.length > 0, chips: o.chips, chipTitle: o.chipTitle || '', passCut: PASS[o.id][0], passT: PASS[o.id][1], passD: PASS[o.id][2], passBtn: PASS[o.id][4] || 'Tonight', passAct: PASS[o.id][3] };
       else if (st.osel === 'none') {
         const crew = OB.filter(x => x.crew).length, nG = this.groupDefs().filter(d => { const g2 = this.groupStats(d[2]); return g2 && g2.n; }).length;
