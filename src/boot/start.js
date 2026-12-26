@@ -24,9 +24,12 @@ function seam() {
   const x = b.left + b.width / 2; if (b.top > H * .6) return { x, y: b.top - 2, w: Math.min(210, W * .55), rail: false }; if (b.left < 40 && b.bottom > 140 || b.top > 90) return { x: b.right + 6, y: b.top + b.height / 2, w: 220, rail: true }; return { x, y: b.bottom + 5, w: 420, rail: false };
 }
 
+/** half the width of the flower's square core on this screen: the light leaves at its edge, not from its middle */
+const edge = (W, H) => (H > W ? .0335 * Math.max(W, H * .4615) : .0178 * Math.max(W * .625, H));
+
 function handoff(stop) {
   const c = seam(), W = innerWidth, H = innerHeight, top = document.createElement('div'); top.id = 'boot-light'; top.innerHTML = '<i></i><b></b>'; document.body.append(top); const [bead, line] = /** @type {any} */ (top.children);
-  const x0 = W / 2, y0 = H / 2, dx = c.x - x0, dy = c.y - y0, L = Math.hypot(dx, dy), R = Math.hypot(Math.max(c.x, W - c.x), Math.max(c.y, H - c.y)), t0 = performance.now(), dark = document.documentElement.classList.contains('bdk'); box.style.pointerEvents = 'none';
+  const dx0 = c.x - W / 2, dy0 = c.y - H / 2, k = edge(W, H) / Math.max(1, Math.abs(dx0), Math.abs(dy0)), x0 = W / 2 + dx0 * k, y0 = H / 2 + dy0 * k, dx = c.x - x0, dy = c.y - y0, L = Math.hypot(dx, dy), R = Math.hypot(Math.max(c.x, W - c.x), Math.max(c.y, H - c.y)), t0 = performance.now(), dark = document.documentElement.classList.contains('bdk'); box.style.pointerEvents = 'none';
   return new Promise(ok => { let set = false; const tick = now => {
     const s = (now - t0) / 950, A = ss(s, 0, .30) ** 1.5, B = ss(s, .10, .36) ** 1.5, p = ss(s, .30, 1), a = p * R * 1.45 - R * .4, w = ss(s, .28, .62) * c.w;
     bead.style.cssText = `height:${Math.max(0, (A - B) * L)}px;opacity:${s > 0 && B < 1 ? 1 : 0};transform:translate(${x0 + dx * B - 1.5}px,${y0 + dy * B}px) rotate(${Math.atan2(dy, dx) - Math.PI / 2}rad)`;
@@ -42,10 +45,13 @@ async function flat(ready) {
   await Promise.all([ready, wait(1150)]); done = true; await handoff(() => { on = false; });
 }
 
-/** the film for this screen, fetched whole: Safari can't play one in pieces from the offline cache */
+/** The film for this screen, fetched whole: Safari can't play one in pieces from the offline cache. HEVC where the device plays it (less than half the size), H.264 everywhere else. */
 async function film() {
-  const v = box.querySelector('video'), r = await fetch(`start/${innerHeight > innerWidth ? 'tall' : 'wide'}-${document.documentElement.classList.contains('bdk') ? 'dark' : 'light'}.mp4`); if (!r.ok) return null;
-  v.muted = true; v.src = URL.createObjectURL(await r.blob()); v.load(); await new Promise((ok, no) => { v.oncanplaythrough = ok; v.onerror = no; }); performance.mark('start:film'); return v;
+  const v = box.querySelector('video'), n = box.dataset.film; if (!n || /** @type {any} */ (navigator).connection?.saveData) return null; v.muted = true;
+  for (const f of [...(v.canPlayType('video/mp4; codecs="hvc1.1.6.L153.B0"') === 'probably' ? [n + '.hevc.mp4'] : []), n + '.mp4']) {
+    try { const r = await fetch(f); if (!r.ok) continue; const u = URL.createObjectURL(await r.blob()); v.src = u; v.load(); await new Promise((ok, no) => { v.oncanplaythrough = ok; v.onerror = no; }); performance.mark('start:film'); return v; } catch { /* the next one */ }
+  }
+  return null;
 }
 
 async function start() {
