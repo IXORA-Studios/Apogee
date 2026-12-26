@@ -710,10 +710,10 @@ describe('tried.json cooldowns and 48-hour Launch Library rate budget', () => {
       expect(doc.launches.map(l => l.id)).toEqual(['up-1', 'later-1', 'later-2']);
       expect(doc.recent.map(l => l.id)).toEqual(['rec-1']);
 
-      // Priority order with 7 calls of room (7 used): launches(3) + stations(2) run; fleet(3), archive(1), sizes(1) are left out
+      // Priority order with 4 calls of room (10 used): launches(1, the rest is fresh) + stations(2) run; fleet(3), archive(1), sizes(1) are left out
       const Tprio = T0 + 10 * 60e3;
       writeFileSync(join(p, 'tried.json'), JSON.stringify({
-        calls: Array.from({ length: 7 }, (_, i) => new Date(Tprio - (i + 1) * 60e3).toISOString()),
+        calls: Array.from({ length: 10 }, (_, i) => new Date(Tprio - (i + 1) * 60e3).toISOString()),
       }));
       writeFileSync(join(p, 'stations.json'), JSON.stringify({ v: 1, at: new Date(T0 - 120 * 60e3).toISOString(), stations: [{ id: 4, name: 'ISS' }] }));
       writeFileSync(join(p, 'fleet.json'), JSON.stringify({ v: 1, at: new Date(T0 - 800 * 60e3).toISOString(), boosters: [], configs: [{ name: 'Old', height: 50 }] }));
@@ -951,4 +951,100 @@ describe('tried.json cooldowns and 48-hour Launch Library rate budget', () => {
       expect(res.singleCallLaunchRuns).toBeGreaterThan(0);
     }
   }, 20000);
+
+  it('stays within 14 calls/h with a run every 10 minutes plus GitHub\'s own runs and merges, and the soonest launches are never older than 10 minutes', async () => {
+    const T0 = Date.parse('2026-06-01T00:03:00Z'), jitter = [0, 1, 0, 2, 1, 0, 3, 0, 1, 2];
+    const runTimes = Array.from({ length: 48 * 6 }, (_, i) => T0 + (i * 10 + jitter[i % jitter.length]) * 60e3);
+    for (let h = 5; h < 48; h += 6) runTimes.push(T0 + (h * 60 + 17) * 60e3);                       // GitHub's schedule, hours apart
+    runTimes.push(...[4, 9, 14, 19, 26, 33].map(m => T0 + (20 * 60 + m) * 60e3 + 30e3));             // six merges in half an hour
+    runTimes.sort((a, b) => a - b);
+    for (const opts of [{}, { failFleetPage2: true }, { failStations: true }, { failFleetPage2: true, failStations: true }]) {
+      const res = await simulate48Hours({ ...opts, runTimes });
+      expect(res.maxIn60Min).toBeLessThanOrEqual(14);
+      expect(res.maxLaunchAgeMs).toBeLessThanOrEqual(10 * 60e3);
+      expect(res.lostLaterOrRecent).toBe(false);
+      expect(res.fleetTimes.length).toBeGreaterThanOrEqual(4);
+      expect(res.stationsTimes.length).toBeGreaterThanOrEqual(40);
+    }
+  }, 30000);
+});
+
+describe('launches between two full fetches', () => {
+  const T0 = Date.parse('2026-06-01T12:00:00Z'), min = m => T0 + m * 60e3, iso = m => new Date(min(m)).toISOString();
+  const ll = (id, net, status = 'Go') => ({
+    id, name: 'Falcon 9 | ' + id, net, net_precision: { abbrev: 'MIN' }, status: { abbrev: status, name: status },
+    launch_service_provider: { name: 'SpaceX', abbrev: 'SpX' }, rocket: { configuration: { name: 'Falcon 9', full_name: 'Falcon 9 Block 5' } },
+    mission: { name: id, orbit: { abbrev: 'LEO' } }, pad: { name: 'SLC-40', latitude: 28.5, longitude: -80.5, location: { name: 'Cape', timezone_name: 'America/New_York' } },
+  });
+  /** a world whose three lists the test changes between runs */
+  function world() {
+    const { p, url } = tmpDir(), w = { soon: [], later: [], prev: [], calls: [] };
+    const quiet = ['warn', 'log'].map(k => vi.spyOn(console, k).mockImplementation(() => {}));
+    mkdirSync(join(p, 'archive'), { recursive: true });
+    writeFileSync(join(p, 'archive', 'index.json'), JSON.stringify({ v: 1, at: iso(0), cursor: null, done: true, pageAt: null, cos: {} }));
+    writeFileSync(join(p, 'launch-history.json'), JSON.stringify({ v: 1, updated: iso(0) }));
+    writeFileSync(join(p, 'stations.json'), JSON.stringify({ v: 1, at: iso(0), stations: [{ id: 4 }] }));
+    writeFileSync(join(p, 'fleet.json'), JSON.stringify({ v: 1, at: iso(0), boosters: [], configs: [{ name: 'F', height: 50 }] }));
+    writeFileSync(join(p, 'rocket-sizes.json'), JSON.stringify({ v: 1, at: iso(0), next: null, sizes: {} }));
+    const fetchJSON = async u => {
+      if (u.includes('/launches/')) {
+        const k = u.includes('offset=40') ? 'later' : u.includes('/upcoming/') ? 'soon' : 'prev';
+        w.calls.push(k); if (w[k] instanceof Error) throw w[k];
+        return { results: w[k] };
+      }
+      throw Object.assign(new Error('404'), { status: 404 });
+    };
+    w.run = async m => { w.calls = []; await runScheduled({ outDir: url, fetchJSON, now: min(m), retryDelayMs: 0, includeSats: false }); return JSON.parse(readFileSync(join(p, 'launches.json'), 'utf8')); };
+    w.end = () => { quiet.forEach(q => q.mockRestore()); rmSync(p, { recursive: true, force: true }); };
+    return w;
+  }
+  const ids = l => l.map(x => x.id);
+
+  it('asks for the soonest every run and for the other two lists once an hour; a file only minutes old is left alone', async () => {
+    const w = world();
+    try {
+      w.soon = [ll('a', iso(600))]; w.later = [ll('z', iso(9000))]; w.prev = [ll('r', iso(-900), 'Success')];
+      await w.run(0); expect(w.calls).toEqual(['soon', 'later', 'prev']);
+      await w.run(4); expect(w.calls).toEqual([]);
+      for (const m of [10, 20, 30, 40, 50]) { const d = await w.run(m); expect(w.calls).toEqual(['soon']); expect(d.at).toBe(iso(m)); expect(ids(d.launches)).toEqual(['a', 'z']); }
+      await w.run(60); expect(w.calls).toEqual(['soon', 'later', 'prev']);
+    } finally { w.end(); }
+  });
+
+  it('a launch that slips past the soonest 40 or is taken off does not stay at its old time', async () => {
+    const w = world();
+    try {
+      w.soon = [ll('a', iso(600)), ll('gone', iso(700)), ll('b', iso(800))]; w.later = [ll('z', iso(9000))];
+      await w.run(0);
+      w.soon = [ll('a', iso(600)), ll('b', iso(800))];
+      expect(ids((await w.run(10)).launches)).toEqual(['a', 'b', 'z']);
+    } finally { w.end(); }
+  });
+
+  it('a launch that has just gone up is kept until its result is in, looked for every 15 minutes, and stands in one list only', async () => {
+    const w = world();
+    try {
+      w.soon = [ll('up', iso(5)), ll('a', iso(600))]; w.prev = [ll('r', iso(-900), 'Success')];
+      await w.run(0);
+      w.soon = [ll('a', iso(600))];                                  // off the upcoming list, not in the results yet
+      let d = await w.run(10); expect(w.calls).toEqual(['soon']); expect(ids(d.launches)).toContain('up');
+      d = await w.run(20); expect(w.calls).toEqual(['soon', 'prev']); expect(ids(d.launches)).toContain('up');
+      w.soon = [ll('up', iso(5), 'Success'), ll('a', iso(600))]; w.prev = [ll('up', iso(5), 'Success'), ll('r', iso(-900), 'Success')];
+      d = await w.run(40);
+      expect(ids(d.recent)).toEqual(['up', 'r']); expect(ids(d.launches)).toEqual(['a']);
+      await w.run(50); expect(w.calls).toEqual(['soon']);            // the result is in: back to once an hour
+    } finally { w.end(); }
+  });
+
+  it('a list that could not be fetched keeps its last good copy and is asked for again with the next run', async () => {
+    const w = world();
+    try {
+      w.soon = [ll('a', iso(600))]; w.later = [ll('z', iso(9000))]; w.prev = [ll('r', iso(-900), 'Success')];
+      await w.run(0);
+      w.later = new Error('503'); w.prev = new Error('503');
+      const d = await w.run(60); expect(ids(d.launches)).toEqual(['a', 'z']); expect(ids(d.recent)).toEqual(['r']);
+      w.later = [ll('y', iso(9100))]; w.prev = [ll('r', iso(-900), 'Success')];
+      expect(ids((await w.run(70)).launches)).toEqual(['a', 'y']);
+    } finally { w.end(); }
+  });
 });

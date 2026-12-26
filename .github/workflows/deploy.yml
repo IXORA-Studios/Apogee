@@ -1,6 +1,7 @@
 name: Deploy
 
-# Launches three times an hour (minutes 7, 27, 47), station crews hourly, orbits every 2 hours (CelesTrak's update cycle), and on every change to main.
+# Launches every 10 minutes, station crews hourly, orbits every 2 hours (CelesTrak's update cycle), and on every change to main.
+# The relay's clock starts it (workflow_dispatch, relay/worker.js); GitHub's own schedule runs hours late and is only the fallback.
 # Launch Library allows 15 calls an hour without a key: this uses at most 14.
 on:
   push:
@@ -43,7 +44,8 @@ jobs:
           # pull requests build with sample data; a deploy uses real data only (the script restores the live site's copy
           # if a source refuses and the cache is gone, and fails the run rather than ship sample data)
           if [ "${{ github.event_name }}" = "pull_request" ]; then npm run data -- --fixture; else npm run data; fi
-      - name: Tests
+      - name: Tests   # the code only changes with a merge; a run for new data builds what has already been tested
+        if: github.event_name == 'push' || github.event_name == 'pull_request'
         run: npm test
       - run: npm run build
         env:
@@ -65,3 +67,22 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  # every run leaves a full copy of the data and of the site at GitHub. Only the newest two copies of the data are ever used
+  tidy:
+    if: github.event_name != 'pull_request'
+    needs: deploy
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Old copies of the data
+        run: |
+          gh cache list --key data- --sort created_at --order desc --limit 100 --json id,ref \
+            --jq '([.[] | select(.ref == "refs/heads/main")][2:] + [.[] | select(.ref != "refs/heads/main")])[].id' | xargs -r -n1 gh cache delete
+      - name: The site's package, once it is live
+        run: gh api "repos/$GH_REPO/actions/runs/${{ github.run_id }}/artifacts" --jq '.artifacts[].id' | xargs -r -I{} gh api -X DELETE "repos/$GH_REPO/actions/artifacts/{}"

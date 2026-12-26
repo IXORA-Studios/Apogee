@@ -4,6 +4,10 @@ main = "worker.js"
 compatibility_date = "2026-12-19"
 preview_urls = false
 
+# the app's clock: starts the data job every 10 minutes (deploys do not touch the token)
+[triggers]
+crons = ["3-53/10 * * * *"]
+
 [vars]
 REPO = "IXORA-Studios/Apogee"
 ORIGINS = "https://ixora-studios.github.io"

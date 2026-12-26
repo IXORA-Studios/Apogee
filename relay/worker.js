@@ -1,7 +1,10 @@
 // Apogee's report relay: a Cloudflare Worker that turns the app's bug reports and feedback into GitHub issues.
 //
+// It is also the app's clock: every 10 minutes it starts the data job (.github/workflows/deploy.yml), because GitHub's own
+// schedule runs hours late. Only Cloudflare's Cron Trigger can do that, never a request from outside.
+//
 // Why a relay: filing an issue needs a GitHub token, and a token in a web page is a token for anyone. The token lives
-// here, as a secret, and can do one thing: write issues on IXORA-Studios/Apogee.
+// here, as a secret, and can do two things on IXORA-Studios/Apogee: write issues and start the data job.
 //
 // Privacy: this worker never reads, logs or forwards the caller's IP address or headers (other than Origin,
 // Content-Type and Content-Length). It accepts only the fields the app sends, scrubs them again, and posts them.
@@ -12,7 +15,8 @@
 // and one issue per server-computed crash fingerprint (repeats become a short comment, at most 20).
 //
 // Secrets and settings (wrangler.toml / dashboard):
-//   GITHUB_TOKEN    fine-grained token, repository IXORA-Studios/Apogee only, permission Issues: read and write
+//   GITHUB_TOKEN    fine-grained token, repository IXORA-Studios/Apogee only, permissions Issues: read and write,
+//                   Actions: read and write (to start the data job)
 //   REPO            "IXORA-Studios/Apogee"
 //   ORIGINS         "https://ixora-studios.github.io"   (comma-separated)
 //   LIMIT           required rate-limit binding (see wrangler.toml); missing -> 503
@@ -269,7 +273,14 @@ async function gh(env, path, init = {}) {
   return fetch('https://api.github.com/repos/' + env.REPO + path, { ...init, headers: { Authorization: 'Bearer ' + env.GITHUB_TOKEN, Accept: 'application/vnd.github+json', 'User-Agent': 'apogee-relay', 'X-GitHub-Api-Version': '2022-11-28', ...(init.body ? { 'Content-Type': 'application/json' } : {}) } });
 }
 
+/** starts the data job on main; a refusal is thrown, so it shows as failed under the worker's Cron Events */
+export async function refresh(env) {
+  const res = await gh(env, '/actions/workflows/deploy.yml/dispatches', { method: 'POST', body: JSON.stringify({ ref: 'main' }) });
+  if (!res.ok) throw new Error('GitHub refused to start the data job: ' + res.status + (res.status === 401 ? ' (the token has expired)' : res.status === 403 || res.status === 404 ? ' (the token lacks Actions: read and write)' : ''));
+}
+
 export default {
+  async scheduled(event, env) { await refresh(env); },
   async fetch(req, env) {
     const origins = String(env.ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean), origin = req.headers.get('Origin') || '';
     const cors = origins.includes(origin) ? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'POST', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400', Vary: 'Origin' } : {};

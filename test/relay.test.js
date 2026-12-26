@@ -549,3 +549,29 @@ describe('worker fetch hardening', () => {
     expect(JSON.parse(posts[0][1].body).title).toBe(`[bug ${currentAppBug.fp}] Cannot read properties of undefined (reading "")`);
   });
 });
+
+describe('the clock', () => {
+  const wEnv = { ORIGINS: 'https://ixora-studios.github.io', REPO: 'IXORA-Studios/Apogee', GITHUB_TOKEN: 't' };
+  afterEach(() => vi.restoreAllMocks());
+  it('starts the data job on main, once per tick', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 204 }));
+    await worker.scheduled({}, wEnv);
+    expect(spy).toHaveBeenCalledTimes(1);
+    const [u, init] = spy.mock.calls[0];
+    expect(String(u)).toBe('https://api.github.com/repos/IXORA-Studios/Apogee/actions/workflows/deploy.yml/dispatches');
+    expect(init.method).toBe('POST'); expect(JSON.parse(init.body)).toEqual({ ref: 'main' });
+  });
+  it('fails out loud, with the reason and without the token', async () => {
+    for (const [status, why] of [[401, /expired/], [403, /Actions: read and write/], [500, /500/]]) {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status }));
+      await expect(worker.scheduled({}, { ...wEnv, GITHUB_TOKEN: 'sekret' })).rejects.toThrow(why);
+      await expect(worker.scheduled({}, { ...wEnv, GITHUB_TOKEN: 'sekret' })).rejects.not.toThrow(/sekret/);
+    }
+  });
+  it('no request from outside can start it', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('[]', { status: 200 }));
+    for (const path of ['', 'refresh', 'scheduled', '__scheduled', 'actions/workflows/deploy.yml/dispatches']) for (const method of ['GET', 'POST', 'OPTIONS'])
+      await worker.fetch(new Request('https://relay.test/' + path, { method, headers: { Origin: wEnv.ORIGINS, 'Content-Type': 'application/json' }, body: method === 'POST' ? '{"ref":"main"}' : undefined }), wEnv);
+    expect(spy.mock.calls.filter(([u]) => /dispatches/.test(String(u)))).toEqual([]);
+  });
+});

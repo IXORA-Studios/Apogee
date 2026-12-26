@@ -3,6 +3,8 @@
 The app files bug reports and feedback as GitHub issues on this repository through this small worker. The worker
 holds the only GitHub token; the web page never sees it.
 
+It is also the app's clock: every 10 minutes it starts the data job on GitHub, whose own schedule runs hours late.
+
 ## What it accepts
 
 Exactly two shapes, checked field by field (`validate()` in `worker.js`), under 16 KB, from the app's own origin:
@@ -29,8 +31,9 @@ exact `<!-- fb:<hash> -->` marker. Labels: `auto-report` + `bug` for crashes; `f
 ## Setting it up (once, about ten minutes)
 
 1. **A token.** GitHub → Settings → Developer settings → Fine-grained tokens → Generate. Resource owner: IXORA-Studios.
-   Repository access: only `IXORA-Studios/Apogee`. Permissions: **Issues: Read and write** (nothing else). Set an
-   expiry you'll remember to renew.
+   Repository access: only `IXORA-Studios/Apogee`. Permissions: **Issues: Read and write** and
+   **Actions: Read and write** (nothing else). Set an expiry you'll remember to renew: when it runs out, reports are
+   refused and the data falls back to GitHub's own schedule.
 2. **Labels.** In the repo's Issues → Labels, make sure `auto-report` and `feedback` exist (`bug`, `enhancement` and
    `question` are GitHub's defaults).
 3. **The worker.** With a free Cloudflare account: `npm i -g wrangler`, `wrangler login`, then in this folder
@@ -39,5 +42,16 @@ exact `<!-- fb:<hash> -->` marker. Labels: `auto-report` + `bug` for crashes; `f
 4. **Tell the app.** Repo → Settings → Secrets and variables → Actions → Variables → `REPORT_URL` = that address.
    The next deploy picks it up. Until then the app keeps reports on the device (at most 20) and the feedback sheet
    offers to open a pre-filled GitHub issue instead.
+
+## The clock
+
+`wrangler deploy` sets it from `wrangler.toml`. In the dashboard instead: the worker → Settings → Trigger Events → Add →
+Cron Triggers → `3-53/10 * * * *`. Whether it works shows under the worker's Cron Events and on GitHub under Actions,
+as a "Deploy" run started by `workflow_dispatch` every 10 minutes.
+
+## A new token
+
+GitHub → the token → Edit (add Actions: Read and write if it is missing) → Regenerate token, then put the new value in the
+worker's secret `GITHUB_TOKEN`. Nothing else changes.
 
 To stop it at any time: delete the variable (the app goes quiet) or revoke the token (the worker can't post).
