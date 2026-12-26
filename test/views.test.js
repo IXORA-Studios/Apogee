@@ -131,3 +131,13 @@ describe('launch panel tilt and status copy', () => {
     }
   });
 });
+
+describe('zooming the globe', () => {
+  // the stage of a large monitor with the side panel floating over its right side: the globe's middle is not the stage's middle
+  const app = (over = {}) => ({ ...globe, rw: 2536, state: {}, gv: { lon: 12, lat: 34, zoom: 1, zt: 1.4, za: null }, ...over }), W0 = 2536, H0 = 1331, Wv = W0 - 454, base = H0 * .4;
+  const zoom = (a, x, y) => { const mid = a.gMid(W0, H0, Wv); a.gR = base * a.gv.zoom; a.gC = mid; const p = a.gUnproj(x ?? mid[0], y ?? mid[1]); a.gv.za = { p, x: x ?? mid[0], y: y ?? mid[1] }; for (let i = 0; i < 200 && a.gZoomStep(1 / 60, base, mid); i++) { /* until it has arrived */ } a.gR = base * a.gv.zoom; return p; };
+  it('sits in the middle of what the panel leaves free', () => { expect(app().gMid(W0, H0, Wv)).toEqual([Wv / 2, H0 * .53]); expect(app({ rw: 390 }).gMid(390, 700, 390)).toEqual([195, 700 * .53]); expect(app({ rw: 390, state: { rpm: 'x' } }).gMid(390, 700, 390)[1]).toBe(140); });
+  it('never turns it when the zoom is at its middle', () => { const a = app(); zoom(a); expect(a.gv.zoom).toBe(1.4); expect(a.gv.lon).toBeCloseTo(12, 6); expect(a.gv.lat).toBeCloseTo(34, 6); });
+  it('keeps the point under the pointer where it is', () => { const a = app(), x = Wv / 2 + 180, y = H0 * .53 - 90, p = zoom(a, x, y), q = a.gUnproj(x, y); for (let i = 0; i < 3; i++) expect(q[i]).toBeCloseTo(p[i], 6); });
+  it('comes back to the same view when it is undone', () => { const a = app(), x = Wv / 2 - 260, y = H0 * .5; zoom(a, x, y); a.gv.zt = 1; zoom(a, x, y); expect(a.gv.lon).toBeCloseTo(12, 4); expect(a.gv.lat).toBeCloseTo(34, 4); });
+});
