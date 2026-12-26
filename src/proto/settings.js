@@ -16,7 +16,7 @@ export default {
       labels: 'feedback',
     }).toString();
     return {
-      fbOpen: !!(st.fb || st.fbClosing), fbIn: !!st.fbIn, fbClosing: !!st.fbClosing, fbPanelRef: this.sheetPanelRef('fb'), fbScrimRef: this.sheetScrimRef('fb'), openFb: () => this.openFb(), closeFb: () => this.closeFb(),
+      openFb: () => this.openFb(),
       fbText: text, fbInput: e => this.setState({ fbText: e.target.value.slice(0, 2000), fbDone: '', fbSent: false }), fbCount: n + ' / 2000', fbCanSend: n >= 3,
       fbTopics: [['idea', 'Idea'], ['bug', 'Something\u2019s wrong'], ['other', 'Other']].map(([k, l]) => ({ label: l, on: topic === k ? 'true' : 'false', pick: () => this.setState({ fbTopic: k }) })),
       fbDetails: withDetails ? 'true' : 'false', fbToggleDetails: () => this.setState({ fbDetails: st.fbDetails === false }),
@@ -60,7 +60,7 @@ export default {
     const lv = ['Soft', 'Medium', 'Full'], lvd = Math.abs(S.level - (st.lvFrom ?? S.level)), ldur = this.reduce ? 0 : Math.min(.42, .18 + .1 * lvd), SC = 'cubic-bezier(.45,.05,.35,1)';
     const modes = [['score', 'With the score'], ['seq', 'Machines only']], mi = S.launchMode === 'seq' ? 1 : 0;
     return {
-      sndOpen: !!st.snd, openSnd: () => { this.closeMore({ returnFocus: false }); this.setState({ snd: true }); }, closeSnd: () => this.setState({ snd: false }), sndSub: S.on ? 'On · ' + lv[S.level].toLowerCase() : 'Off', sndRows: rows,
+      openSnd: () => this.openSnd(), sndSub: S.on ? 'On · ' + lv[S.level].toLowerCase() : 'Off', sndRows: rows,
       lvChips: lv.map((l, i) => ({ label: l, on: S.level === i ? 'true' : 'false', ti: S.level === i ? '0' : '-1', pick: () => { if (i !== S.level) { this.setState({ lvFrom: S.level, lvN: (st.lvN || 0) + 1 }); set({ level: i }); } } })),
       lvBead: 'left: calc(' + S.level + ' * 100% / 3 + 13px); top: 14px; transition: left ' + ldur.toFixed(2) + 's ' + SC + '; animation: ' + (st.lvN ? (st.lvN % 2 ? 'beadA' : 'beadB') + ' ' + ldur.toFixed(2) + 's ' + SC : 'none'), lvLand: (ldur * .8).toFixed(2) + 's',
       hoverChips: (window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches) ? [['hum', 'Hum'], ['glass', 'Glass'], ['breath', 'Air'], ['off', 'Off']].map(([k, l]) => ({ label: l, on: (S.hover || 'hum') === k ? 'true' : 'false', ti: (S.hover || 'hum') === k ? '0' : '-1', pick: () => { set({ hover: k }); if (k !== 'off') hoverSound(k, true); } })) : null,
@@ -70,7 +70,7 @@ export default {
     };
   },
   // one way to set home from every entry point: say that it's asking, then what happened (the browser's own prompt may be all the user sees otherwise)
-  homeFlow() { if (this.homeAsking) return; this.homeAsking = true; this.say('Finding your location\u2026', 15000); return askHome().then(r => { this.homeAsking = false; if (r === 'ok') { const h = getHome(); this.say('Home set' + (h ? ' \u00b7 ' + Math.abs(h.lat).toFixed(1) + '\u00b0' + (h.lat >= 0 ? 'N' : 'S') + ' ' + Math.abs(h.lon).toFixed(1) + '\u00b0' + (h.lon >= 0 ? 'E' : 'W') : '') + '. Passes over you are on.'); } else this.say(HOME_WHY[r], 6000); return r; }, err => { this.homeAsking = false; throw err; }); },
+  homeFlow(at) { if (this.homeAsking) return; this.homeAsking = true; this.say('Finding your location\u2026', 15000, at); return askHome().then(r => { this.homeAsking = false; if (r === 'ok') { const h = getHome(); this.say('Home set' + (h ? ' \u00b7 ' + Math.abs(h.lat).toFixed(1) + '\u00b0' + (h.lat >= 0 ? 'N' : 'S') + ' ' + Math.abs(h.lon).toFixed(1) + '\u00b0' + (h.lon >= 0 ? 'E' : 'W') : '') + '. Passes over you are on.', 2800, at); } else this.say(HOME_WHY[r], 6000, at); return r; }, err => { this.homeAsking = false; throw err; }); },
   // how old a data file is, said plainly on the page that shows it; past `staleMin` it is marked, and sample data always is
   ageOf(at, staleMin, src) {
     const ms = Date.parse(at || ''); if (!isFinite(ms)) return { t: 'not loaded', stale: 'true' };
@@ -78,7 +78,7 @@ export default {
     const m = Math.max(0, Math.round((Date.now() - ms) / 60e3)), t = m < 2 ? 'updated just now' : m < 60 ? 'updated ' + m + ' min ago' : m < 48 * 60 ? 'updated ' + Math.round(m / 60) + ' h ago' : 'updated ' + Math.round(m / 1440) + ' days ago';
     return { t: m > staleMin ? t + ' \u00b7 may be out of date' : t, stale: m > staleMin ? 'true' : 'false' };
   },
-  say(t, ms = 2800) { if (/n\u2019t|n't|\bno\b|not |failed|blocked|couldn/i.test(t)) uiSound('error'); clearTimeout(this.nt); this.setState({ note: t }); this.nt = setTimeout(() => this.setState({ note: '' }), ms); },
+  say(t, ms = 2800, at = '') { if (/n\u2019t|n't|\bno\b|not |failed|blocked|couldn/i.test(t)) uiSound('error'); clearTimeout(this.nt); this.setState({ note: t, noteAt: at }); this.nt = setTimeout(() => this.setState({ note: '' }), ms); },
   async enterAmb() { this.needTex(); this.setState({ amb: true, idle: false }); setTimeout(() => this.poke(), 0); try { if (this.rootEl && this.rootEl.requestFullscreen) await this.rootEl.requestFullscreen(); } catch (e) {} try { if (navigator.wakeLock) this.wake = await navigator.wakeLock.request('screen'); } catch (e) {} },
   exitAmb() { clearTimeout(this.idT); this.setState({ amb: false, idle: false }); try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {} this.releaseWake(); },
   releaseWake() { try { this.wake && this.wake.release(); } catch (e) {} this.wake = null; },
