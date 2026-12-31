@@ -183,8 +183,8 @@ export default {
     // a phone can drop the GPU's state (memory pressure, the app backgrounded): keep the page alive, say so, and rebuild when it comes back
     if (!cv._lossWired) { cv._lossWired = true;
       cv.addEventListener('webglcontextlost', e => { e.preventDefault(); this.gGL = null; this.gLost = true; this.forceUpdate();
-        setTimeout(() => { if (!this.gLost || !cv.isConnected) return; this.gLost = false; this.gTried = this.gNoGL = true; this.gGL = null; this.gCpuSig = ''; this.gK = ''; this.forceUpdate(); this.gKick(); }, 8000); });   // it doesn't come back: go on without it
-      cv.addEventListener('webglcontextrestored', () => { cv._cpu?.remove(); cv._cpu = null; cv.style.visibility = ''; this.gLost = false; this.gTried = false; this.gK = ''; this.forceUpdate(); this.gKick(); }); }
+        clearTimeout(this.gLostT); this.gLostT = setTimeout(() => { if (!this.gLost || !cv.isConnected) return; this.gLost = false; this.gTried = this.gNoGL = true; this.gGL = null; this.gCpuSig = ''; this.gK = ''; this.forceUpdate(); this.gKick(); }, 8000); });   // it doesn't come back: go on without it
+      cv.addEventListener('webglcontextrestored', () => { clearTimeout(this.gLostT); cv._cpu?.remove(); cv._cpu = null; cv.style.visibility = ''; this.gLost = false; this.gTried = false; this.gK = ''; this.forceUpdate(); this.gKick(); }); }
     const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { console.warn(gl.getShaderInfoLog(s)); return null; } return s; };
     const vs = sh(gl.VERTEX_SHADER, '#version 300 es\nin vec2 a; void main(){ gl_Position = vec4(a, 0., 1.); }'), fs = sh(gl.FRAGMENT_SHADER, this.gShader()); if (!vs || !fs) return null;
     const pr = gl.createProgram(); gl.attachShader(pr, vs); gl.attachShader(pr, fs); gl.linkProgram(pr); if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return null;
@@ -237,7 +237,8 @@ export default {
     this.gLoop = loop; this.graf = requestAnimationFrame(loop);
     try { this.gio && this.gio.disconnect(); this.gio = new IntersectionObserver(es => { this.gOff = !es[es.length - 1].isIntersecting; if (!this.gOff) this.gKick(); }); this.gio.observe(this.gEl); } catch (e) {}
   },
-  gStop() { if (this.closeV) { const cv = this.closeV; this.closeV = null; this.closeOn = false; this.setState && this.setState({ closeOn: false }); try { cv.dispose(); } catch (e) {} try { if (window.__apogeeClose === cv) delete window.__apogeeClose; } catch (e) {} } else if (this.closeOn) { this.closeOn = false; if (this.state && this.state.closeOn) this.setState({ closeOn: false }); } try { this.gRO && this.gRO.disconnect(); } catch (e) {} this.gRO = null; this.gSzEl = null; this.gSz = null; globeSandStop(); this.gRun = false; cancelAnimationFrame(this.graf); clearTimeout(this.gTo); this.gTo = 0; try { this.gio && this.gio.disconnect(); } catch (e) {} this.gGL = null; this.gTried = false; this.gCpuSig = ''; this.gm = null; this.midY = this.fRc = null; this.gR = 0; },
+  gStop() { clearTimeout(this.gLostT); if (this.gLost) { this.gLost = false; this.gTried = false; }   /* the canvas that lost its picture goes; the next one starts afresh */
+    if (this.closeV) { const cv = this.closeV; this.closeV = null; this.closeOn = false; this.setState && this.setState({ closeOn: false }); try { cv.dispose(); } catch (e) {} try { if (window.__apogeeClose === cv) delete window.__apogeeClose; } catch (e) {} } else if (this.closeOn) { this.closeOn = false; if (this.state && this.state.closeOn) this.setState({ closeOn: false }); } try { this.gRO && this.gRO.disconnect(); } catch (e) {} this.gRO = null; this.gSzEl = null; this.gSz = null; globeSandStop(); this.gRun = false; cancelAnimationFrame(this.graf); clearTimeout(this.gTo); this.gTo = 0; try { this.gio && this.gio.disconnect(); } catch (e) {} this.gGL = null; this.gTried = false; this.gCpuSig = ''; this.gm = null; this.midY = this.fRc = null; this.gR = 0; },
   // ---- the close view (src/close): a real camera over the same planet, for tilting down to the surface and for
   // watching a Starship flight up close. Opened by Shift-drag (or right-drag), by zooming past the flat globe's
   // closest, or by the focus key on a Starship flight; it hands back at the same view.
@@ -372,8 +373,8 @@ export default {
       }
     } else if (!busy || !this.gCpuSig) {
       // no WebGL: the same planet drawn on the CPU, redrawn once the view settles
-      const S2 = Math.round(R * 2), sig = [S2, Math.round(v.lon * 4), Math.round(v.lat * 4), dark].join('|');
-      if (sig !== this.gCpuSig) { this.gCpuSig = sig; const px = this.limbPx(this.tex, this.TW, this.TH, S2, S2, { lat: v.lat, lon: v.lon, t, dark, rF: .5, top: 0, padY: .5, relief: 9, s: dpr }).px; let c = cv._cpu || cv, x = c.getContext('2d'); if (!x) { c = cv._cpu = document.createElement('canvas'); c.className = cv.className; c.style.cssText = cv.style.cssText; cv.before(c); cv.style.visibility = 'hidden'; x = c.getContext('2d'); }   /* a canvas that once had WebGL gives no other picture */
+      const S2 = Math.round(R * 2), sig = [S2, Math.round(v.lon * 4), Math.round(v.lat * 4), dark, Math.round(cx0), Math.round(cy0)].join('|');
+      if (sig !== this.gCpuSig) { this.gCpuSig = sig; const px = this.limbPx(this.tex, this.TW, this.TH, S2, S2, { lat: v.lat, lon: v.lon, t, dark, rF: .5, top: 0, padY: .5, relief: 9, s: dpr }).px; let c = cv._cpu || cv, x = c.getContext('2d'); if (!x) { c = cv._cpu = document.createElement('canvas'); c.className = cv.className; c.setAttribute('aria-hidden', 'true'); c.style.cssText = cv.style.cssText; cv.before(c); cv.style.visibility = 'hidden'; x = c.getContext('2d'); }   /* a canvas that once had WebGL gives no other picture */
         if (c.width !== W || c.height !== H) { c.width = W; c.height = H; } x.clearRect(0, 0, W, H); const tmp = document.createElement('canvas'); tmp.width = S2; tmp.height = S2; tmp.getContext('2d').putImageData(new ImageData(px, S2, S2), 0, 0); x.drawImage(tmp, Math.round(cx0 * dpr - S2 / 2), Math.round(cy0 * dpr - S2 / 2)); }
     }
     if (!this.closeOn) this.gDrawOver(ov, W0, H0, dpr, cx0, cy0, R0, B, t, sel, dark, ga && ga.kind === 0 ? .6 + .4 * Math.max(0, Math.min(1, (tt - ga.spread - ga.dur) / .5)) : 1);

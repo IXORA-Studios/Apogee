@@ -42,6 +42,7 @@ const groupOf = n => GROUPS.findIndex(([, re]) => re.test(n));
 const r = (x, d) => Number(Number(x).toFixed(d));
 
 function packSats(omm, now = Date.now()) {
+  if (!Array.isArray(omm) || !omm.length) throw new Error('an answer without data');
   const rows = [];
   for (const o of omm) {
     const name = String(o.OBJECT_NAME || '').trim();
@@ -150,7 +151,8 @@ export function recordCall(now = Date.now(), outDir = OUT) {
 async function llFetch(url, { some = false, fetchJSON = getJSON, outDir = OUT, now = Date.now() } = {}) {
   recordCall(now, outDir);
   const d = await fetchJSON(url);
-  if (!Array.isArray(d?.results) || (some && !d.results.length)) throw new Error('an answer without data');
+  const from = Number(new URL(url).searchParams.get('offset')) || 0;
+  if (!Array.isArray(d?.results) || (!d.results.length && (some || d.count > from))) throw new Error('an answer without data');
   return d;
 }
 
@@ -189,7 +191,7 @@ export async function fetchStations({ outDir = OUT, fetchJSON = getJSON, llUrl =
     `${llUrl}/expeditions/?is_active=true&mode=detailed&limit=20`,
   ];
   try {
-    const res = await Promise.all(urls.map((u, i) => llFetch(u, { some: i === 0, fetchJSON, outDir, now })));
+    const res = await Promise.all(urls.map(u => llFetch(u, { some: true, fetchJSON, outDir, now })));
     const data = packStations(res, now);
     mkdirSync(outDir, { recursive: true });
     writeFileSync(new URL('stations.json', outDir), JSON.stringify(data));
@@ -219,7 +221,7 @@ export async function fetchFleet({ outDir = OUT, fetchJSON = getJSON, llUrl = LL
     `${llUrl}/launcher_configurations/?active=true&limit=100&offset=100&mode=detailed`,
   ];
   try {
-    const [ln, cf1, cf2] = await Promise.all(urls.map(u => llFetch(u, { fetchJSON, outDir, now })));
+    const [ln, cf1, cf2] = await Promise.all(urls.map((u, i) => llFetch(u, { some: i < 2, fetchJSON, outDir, now })));
     const total = Math.max(num(cf1?.count) ?? 0, num(cf2?.count) ?? 0);
     if (total > 200) console.warn(`fleet.json: ${total} active launcher configurations (over 200); only the first 200 are fetched`);
     const data = packFleet([ln, cf1, cf2], now);
@@ -266,7 +268,7 @@ export async function fetchRocketSizes({ outDir = OUT, fetchJSON = getJSON, llUr
   }
 
   try {
-    const pg = await llFetch(`${llUrl}/launcher_configurations/?active=false&limit=100&offset=${offset}&mode=detailed`, { fetchJSON, outDir, now });
+    const pg = await llFetch(`${llUrl}/launcher_configurations/?active=false&limit=100&offset=${offset}&mode=detailed`, { some: !offset, fetchJSON, outDir, now });
     const results = Array.isArray(pg?.results) ? pg.results : [];
     const sizes = existing ? { ...existing.sizes } : {};
     for (const c of results) {
@@ -430,7 +432,7 @@ export async function launches({ outDir = OUT, fetchJSON = getJSON, llUrl = LL, 
     try { more = await llFetch(`${llUrl}/launches/upcoming/?limit=100&offset=40&mode=normal`, { fetchJSON, outDir, now }); laterPacked = [...(more.results || []).map(packLaunch), ...laterPacked.filter(l => keep.has(l.id))]; laterAt = at; } catch (e) { console.warn(`launches (later): ${e.message} (kept the last ones)`); }
   }
   if (wantRecent) {
-    try { prev = await llFetch(`${llUrl}/launches/previous/?limit=30&mode=detailed`, { fetchJSON, outDir, now }); fetched = recent = (prev.results || []).map(packLaunch); recentAt = at; } catch (e) { console.warn(`launches (recent): ${e.message} (kept the last ones)`); }
+    try { prev = await llFetch(`${llUrl}/launches/previous/?limit=30&mode=detailed`, { some: true, fetchJSON, outDir, now }); fetched = recent = (prev.results || []).map(packLaunch); recentAt = at; } catch (e) { console.warn(`launches (recent): ${e.message} (kept the last ones)`); }
   }
   const has = new Set(recent.map(l => l.id));   // a launch stands in one of the two lists, never in both
   writeLaunches(at, [...upPacked, ...laterPacked].filter(l => !has.has(l.id)), recent, 'Launch Library 2 (The Space Devs)', baseHist, { outDir, laterAt, recentAt });
@@ -489,7 +491,7 @@ export async function archive(recent, fixture = false, { outDir = OUT, fetchJSON
         mergeArchive(files, packed, companyIdOf).forEach(c => touched.add(c));
         idx.pageAt = new Date(now).toISOString();
         if (packed.length) idx.cursor = packed.reduce((m, l) => (Date.parse(l.net) < Date.parse(m) ? l.net : m), before);
-        if (packed.length < 100 && (packed.length || pg.count === 0)) idx.done = true;   // an empty page is the end only when the source says there is nothing left
+        if (packed.length < 100 && (pg.count == null ? packed.length : pg.count <= packed.length)) idx.done = true;   // an empty page is the end only when the source says there is nothing left
         console.log(`archive: page of ${packed.length} back to ${idx.cursor}${idx.done ? ' (complete)' : ''}`);
       } catch (e) { console.warn(`archive: ${e.message} (kept what was there)`); }
     }
@@ -926,8 +928,13 @@ export async function runScheduled({ outDir = OUT, fetchJSON = getJSON, now = Da
     else await build('sats.json', 'https://celestrak.org/NORAD/elements/gp.php?GROUP=active&FORMAT=json', packSats, { outDir, fetchJSON, restoreFile, now });
   }
 
-  // the list of calls is lost with the cache: take the live site's, or this hour's calls would be made twice
-  if (!readJSON('tried.json', null, outDir)) try { const r = await fetchSiteJSON(siteUrl + 'tried.json', { fetchJSON, retries: 1, retryDelayMs }); if (r.found && r.data && typeof r.data === 'object') { writeFileSync(new URL('tried.json', outDir), JSON.stringify(r.data)); console.log('tried.json: restored from the site'); } } catch (e) { console.warn(`tried.json: ${e.message}`); }
+  // the list of calls is lost with the cache: take the live site's, or this hour's calls would be made twice. Only the calls: when
+  // stations and rockets were last tried belongs to files that are gone too. If the site can't say, assume most of the hour is spent
+  if (!readTried(outDir).calls?.length) {
+    const own = readTried(outDir); let calls = [];
+    try { const r = await fetchSiteJSON(siteUrl + 'tried.json', { fetchJSON, retries: 1, retryDelayMs }); if (r.found && Array.isArray(r.data?.calls)) calls = r.data.calls; } catch (e) { console.warn(`tried.json: ${e.message} (assuming this hour's calls were made)`); calls = Array(11).fill(new Date(now).toISOString()); }
+    if (calls.length) writeFileSync(new URL('tried.json', outDir), JSON.stringify({ ...own, calls }));
+  }
   let budgetTight = remainingCalls(outDir, now) < 3;
   const recent = await launches({ outDir, fetchJSON, llUrl, siteUrl, restoreFile, now, retryDelayMs });
 
