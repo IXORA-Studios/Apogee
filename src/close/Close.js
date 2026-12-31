@@ -498,7 +498,7 @@ export class CloseView {
     if (!sp2) { if (!dial.childElementCount) home(); else sep(); const at = this.far && this.target; key('moon', 'Earth and the Moon', at === 'moon', () => this.flyTo('moon')); key('system', 'Solar system', at === 'system', () => this.flyTo('system')); }
     if (dial.childElementCount) { h.append(dial); this.dialEl = dial; if (held) [...dial.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === held)?.focus({ preventScroll: true }); }
     const r = document.createElement('span'); r.className = 'gcread mono'; this.readEl = r; this.readS = ''; h.append(r);
-    this.paneDom();
+    if (!this.sizing || !this.split) this.paneDom();   // not under a hand that is moving the divider
   }
   free() { if (this.far) { this.leave(); return; } if (!this.focus && !this.fl) return; const p = this.focus ? this.tgtPos() : null; this.fl = null; this.focus = null; if (p) { const ll = toLL(p); snap(this.lon, ll[0]); snap(this.lat, ll[1]); this.setLd(Math.log(Math.exp(this.ld.x) + this.alt)); } this.alt = 0; }
   // ---------------- split screen: Super Heavy and the ship side by side, each its own camera ----------------
@@ -577,9 +577,9 @@ export class CloseView {
     Object.assign(dv.style, hz ? { left: (R[1].x - 1) + 'px' } : { top: (R[1].y - 1) + 'px' });
     // moved in place: built anew, the divider would lose the hand that holds it
     const size = k => { this.split.ratio = Math.max(.25, Math.min(.75, k)); const Q = this.paneRects(); this.paneSig = Q.map(r => r.w + ',' + r.h).join('|'); els.slice(0, 2).forEach((d, i) => Object.assign(d.style, { left: Q[i].x + 'px', top: Q[i].y + 'px', width: Q[i].w + 'px', height: Q[i].h + 'px' })); dv.style[hz ? 'left' : 'top'] = (hz ? Q[1].x : Q[1].y) - 1 + 'px'; this.dirty = true; this.kick(); };
-    dv.onpointerdown = e => { e.preventDefault(); try { dv.setPointerCapture(e.pointerId); } catch (x) {} const r0 = this.host.getBoundingClientRect();
-      const mv = ev => { const Q = this.paneRects()[1], k = hz ? (ev.clientX - r0.left) / (Q.x + Q.w) : (ev.clientY - r0.top) / (Q.y + Q.h);   // of the room beside the panel, not of the window size(k); };
-      const up2 = () => { dv.removeEventListener('pointermove', mv); dv.removeEventListener('pointerup', up2); }; dv.addEventListener('pointermove', mv); dv.addEventListener('pointerup', up2); };
+    this.sizing = false; dv.onpointerdown = e => { e.preventDefault(); this.sizing = true; try { dv.setPointerCapture(e.pointerId); } catch (x) {} const r0 = this.host.getBoundingClientRect();
+      const mv = ev => { const Q = this.paneRects()[1], k = hz ? (ev.clientX - r0.left) / (Q.x + Q.w) : (ev.clientY - r0.top) / (Q.y + Q.h);   /* of the room beside the panel, not of the window */ size(k); };
+      const up2 = () => { this.sizing = false; for (const [n, f] of [['pointermove', mv], ['pointerup', up2], ['pointercancel', up2]]) dv.removeEventListener(n, f); }; for (const [n, f] of [['pointermove', mv], ['pointerup', up2], ['pointercancel', up2]]) dv.addEventListener(n, f); };
     dv.onkeydown = e => { const st = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -.05 : e.key === 'ArrowRight' || e.key === 'ArrowDown' ? .05 : 0; if (!st) return; e.preventDefault(); size(this.split.ratio + st); };
     this.host.append(dv); els.push(dv); this.paneEls = els;
   }
