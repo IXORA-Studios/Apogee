@@ -146,9 +146,12 @@ export function recordCall(now = Date.now(), outDir = OUT) {
   return calls;
 }
 
-function llFetch(url, { fetchJSON = getJSON, outDir = OUT, now = Date.now() } = {}) {
+/** One Launch Library call. An answer without a list is a refusal, whatever its status says: it never replaces good data. `some`: an empty list can't be true either */
+async function llFetch(url, { some = false, fetchJSON = getJSON, outDir = OUT, now = Date.now() } = {}) {
   recordCall(now, outDir);
-  return fetchJSON(url);
+  const d = await fetchJSON(url);
+  if (!Array.isArray(d?.results) || (some && !d.results.length)) throw new Error('an answer without data');
+  return d;
 }
 
 /** Record when stations or fleet was last tried, written before the network request goes out. */
@@ -186,7 +189,7 @@ export async function fetchStations({ outDir = OUT, fetchJSON = getJSON, llUrl =
     `${llUrl}/expeditions/?is_active=true&mode=detailed&limit=20`,
   ];
   try {
-    const res = await Promise.all(urls.map(u => llFetch(u, { fetchJSON, outDir, now })));
+    const res = await Promise.all(urls.map((u, i) => llFetch(u, { some: i === 0, fetchJSON, outDir, now })));
     const data = packStations(res, now);
     mkdirSync(outDir, { recursive: true });
     writeFileSync(new URL('stations.json', outDir), JSON.stringify(data));
@@ -411,7 +414,7 @@ export async function launches({ outDir = OUT, fetchJSON = getJSON, llUrl = LL, 
   const wantLater = room >= 3 && sinceMin(prevFile?.laterAt, now) >= REST_MIN;
   const wantRecent = room >= 3 && sinceMin(prevFile?.recentAt, now) >= (flown.length ? RESULT_MIN : REST_MIN);
   let up, more = { results: [] }, prev = { results: [] };
-  try { up = await llFetch(`${llUrl}/launches/upcoming/?limit=40&mode=detailed`, { fetchJSON, outDir, now }); } catch (e) {
+  try { up = await llFetch(`${llUrl}/launches/upcoming/?limit=40&mode=detailed`, { some: true, fetchJSON, outDir, now }); } catch (e) {
     console.warn(`launches.json: ${e.message}${existsSync(new URL('launches.json', outDir)) ? ' (kept the last file)' : ''}`);
     if (!existsSync(new URL('launches.json', outDir)) && restoreFile) await restoreFile('launches.json');
     return false;
@@ -486,7 +489,7 @@ export async function archive(recent, fixture = false, { outDir = OUT, fetchJSON
         mergeArchive(files, packed, companyIdOf).forEach(c => touched.add(c));
         idx.pageAt = new Date(now).toISOString();
         if (packed.length) idx.cursor = packed.reduce((m, l) => (Date.parse(l.net) < Date.parse(m) ? l.net : m), before);
-        if (packed.length < 100) idx.done = true;
+        if (packed.length < 100 && (packed.length || pg.count === 0)) idx.done = true;   // an empty page is the end only when the source says there is nothing left
         console.log(`archive: page of ${packed.length} back to ${idx.cursor}${idx.done ? ' (complete)' : ''}`);
       } catch (e) { console.warn(`archive: ${e.message} (kept what was there)`); }
     }
@@ -923,6 +926,8 @@ export async function runScheduled({ outDir = OUT, fetchJSON = getJSON, now = Da
     else await build('sats.json', 'https://celestrak.org/NORAD/elements/gp.php?GROUP=active&FORMAT=json', packSats, { outDir, fetchJSON, restoreFile, now });
   }
 
+  // the list of calls is lost with the cache: take the live site's, or this hour's calls would be made twice
+  if (!readJSON('tried.json', null, outDir)) try { const r = await fetchSiteJSON(siteUrl + 'tried.json', { fetchJSON, retries: 1, retryDelayMs }); if (r.found && r.data && typeof r.data === 'object') { writeFileSync(new URL('tried.json', outDir), JSON.stringify(r.data)); console.log('tried.json: restored from the site'); } } catch (e) { console.warn(`tried.json: ${e.message}`); }
   let budgetTight = remainingCalls(outDir, now) < 3;
   const recent = await launches({ outDir, fetchJSON, llUrl, siteUrl, restoreFile, now, retryDelayMs });
 
