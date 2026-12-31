@@ -11,10 +11,9 @@ on:
     - cron: '7,27,47 * * * *'
   workflow_dispatch:
 
+# the build runs whatever code a pull request brings, so it may only read; publishing is the deploy job's right alone
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
@@ -25,6 +24,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -38,7 +39,7 @@ jobs:
           restore-keys: data-
       - name: Data
         env:
-          LL2_TOKEN: ${{ secrets.LL2_TOKEN }}
+          LL2_TOKEN: ${{ github.event_name != 'pull_request' && secrets.LL2_TOKEN || '' }}
           VITE_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
         run: |
           # pull requests build with sample data; a deploy uses real data only (the script restores the live site's copy
@@ -61,6 +62,9 @@ jobs:
     if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

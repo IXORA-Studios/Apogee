@@ -247,7 +247,7 @@ describe('Findings 2, 38 & 39: restore semantics, overlap dedupe, and history va
         retryDelayMs: 0,
         fetchJSON: async url => {
           if (url.endsWith('index.json')) { idxCalls++; throw httpErr(404, 'Not Found'); }
-          return { results: [] };
+          return { count: 0, results: [] };
         },
       });
       expect(idxCalls).toBe(1);
