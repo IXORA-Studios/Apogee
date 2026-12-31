@@ -62,8 +62,8 @@ async function start() {
   const v = await Promise.race([bloom, wait(FLAT_AFTER).then(() => null)]); let on = false;
   if (v) { performance.mark('start:wake'); box.classList.add('hit'); await wait(110); on = await Promise.race([v.play().then(() => true, () => false), wait(600).then(() => false)]); }
   if (!on) { await flat(ready); return finish(); }
-  v.style.opacity = '1'; box.classList.add('woke'); let there = false; ready.then(() => { there = true; });
-  while (!(there && (v.currentTime > (skip ? .6 : 1.12) || v.ended))) { if (v.ended) box.classList.add('wait'); await frame(); }
+  v.style.opacity = '1'; box.classList.add('woke'); let there = false; const t0 = performance.now(); ready.then(() => { there = true; });
+  while (!(there && (v.currentTime > (skip ? .6 : 1.12) || v.ended || performance.now() - t0 > 3500)))   /* a film that gets stuck never holds back an app that is ready */ { if (v.ended) box.classList.add('wait'); await frame(); }
   await handoff(); finish(); URL.revokeObjectURL(v.src);
 }
 if (!box || quiet) { import('../main').then(({ ready }) => (box ? Promise.race([ready, wait(1500)]).then(() => { box.classList.add('fade'); return wait(200); }) : 0)).finally(finish); }

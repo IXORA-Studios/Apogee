@@ -36,6 +36,7 @@ export class Loader {
 
 /** shows the loader only when something really takes a moment, and never under the app's own start */
 export function waiting(host, word) {
-  let l = null, near = false, over = false; const t = document.getElementById('boot') ? 0 : setTimeout(() => { if (over || !host.isConnected) return; l = new Loader(host, word); if (near) l.near(); }, 350);
+  let l = null, near = false, over = false, t = setTimeout(show, 350);
+  function show() { if (over || !host.isConnected) return; if (document.getElementById('boot')) { t = setTimeout(show, 350); return; } l = new Loader(host, word); if (near) l.near(); }
   return { near() { near = true; l?.near(); }, done() { over = true; clearTimeout(t); return l ? l.done() : Promise.resolve(); }, free() { over = true; clearTimeout(t); l?.free(); } };
 }

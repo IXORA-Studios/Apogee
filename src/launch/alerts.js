@@ -51,7 +51,7 @@ export function checkWatchAlerts(now = Date.now()) {
       sent++;
       try {
         if (navigator.serviceWorker && navigator.serviceWorker.ready) {
-          navigator.serviceWorker.ready
+          Promise.race([navigator.serviceWorker.ready, new Promise((_, no) => { setTimeout(no, 3000, new Error('no service worker')); })])   // without one, 'ready' never comes
             .then(r => r.showNotification(eventTitle(l), { body, tag: 'apogee-' + id + k, icon: 'apogee-icon-192.png', badge: 'apogee-icon-192.png', data: { url: SITE + '#launch/' + id } }))
             .catch(() => new Notification(eventTitle(l), { body }));
         } else {

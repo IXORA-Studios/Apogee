@@ -9,7 +9,7 @@ import { cl, ss, quat, mat, between, swing, facing, unit, ringPlace, under } fro
 import { gateView, discOf, BALL } from '../explore/halls/view.js';
 import { opened } from '../boot/opened.js';
 
-const TAU = Math.PI * 2, WAY = 1.5, COME = 1.45, GO = .95, OWN = .5, LET = .34, PATIENCE = 5000, SLOW = 4500;
+const TAU = Math.PI * 2, WAY = 1.5, COME = 1.45, GO = .95, OWN = .5, LET = .34, PATIENCE = 5000, SLOW = 4500, LATE = 8000;
 const pace = (s, resp) => { s.k = (TAU / resp) ** 2; s.c = 2 * TAU / resp; return s; }, spring = (x, resp) => pace({ x, t: x, v: 0 }, resp);
 const step = (s, h) => { s.v += (-s.k * (s.x - s.t) - s.c * s.v) * h; s.x += s.v * h; };
 /** the Sun, as seen from the middle of the Earth */
@@ -129,7 +129,7 @@ export class Travel {
       const dt = this.last ? Math.min(.05, (now - this.last) / 1000) : 1 / 60, S = this.S, l = this.live; this.last = now;
       // the page can turn out to be something else than it was when it came: its file has arrived, or you went on inside it
       if ((l.scene && this.scenes[l.page] !== l.scene) || (!l.dom && !l.scene && !this.app.bodyEl.querySelector(STAGE))) { this.arm(l); this.aim(true); }
-      const wait = !l.dom && !l.scene?.ready(); this.aim(false); l.p.t = wait ? 0 : 1;
+      const wait = !l.dom && !l.scene?.ready(); this.aim(false); l.p.t = wait ? 0 : 1; if (wait && now - (l.w0 ??= now) > LATE) return this.stop();   // its scene does not come: the page is shown as it is, and says so itself
       const n = Math.max(1, Math.ceil(dt / .004)), h = dt / n, k = (TAU / WAY) ** 2, c = 2 * TAU / WAY, all = [...Object.values(S), ...this.parts.flatMap(p => [p.p, p.own])]; for (let i = 0; i < n; i++) { for (const s of all) step(s, h); swing(this.turn, this.to, k, c, h); }
       // close enough to stand still, for the eye: from here on the page may work
       const left = Math.max(Math.abs(S.cx.x - S.cx.t), Math.abs(S.cy.x - Math.exp(S.lr.x) - S.cy.t + Math.exp(S.lr.t)), Math.abs(Math.exp(S.lr.x) - Math.exp(S.lr.t)) * .5), off = Math.hypot(...between(this.turn.q, this.to));

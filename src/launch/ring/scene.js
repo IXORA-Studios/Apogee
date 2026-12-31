@@ -20,7 +20,7 @@ const dayS = t => { const d = new Date(t); return d.toLocaleDateString([], { wee
  */
 export function ringScene(cb) {
   const app = document.createElement('div'), ac = new AbortController(); app.className = 'xr';
-  app.innerHTML = '<canvas aria-hidden="true"></canvas><div class="r-tags" aria-hidden="true"></div><section class="r-say" aria-live="polite"></section><div class="r-bed" role="slider" tabindex="0" aria-label="Launches, in the order they leave"><canvas aria-hidden="true"></canvas></div>';
+  app.innerHTML = '<canvas aria-hidden="true"></canvas><div class="r-tags" aria-hidden="true"></div><section class="r-say"></section><p class="vh" aria-live="polite"></p><div class="r-bed" role="slider" tabindex="0" aria-label="Launches, in the order they leave"><canvas aria-hidden="true"></canvas></div>';
   const $ = s => app.querySelector(s), cv = $('canvas'), box = $('.r-say'), bedEl = $('.r-bed'), bc = $('.r-bed canvas'), tags = $('.r-tags'), on = (el, ev, f, o = {}) => el.addEventListener(ev, f, { ...o, signal: ac.signal });
 
   // ---- the launches
@@ -120,7 +120,8 @@ export function ringScene(cb) {
   // ---- the words
   let said = null, sayT = 0;
   function say(force) {
-    const o = LS[iL], h = cb.words(o, !!wide, ring); if (h === said && !force) return; if (h === said) return; const key = wide ? 'w' : o ? o.id : '', same = key === say.key || still.matches || !box.firstChild; say.key = key; said = h; clearTimeout(sayT);
+    const o = LS[iL], h = cb.words(o, !!wide, ring); if (h === said && !force) return; if (h === said) return; const key = wide ? 'w' : o ? o.id : '', same = key === say.key || still.matches || !box.firstChild; if (key !== say.key) { const x = document.createElement('div'); x.innerHTML = h; app.querySelector('.vh').textContent = [...x.querySelectorAll('h1,h1+.r-sub')].map(e => e.textContent).join(', '); }   // read out once, without the clock that runs
+    say.key = key; said = h; clearTimeout(sayT);
     app.classList.toggle('wide', !!wide); const o2 = LS[iL]; bedEl.setAttribute('aria-valuemin', 1); bedEl.setAttribute('aria-valuemax', Math.max(1, LS.length)); bedEl.setAttribute('aria-valuenow', iL + 1); bedEl.setAttribute('aria-valuetext', o2 ? o2.name || o2.l.name : '');
     if (same) { const f = box.contains(document.activeElement) && document.activeElement.dataset.a; box.innerHTML = h; if (f) box.querySelector(`[data-a="${f}"]`)?.focus({ preventScroll: true }); return; }
     const old = box.cloneNode(true); old.removeAttribute('aria-live'); old.setAttribute('aria-hidden', 'true'); old.inert = true; box.after(old); old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 130, fill: 'forwards' }).onfinish = () => old.remove();

@@ -101,7 +101,10 @@ function tone(into: AudioNode, f: number, t0: number, dur: number, type: Oscilla
 }
 /** one cue of the IXORA set, into a bus; gain scales it (fast ticks get quieter) */
 function voice(k: Cue, bus: GainNode, key: string, gain = 1) {
-  const C = wake(); if (!C) return; const into = voiceInto(bus, key), t = C.currentTime + .01, v = (x: number) => x * gain * 3;   // the board's levels sat under a .9 master; the buses here are quieter
+  const C = wake(); if (!C) return;
+  // still asleep: sounds planned now would all come at once when it wakes. It is played if that is quick, and dropped if not
+  if (C.state !== 'running') { const at = Date.now(); C.resume().then(() => { if (C.state === 'running' && Date.now() - at < 300) voice(k, bus, key, gain); }).catch(() => {}); return; }
+  const into = voiceInto(bus, key), t = C.currentTime + .01, v = (x: number) => x * gain * 3;   // the board's levels sat under a .9 master; the buses here are quieter
   if (k === 'tick') tone(into, 660, t, .05, 'sine', v(.07));
   else if (k === 'press') { tone(into, 523, t, .14, 'sine', v(.1)); tone(into, 784, t + .01, .12, 'sine', v(.05)); }
   else if (k === 'on') tone(into, 392, t, .12, 'triangle', v(.08), 587);
@@ -363,7 +366,7 @@ function listenTick() {
   if (!L.src && now >= start - 1500) {
     const path = SCORE;
     const b = bufs.get(path); if (!b) { get(path); return; }
-    if (!wake()) return;   // no clock yet: the next look, half a second on, tries again
+    if (!wake() || ac.state !== 'running') return;   // no clock yet, or one that stands still: the next look, half a second on, tries again
     const off = Math.max(0, (now - start) / 1000), at = ac.currentTime + Math.max(0, (start - now) / 1000);
     if (off >= b.duration - .5) return listenStop();
     const playing = play(b, launch, 1, { at, off });
