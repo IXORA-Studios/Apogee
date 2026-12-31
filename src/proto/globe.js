@@ -182,8 +182,9 @@ export default {
     if (!gl || !this.texImg) return null;
     // a phone can drop the GPU's state (memory pressure, the app backgrounded): keep the page alive, say so, and rebuild when it comes back
     if (!cv._lossWired) { cv._lossWired = true;
-      cv.addEventListener('webglcontextlost', e => { e.preventDefault(); this.gGL = null; this.gLost = true; this.forceUpdate(); });
-      cv.addEventListener('webglcontextrestored', () => { this.gLost = false; this.gTried = false; this.gK = ''; this.forceUpdate(); this.gKick(); }); }
+      cv.addEventListener('webglcontextlost', e => { e.preventDefault(); this.gGL = null; this.gLost = true; this.forceUpdate();
+        setTimeout(() => { if (!this.gLost || !cv.isConnected) return; this.gLost = false; this.gTried = this.gNoGL = true; this.gGL = null; this.gCpuSig = ''; this.gK = ''; this.forceUpdate(); this.gKick(); }, 8000); });   // it doesn't come back: go on without it
+      cv.addEventListener('webglcontextrestored', () => { cv._cpu?.remove(); cv._cpu = null; cv.style.visibility = ''; this.gLost = false; this.gTried = false; this.gK = ''; this.forceUpdate(); this.gKick(); }); }
     const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { console.warn(gl.getShaderInfoLog(s)); return null; } return s; };
     const vs = sh(gl.VERTEX_SHADER, '#version 300 es\nin vec2 a; void main(){ gl_Position = vec4(a, 0., 1.); }'), fs = sh(gl.FRAGMENT_SHADER, this.gShader()); if (!vs || !fs) return null;
     const pr = gl.createProgram(); gl.attachShader(pr, vs); gl.attachShader(pr, fs); gl.linkProgram(pr); if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return null;
@@ -372,7 +373,8 @@ export default {
     } else if (!busy || !this.gCpuSig) {
       // no WebGL: the same planet drawn on the CPU, redrawn once the view settles
       const S2 = Math.round(R * 2), sig = [S2, Math.round(v.lon * 4), Math.round(v.lat * 4), dark].join('|');
-      if (sig !== this.gCpuSig) { this.gCpuSig = sig; const px = this.limbPx(this.tex, this.TW, this.TH, S2, S2, { lat: v.lat, lon: v.lon, t, dark, rF: .5, top: 0, padY: .5, relief: 9, s: dpr }).px; if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } const x = cv.getContext('2d'); x.clearRect(0, 0, W, H); const tmp = document.createElement('canvas'); tmp.width = S2; tmp.height = S2; tmp.getContext('2d').putImageData(new ImageData(px, S2, S2), 0, 0); x.drawImage(tmp, Math.round(cx0 * dpr - S2 / 2), Math.round(cy0 * dpr - S2 / 2)); }
+      if (sig !== this.gCpuSig) { this.gCpuSig = sig; const px = this.limbPx(this.tex, this.TW, this.TH, S2, S2, { lat: v.lat, lon: v.lon, t, dark, rF: .5, top: 0, padY: .5, relief: 9, s: dpr }).px; let c = cv._cpu || cv, x = c.getContext('2d'); if (!x) { c = cv._cpu = document.createElement('canvas'); c.className = cv.className; c.style.cssText = cv.style.cssText; cv.before(c); cv.style.visibility = 'hidden'; x = c.getContext('2d'); }   /* a canvas that once had WebGL gives no other picture */
+        if (c.width !== W || c.height !== H) { c.width = W; c.height = H; } x.clearRect(0, 0, W, H); const tmp = document.createElement('canvas'); tmp.width = S2; tmp.height = S2; tmp.getContext('2d').putImageData(new ImageData(px, S2, S2), 0, 0); x.drawImage(tmp, Math.round(cx0 * dpr - S2 / 2), Math.round(cy0 * dpr - S2 / 2)); }
     }
     if (!this.closeOn) this.gDrawOver(ov, W0, H0, dpr, cx0, cy0, R0, B, t, sel, dark, ga && ga.kind === 0 ? .6 + .4 * Math.max(0, Math.min(1, (tt - ga.spread - ga.dur) / .5)) : 1);
     if (gm.cur !== 'earth' || !G || hasD === 1) travel.drawn('orbit');   // the planet that came here as Earth stays until this one is Earth too

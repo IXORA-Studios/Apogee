@@ -36,10 +36,11 @@ export class Ship {
   }
   /** fetch one set of pictures: 'n' (the relief), 'new' or 'flown' (how the steel and the tiles look), small or full size. A finer one replaces a coarser one */
   async pic(base, set, small, done) {
-    const key = set + (small ? 's' : 'b'), have = this.t[set]; if (this.busy[key] || have && (have.big || small)) return; this.busy[key] = 1;
+    const key = set + (small ? 's' : 'b'), have = this.t[set]; if (this.busy[key] || performance.now() < this.late?.[key] || have && (have.big || small)) return; this.busy[key] = 1;
     try { const r = await fetch(base + 'ship_' + set + (small ? '_small' : '') + '.webp'); if (!r.ok) throw new Error('ship picture ' + r.status);
       const b = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), gl = this.gl; if (this.gone) { b.close(); return; }
       const T = await planes(gl, b, set === 'n' ? 'rg' : 'rgb', small && this.small ? [0, 1] : [0, 0], () => !this.gone); if (!T) return; const old = this.t[set]; this.t[set] = { T, big: !small }; if (old) old.T.forEach(t => gl.deleteTexture(t)); done && done(); }
+    catch (e) { this.late = { ...this.late, [key]: performance.now() + 30000 }; throw e; }   // not again with every picture
     finally { this.busy[key] = 0; }
   }
   drop(set) { const o = this.t[set]; if (o) { o.T.forEach(t => this.gl.deleteTexture(t)); delete this.t[set]; } }

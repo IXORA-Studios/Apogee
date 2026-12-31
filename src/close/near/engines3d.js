@@ -76,7 +76,7 @@ export class Engines3D {
      this.k[name] = { j, nor, mat, orm, inst, bufs: [vb, ib, inst], vao: mk(this.p, ib), dvao: mk(this.d, ib), lods: j.lods };
   }
   /** put engines into the buffer, grouped by level of detail; list: [{x,y,z,turn,tx,tz,thr,heat,lod}] */
-  set(name, list) { const gl = this.gl, m = this.k[name]; m.runs = [0, 0, 0]; if (!m || !list.length) { m && (m.n = 0); return; } const s = list.slice().sort((a, b) => a.lod - b.lod), d = new Float32Array(s.length * 8); s.forEach((e, i) => { d.set([e.x, e.y, e.z, e.turn, e.tx, e.tz, e.thr, e.heat * .98 + Math.round((e.flare || 0) * 32)], i * 8); m.runs[e.lod]++; }); m.n = s.length; gl.bindBuffer(gl.ARRAY_BUFFER, m.inst); gl.bufferData(gl.ARRAY_BUFFER, d, gl.DYNAMIC_DRAW); }
+  set(name, list) { const gl = this.gl, m = this.k[name]; if (m) m.runs = [0, 0, 0]; if (!m || !list.length) { m && (m.n = 0); return; } const s = list.slice().sort((a, b) => a.lod - b.lod), d = new Float32Array(s.length * 8); s.forEach((e, i) => { d.set([e.x, e.y, e.z, e.turn, e.tx, e.tz, e.thr, e.heat * .98 + Math.round((e.flare || 0) * 32)], i * 8); m.runs[e.lod]++; }); m.n = s.length; gl.bindBuffer(gl.ARRAY_BUFFER, m.inst); gl.bufferData(gl.ARRAY_BUFFER, d, gl.DYNAMIC_DRAW); }
   each(m, fn) { const gl = this.gl; let first = 0; gl.bindBuffer(gl.ARRAY_BUFFER, m.inst); for (let l = 0; l < 3; l++) { const c = m.runs[l]; if (!c) continue; fn(l, c, first); first += c; } }
   // the instance buffer starts at another engine for each level of detail
   at(prog, first) { const gl = this.gl; for (const [n, off] of [['iA', 0], ['iB', 16]]) { const l = gl.getAttribLocation(prog.p, n); if (l >= 0) gl.vertexAttribPointer(l, 4, gl.FLOAT, false, 32, first * 32 + off); } }

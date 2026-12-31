@@ -36,7 +36,8 @@ const GROUP_ICON = { Artemis: 'ic-moon', Constellations: 'ic-globe', Observatori
 export const glyph = o => (o.id === 'starship' ? 'ic-starship' : (o.kind === 'mission' && GROUP_ICON[o.group]) || KIND_ICON[o.kind] || 'ic-globe');
 // whose logo a page or card shows: a company its own, a station with its own mark (Starlab) that, else its maker's
 const brandOf = (o, own) => (o.kind === 'company' ? o.id : o.kind === 'station' && hasLogo(o.id) ? o.id : own ? null : o.co || null);
-const parse = () => { const m = location.hash.match(/^#explore\/?(.*)$/); return m ? decodeURIComponent(m[1] || '') : ''; };
+const parse = () => { const m = location.hash.match(/^#explore\/?(.*)$/); try { return m ? decodeURIComponent(m[1] || '') : ''; } catch { return ''; } };
+const webURL = u => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x : null; } catch { return null; } };
 function distKm(a, b) { const r = Math.PI / 180, h = Math.sin((b.lat - a.lat) * r / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin((b.lon - a.lon) * r / 2) ** 2; return 12742 * Math.asin(Math.sqrt(h)); }
 
 export class Explore extends Component {
@@ -85,7 +86,7 @@ export class Explore extends Component {
   }
   // a link out: the maker's own page, or Wikipedia
   out(label, href, primary) {
-    return href ? html`<a class="raised key ${primary ? '' : 'lsec'}" data-lit="1" href=${href} target="_blank" rel="noopener" data-tip=${new URL(href).hostname.replace(/^www\./, '')}><svg width="18" height="18" aria-hidden="true" style="margin:-3px 6px -3px -4px;vertical-align:middle"><use href="#ic-ext"></use></svg>${label}</a>` : null;
+    const u = webURL(href); return u ? html`<a class="raised key ${primary ? '' : 'lsec'}" data-lit="1" href=${href} target="_blank" rel="noopener" data-tip=${u.hostname.replace(/^www\./, '')}><svg width="18" height="18" aria-hidden="true" style="margin:-3px 6px -3px -4px;vertical-align:middle"><use href="#ic-ext"></use></svg>${label}</a>` : null;
   }
   // past flights from the archive, each one a replay on the globe
   pastView(list, from, key) {

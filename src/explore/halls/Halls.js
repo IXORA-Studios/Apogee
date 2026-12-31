@@ -31,7 +31,7 @@ export class Halls extends Component {
     host = this; clearTimeout(keepT); keepT = 0; loadFamilies();
     this.ap = this.el.closest('.ap'); this.ap?.setAttribute('data-stage', '');
     if (scene && scene.path !== this.props.path) scene.api.show(this.props.path);
-    if (!scene) scene = this.make();
+    if (!scene) try { scene = this.make(); } catch (e) { console.error('Explore:', e); this.props.onFail(); return; }
     this.el.appendChild(scene.el); this.place(); scene.api.dark(!!this.props.dark); scene.api.attach(); scene.api.retheme(); scene.api.refresh(); travel.scene('explore', scene.api);
     let t = 0; const news = () => { t ||= setTimeout(() => { t = 0; scene?.api.refresh(); }, 600); };   // several files arrive at once: one look at them all
     waiting.add(news); this.offM = onModel(news); this.off = () => { clearTimeout(t); waiting.delete(news); this.offM(); };
@@ -43,7 +43,7 @@ export class Halls extends Component {
     s.api = hallScene({
       dark: !!this.props.dark, path: this.props.path, library: lay, ready: loadFamilies(), has, eager,
       deep: on => host?.props.onDeep(on), route: (p, push, name) => { s.path = p; if (!host) return; host.props.onRoute(p, push); document.title = (name ? name + ' · ' : '') + 'Explore · Apogee'; }, open: p => host?.props.onOpen(p),
-      go, search: () => openSearch('explore'), fail: () => { if (scene === s) scene = null; host?.props.onFail(); }, lost: () => { if (scene === s) { drop(); if (host) { scene = host.make(); host.el.appendChild(scene.el); host.place(); scene.api.attach(); travel.scene('explore', scene.api); } } },
+      go, search: () => openSearch('explore'), fail: () => { if (scene === s) drop(); host?.props.onFail(); }, lost: () => { if (scene === s) { drop(); if (host) try { scene = host.make(); host.el.appendChild(scene.el); host.place(); scene.api.attach(); travel.scene('explore', scene.api); } catch (e) { console.error('Explore:', e); host.props.onFail(); } } },
     });
     s.el = s.api.el; return s;
   }

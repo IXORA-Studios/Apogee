@@ -312,7 +312,7 @@ export class LaunchDay extends Component {
       if (!ok && this.props.say) this.props.say('Too late to listen to this one');
     };
     const big = hold ? 'HOLD' : done ? (l.status === 'Success' ? 'Success' : l.status === 'Failure' ? 'Failure' : 'Partial failure') : tStr(met).replace(/^T[−+]/, '');
-    return html`<div class="lday1" aria-live="polite">
+    return html`<div class="lday1"><span class="vh" aria-live="polite">${hold ? 'Hold' : done ? big : met >= 0 ? 'Liftoff' : ''}</span>
       <div class="mono" style="display:flex;align-items:center;gap:8px"><span class="seam ${hold ? 'amb' : done ? (l.status === 'Success' ? 'pearl' : 'rose') : 'lit'}" style="width:4px;height:14px"></span>Launch day · ${shortRocket(l.rocket) || l.provider}</div>
       <div class="ldtitle">${eventTitle(l)}</div>
       <div class="ldclock ${hold ? 'amb' : ''}"><span class="ldt">${hold || done ? '' : met < 0 ? 'T−' : 'T+'}</span>${big}</div>

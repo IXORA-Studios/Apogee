@@ -245,7 +245,7 @@ export class CloseView {
 
     // textures: elevation (needed), then day and night when the app has them
     // a phone shares its memory between everything on the screen: smaller pictures there. lite: the second try after the device took the memory away
-    this.small = !!this.api.lite || (navigator.deviceMemory || 8) < 4 || Math.min(innerWidth, innerHeight) < 500; this.tex = {}; this.coming = {}; this.texSet('elev', this.api.elev, false);
+    this.small = !!this.api.lite || (navigator.deviceMemory || 8) < 4 || Math.min(innerWidth, innerHeight) < 500 || (navigator.maxTouchPoints > 1 && /Mac|iPad/.test(navigator.platform));   /* an iPad says it is a Mac and not how much memory it has */ this.tex = {}; this.coming = {}; this.texSet('elev', this.api.elev, false);
     // the 8K relief (about 5 km a pixel, from the IXORA globe board; half that on phones) streams in: height and land, two channels
     if (!this.api.lite) bitmap('tex/elevation-' + (this.small || gl.getParameter(gl.MAX_TEXTURE_SIZE) < 8192 ? '4k' : '8k') + '.jpg').then(async b => { const w = b.width, h = b.height, t = await strips(gl, b, { ifmt: gl.RG8, fmt: gl.RG, wrap: gl.REPEAT, alive: () => this.alive }); b.close(); if (!t) return; this.tex.elevHi = t; this.eW = w; this.eH = h; this.hiAt = performance.now(); this.dirty = true; this.kick(); }).catch(e => console.warn(e));
   }
@@ -471,7 +471,7 @@ export class CloseView {
   kick() { this.dirty = true; if (!this.raf) this.loop(); }
   // ---------------- the camera dial: a thin strip on the left (option C1, as a vertical strip) ----------------
   hudDraw() {
-    const f = this.F || this.flight(), h = this.hud; h.textContent = ''; this.dialEl = null;
+    const f = this.F || this.flight(), h = this.hud; const held = h.contains(document.activeElement) && document.activeElement.getAttribute('aria-label'); h.textContent = ''; this.dialEl = null;
     const sp2 = this.split, dial = document.createElement('div'); dial.className = 'gcdial glass'; dial.setAttribute('role', 'group'); dial.setAttribute('aria-label', 'Camera');
     const key = (id, label, on, fn) => {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'gck' + (on ? ' on' : ''); b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.setAttribute('aria-label', label); b.setAttribute('data-tip', label);
@@ -496,7 +496,7 @@ export class CloseView {
     }
     // the wider space: out to the Moon, and out to the planets
     if (!sp2) { if (!dial.childElementCount) home(); else sep(); const at = this.far && this.target; key('moon', 'Earth and the Moon', at === 'moon', () => this.flyTo('moon')); key('system', 'Solar system', at === 'system', () => this.flyTo('system')); }
-    if (dial.childElementCount) { h.append(dial); this.dialEl = dial; }
+    if (dial.childElementCount) { h.append(dial); this.dialEl = dial; if (held) [...dial.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === held)?.focus({ preventScroll: true }); }
     const r = document.createElement('span'); r.className = 'gcread mono'; this.readEl = r; this.readS = ''; h.append(r);
     this.paneDom();
   }
@@ -575,10 +575,12 @@ export class CloseView {
     // the divider: drag to give one side more room
     const dv = document.createElement('div'), hz = R[1].x > 0; dv.className = 'gcdiv ' + (hz ? 'v' : 'h'); dv.setAttribute('role', 'separator'); dv.setAttribute('aria-label', 'Resize the two views'); dv.tabIndex = 0;
     Object.assign(dv.style, hz ? { left: (R[1].x - 1) + 'px' } : { top: (R[1].y - 1) + 'px' });
+    // moved in place: built anew, the divider would lose the hand that holds it
+    const size = k => { this.split.ratio = Math.max(.25, Math.min(.75, k)); const Q = this.paneRects(); els.slice(0, 2).forEach((d, i) => Object.assign(d.style, { left: Q[i].x + 'px', top: Q[i].y + 'px', width: Q[i].w + 'px', height: Q[i].h + 'px' })); dv.style[hz ? 'left' : 'top'] = (hz ? Q[1].x : Q[1].y) - 1 + 'px'; this.dirty = true; this.kick(); };
     dv.onpointerdown = e => { e.preventDefault(); try { dv.setPointerCapture(e.pointerId); } catch (x) {} const r0 = this.host.getBoundingClientRect();
-      const mv = ev => { const k = hz ? (ev.clientX - r0.left) / r0.width : (ev.clientY - r0.top) / r0.height; this.split.ratio = Math.max(.25, Math.min(.75, k)); this.paneDom(); this.dirty = true; this.kick(); };
+      const mv = ev => { const k = hz ? (ev.clientX - r0.left) / r0.width : (ev.clientY - r0.top) / r0.height; size(k); };
       const up2 = () => { dv.removeEventListener('pointermove', mv); dv.removeEventListener('pointerup', up2); }; dv.addEventListener('pointermove', mv); dv.addEventListener('pointerup', up2); };
-    dv.onkeydown = e => { const st = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -.05 : e.key === 'ArrowRight' || e.key === 'ArrowDown' ? .05 : 0; if (!st) return; e.preventDefault(); this.split.ratio = Math.max(.25, Math.min(.75, this.split.ratio + st)); this.paneDom(); this.dirty = true; this.kick(); };
+    dv.onkeydown = e => { const st = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -.05 : e.key === 'ArrowRight' || e.key === 'ArrowDown' ? .05 : 0; if (!st) return; e.preventDefault(); size(this.split.ratio + st); };
     this.host.append(dv); els.push(dv); this.paneEls = els;
   }
   paneOf(target) { if (!this.split) return 0; return this.inPane(1, () => this.target) === target ? 1 : 0; }
