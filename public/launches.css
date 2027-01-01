@@ -278,3 +278,10 @@
   .ap.rpm .gccredit{bottom:auto;top:56px}
 }
 @media (prefers-reduced-motion:reduce){.rpanel{animation:none}.ap.rpm .oside{transition:none}.rpgv{transition:none}}
+
+/* a night's plate on a page: beside the countdown, and on the wing's shelf */
+.kplate{display:block;flex:none;border-radius:50%;filter:drop-shadow(5px 10px 12px rgba(20,28,26,.3))}.dk .kplate{filter:drop-shadow(5px 10px 12px rgba(0,0,0,.6))}.kplate svg{display:block;width:100%;height:100%;overflow:visible}
+.kbeside{display:flex;align-items:center;gap:20px 40px;justify-content:space-between}.kbeside>div{min-width:0;flex:1}
+.knight{display:flex;align-items:center;gap:16px;flex:none;padding:0;border:0;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer;border-radius:80px}.knw{display:flex;flex-direction:column;gap:3px;font:400 13px/1.35 'Red Hat Text';color:var(--ink2)}.knw b{font:500 16px/1.25 'Red Hat Display';color:var(--ink)}
+@media (max-width:899px){.kbeside{gap:12px}.kbeside:has(.knight) .lcd{font-size:44px}.knight .kplate{width:92px!important;height:92px!important}.knw{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
+.xnights{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:22px 16px}.xnight{display:flex;flex-direction:column;gap:3px;min-width:0}.xnight .kplate{margin-bottom:10px}.xnk{display:flex;align-items:center;gap:12px;margin-top:8px}

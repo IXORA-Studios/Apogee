@@ -19,11 +19,11 @@ export const GATES = [['Rockets', -142, 150, -20], ['Stations', -18, 92, -20], [
 export const beside = (c, W, H) => { const rail = W >= 620 && W < 900 ? 88 : 0; if (rail) { const a = W / H; c.sx -= rail / W * a / 2 / Math.max(1.2, Math.min(a, 1.6)); } return camera(c, W, H); };
 /**
  * The view of the gates, and with t the way through the one you picked.
- * @param {{ pick?: number, pan?: number, px?: number, py?: number, drop?: number }} o the gate you point at, how far a narrow picture has moved sideways, where the mouse is, and how much lower the gates stand than at rest
+ * @param {{ pick?: number, pan?: number, px?: number, py?: number, drop?: number, turn?: boolean }} o turn: you turn round where you stand, to your own wing behind you; the gate you point at, how far a narrow picture has moved sideways, where the mouse is, and how much lower the gates stand than at rest
  */
-export function gateView(W, H, t = 0, { pick = 0, pan = 0, px = 0, py = 0, drop = 0 } = {}) {
-  const ph = W < 620, nar = ph || W / H < 1.15, c = CX[pick], p0 = ph ? [-92 + pan, -400, 15] : [-20 + pan, -400, 15], p1 = [mix(p0[0], c, .72), -210, 13], p2 = [c - 3, 30, 12], a = t * t * (1.7 - .7 * t), at = [0, 1, 2].map(i => (1 - a) ** 2 * p0[i] + 2 * a * (1 - a) * p1[i] + a * a * p2[i]); at[0] += px * 5 * (1 - a); at[2] += py * 1.6 * (1 - a);
-  const ax = mix(at[0], c, ss(t, .02, .5) * .55), view = dy => beside({ at, to: [ax, at[1] + 190, mix(at[2], at[2] + 14, a)], lens: mix(ph ? 33 : nar ? 20 : 24, ph ? 27 : 20, a), sx: mix(ph ? .02 : -.03, 0, a), sy: mix(ph ? .17 : .19, .17, a) + dy, tall: ph, low: ph ? 0 : mix(.19, .9, a), drop }, W, H); if (!ph || a > .5) return view(0);
+export function gateView(W, H, t = 0, { pick = 0, pan = 0, px = 0, py = 0, drop = 0, turn = false } = {}) {
+  const ph = W < 620, nar = ph || W / H < 1.15, c = CX[pick], p0 = ph ? [-92 + pan, -400, 15] : [-20 + pan, -400, 15], p1 = [mix(p0[0], c, .72), -210, 13], p2 = [c - 3, 30, 12], a = turn ? 0 : t * t * (1.7 - .7 * t), yaw = turn ? ss(t, .04, 1.1) * 1.5 : 0, at = [0, 1, 2].map(i => (1 - a) ** 2 * p0[i] + 2 * a * (1 - a) * p1[i] + a * a * p2[i]); at[0] += px * 5 * (1 - a); at[2] += py * 1.6 * (1 - a);
+  const ax = turn ? at[0] + Math.sin(yaw) * 190 : mix(at[0], c, ss(t, .02, .5) * .55), view = dy => beside({ at, to: [ax, at[1] + Math.cos(yaw) * 190, mix(at[2], at[2] + 14, a)], lens: mix(ph ? 33 : nar ? 20 : 24, ph ? 27 : 20, a), sx: mix(ph ? .02 : -.03, 0, a), sy: mix(ph ? .17 : .19, .17, a) + dy, tall: ph, low: ph ? 0 : mix(.19, .9, a), drop }, W, H); if (!ph || a > .5) return view(0);
   const top = Math.min(...GATES.map(([, x, h]) => view(0).put([x, -14, h + 27])[1])) - 34; return view(Math.min(.13, Math.max(0, 212 - top) / H) * (1 - ss(a, 0, .4)));
 }
 
