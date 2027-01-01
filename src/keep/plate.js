@@ -44,7 +44,7 @@ export function plateSvg(n, { dark = false, lit = true, stars = [] } = {}) {
   for (const h of [30, 60]) sky += dot(C, C, f((90 - h) / 90 * R), `fill="none" stroke="${ink}" stroke-opacity=".13" stroke-width="1.5"`);
   if (k) {
     if (lit && k.dusk > 0) { const [x, y] = onPlate(0, k.sun[1]); glow = `<radialGradient id="${u}g" gradientUnits="userSpaceOnUse" cx="${f(x)}" cy="${f(y)}" r="760"><stop offset="0" stop-color="#f3c79a" stop-opacity="${(.85 * k.dusk).toFixed(3)}"/><stop offset=".35" stop-color="#9c9bb5" stop-opacity="${(.5 * k.dusk).toFixed(3)}"/><stop offset="1" stop-color="#3d4a5c" stop-opacity="0"/></radialGradient>`; }
-    for (const [h, a, m] of k.stars) { const [x, y] = onPlate(h, a); st += dot(x, y, Math.max(1.5, 6.6 - 1.15 * m).toFixed(1), `fill="${ink}" opacity="${(day > .5 ? .72 : cl(1.15 - .13 * m)).toFixed(2)}"`); }
+    for (const [h, a, m] of k.stars) { const [x, y] = onPlate(h, a); st += dot(x, y, Math.max(1.5, 6.6 - 1.15 * m).toFixed(1), `fill="${ink}" opacity="${(day > .5 ? .5 : cl(1.15 - .13 * m)).toFixed(2)}"`); }
     for (const [, h, a] of k.planets) { const [x, y] = onPlate(h, a); body += dot(x, y, 9, `fill="none" stroke="${ink}" stroke-opacity=".75" stroke-width="2.5"`) + dot(x, y, 3.4, `fill="${ink}"`); }
     // the Moon first: both discs are far larger than life, so near the Sun it would seem to take a bite out of it
     if (k.moon[0] > 0) { const [x, y] = onPlate(...k.moon), r = 25, s = Math.sin((k.sun[1] - k.moon[1]) * D) > 0 ? 1 : -1, q = (1 - 2 * k.phase) * r, bright = lit ? (day > .5 ? '#fff' : '#f4f1ea') : dk ? '#70787a' : '#f6f4ee', shade = lit ? (day > .5 ? '#cfcbc2' : '#2c3235') : dk ? '#2f3436' : '#c6c2b8';
