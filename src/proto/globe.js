@@ -194,7 +194,7 @@ export default {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     const U = {}; ['T', 'Dy', 'Nt', 'M', 'S', 'Lw', 'R', 'swL', 'swA', 'C', 'TS', 'hasD', 'hasN', 'md0', 'md1', 'kind', 'tt', 'spread', 'dur', 'lightPg', 'dim', 'liftAt', 'bPos', 'sty', 'fl', 'pul', 'rt', 'mdT'].forEach(k => U[k] = gl.getUniformLocation(pr, k));
     gl.useProgram(pr); gl.uniform1i(U.T, 0); gl.uniform1i(U.Dy, 1); gl.uniform1i(U.Nt, 2); gl.uniform2f(U.TS, this.texImg.width, this.texImg.height);
-    const G = { gl, U, has: {}, pr, P: null };
+    const G = { gl, U, has: {}, pr, P: null, T: [tx] };
     // the particles: 26,000 points on a sunflower spiral over the sphere, each a short streak drawn as one instanced quad
     try {
       const pvs = sh(gl.VERTEX_SHADER, this.gPartVS()), pfs = sh(gl.FRAGMENT_SHADER, this.gPartFS());
@@ -220,7 +220,10 @@ export default {
   gAux(G, k) {
     if (!G || G.has[k] || G['ld' + k]) return; G['ld' + k] = true;
     const img = new Image(); img.decoding = 'async';
-    img.onload = () => { this['img_' + k] = img; if (this.gGL !== G) return; const gl = G.gl, tx = gl.createTexture(); gl.activeTexture(k === 'day' ? gl.TEXTURE1 : gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, tx); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); gl.activeTexture(gl.TEXTURE0); G.has[k] = true; this.gK = ''; if (k === 'day') this.forceUpdate(); this.gKick(); };
+    img.onload = () => { this['img_' + k] = img; if (this.gGL !== G) return; const gl = G.gl, tx = gl.createTexture(); let pic = img; G.T.push(tx);
+      if (k === 'night' && ((navigator.deviceMemory || 8) < 4 || Math.min(innerWidth, innerHeight) < 500)) { pic = document.createElement('canvas'); pic.width = 2048; pic.height = 1024; pic.getContext('2d').drawImage(img, 0, 0, 2048, 1024); }   /* on a phone the lights of the night need no more, and it saves 33 MB */
+      gl.activeTexture(k === 'day' ? gl.TEXTURE1 : gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, tx); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, pic); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); gl.activeTexture(gl.TEXTURE0); G.has[k] = true; this.gK = ''; if (k === 'day') this.forceUpdate(); this.gKick(); };
+    img.onerror = () => { setTimeout(() => { G['ld' + k] = false; if (this.gGL === G && (k === 'night' || this.gMode() === 'earth')) this.gAux(G, k); }, 20000); };   // until then the globe is graphite
     img.src = k === 'day' ? 'tex/earth-day.jpg' : 'tex/earth-night.jpg';
   },
   gMode() { const m = this.state.gmode; return m || (this.rootEl && this.rootEl.classList.contains('dk') ? 'graphite' : 'ixora'); },
@@ -238,7 +241,7 @@ export default {
     try { this.gio && this.gio.disconnect(); this.gio = new IntersectionObserver(es => { this.gOff = !es[es.length - 1].isIntersecting; if (!this.gOff) this.gKick(); }); this.gio.observe(this.gEl); } catch (e) {}
   },
   gStop() { clearTimeout(this.gLostT); if (this.gLost) { this.gLost = false; this.gTried = false; }   /* the canvas that lost its picture goes; the next one starts afresh */
-    if (this.closeV) { const cv = this.closeV; this.closeV = null; this.closeOn = false; this.setState && this.setState({ closeOn: false }); try { cv.dispose(); } catch (e) {} try { if (window.__apogeeClose === cv) delete window.__apogeeClose; } catch (e) {} } else if (this.closeOn) { this.closeOn = false; if (this.state && this.state.closeOn) this.setState({ closeOn: false }); } try { this.gRO && this.gRO.disconnect(); } catch (e) {} this.gRO = null; this.gSzEl = null; this.gSz = null; globeSandStop(); this.gRun = false; cancelAnimationFrame(this.graf); clearTimeout(this.gTo); this.gTo = 0; try { this.gio && this.gio.disconnect(); } catch (e) {} this.gGL = null; this.gTried = false; this.gCpuSig = ''; this.gm = null; this.midY = this.fRc = null; this.gR = 0; },
+    if (this.closeV) { const cv = this.closeV; this.closeV = null; this.closeOn = false; this.setState && this.setState({ closeOn: false }); try { cv.dispose(); } catch (e) {} try { if (window.__apogeeClose === cv) delete window.__apogeeClose; } catch (e) {} } else if (this.closeOn) { this.closeOn = false; if (this.state && this.state.closeOn) this.setState({ closeOn: false }); } try { this.gRO && this.gRO.disconnect(); } catch (e) {} this.gRO = null; this.gSzEl = null; this.gSz = null; globeSandStop(); this.gRun = false; cancelAnimationFrame(this.graf); clearTimeout(this.gTo); this.gTo = 0; try { this.gio && this.gio.disconnect(); } catch (e) {} this.gGL?.T.forEach(t => this.gGL.gl.deleteTexture(t)); this.gGL = null; this.gTried = false; this.gCpuSig = ''; this.gm = null; this.midY = this.fRc = null; this.gR = 0; },
   // ---- the close view (src/close): a real camera over the same planet, for tilting down to the surface and for
   // watching a Starship flight up close. Opened by Shift-drag (or right-drag), by zooming past the flat globe's
   // closest, or by the focus key on a Starship flight; it hands back at the same view.
