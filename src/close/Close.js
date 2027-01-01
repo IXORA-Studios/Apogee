@@ -471,10 +471,10 @@ export class CloseView {
   kick() { this.dirty = true; if (!this.raf) this.loop(); }
   // ---------------- the camera dial: a thin strip on the left (option C1, as a vertical strip) ----------------
   hudDraw() {
-    const f = this.F || this.flight(), h = this.hud; const held = h.contains(document.activeElement) && document.activeElement.getAttribute('aria-label'); h.textContent = ''; this.dialEl = null;
+    const f = this.F || this.flight(), h = this.hud; const held = h.contains(document.activeElement) && document.activeElement.dataset.k; h.textContent = ''; this.dialEl = null;
     const sp2 = this.split, dial = document.createElement('div'); dial.className = 'gcdial glass'; dial.setAttribute('role', 'group'); dial.setAttribute('aria-label', 'Camera');
     const key = (id, label, on, fn) => {
-      const b = document.createElement('button'); b.type = 'button'; b.className = 'gck' + (on ? ' on' : ''); b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.setAttribute('aria-label', label); b.setAttribute('data-tip', label);
+      const b = document.createElement('button'); b.type = 'button'; b.dataset.k = id; b.className = 'gck' + (on ? ' on' : ''); b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.setAttribute('aria-label', label); b.setAttribute('data-tip', label);
       b.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICON[id] + '</svg><i></i>';
       b.onclick = () => { fn(); this.hudDraw(); this.kick(); }; dial.append(b); return b;
     };
@@ -496,7 +496,7 @@ export class CloseView {
     }
     // the wider space: out to the Moon, and out to the planets
     if (!sp2) { if (!dial.childElementCount) home(); else sep(); const at = this.far && this.target; key('moon', 'Earth and the Moon', at === 'moon', () => this.flyTo('moon')); key('system', 'Solar system', at === 'system', () => this.flyTo('system')); }
-    if (dial.childElementCount) { h.append(dial); this.dialEl = dial; if (held) [...dial.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === held)?.focus({ preventScroll: true }); }
+    if (dial.childElementCount) { h.append(dial); this.dialEl = dial; if (held) [...dial.querySelectorAll('button')].find(b => b.dataset.k === held)?.focus({ preventScroll: true }); }
     const r = document.createElement('span'); r.className = 'gcread mono'; this.readEl = r; this.readS = ''; h.append(r);
     if (!this.sizing || !this.split) this.paneDom();   // not under a hand that is moving the divider
   }
@@ -548,7 +548,7 @@ export class CloseView {
   /** back to one view, keeping pane i's camera */
   endSplit(i = 0) {
     if (!this.split) return; if (i === 1) this.swapPanes(true);
-    this.split = null; this.host.classList.remove('gc-split'); this.vpR = null; this.po = null; this.gPane = null; this.size(); this.W = this.FW; this.H = this.FH;
+    this.split = null; this.sizing = false; this.host.classList.remove('gc-split'); this.vpR = null; this.po = null; this.gPane = null; this.size(); this.W = this.FW; this.H = this.FH;
     const c = this.c2; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, this.ov.width, this.ov.height);
     this.dirty = true; this.hudDraw(); this.kick();
   }
@@ -573,13 +573,13 @@ export class CloseView {
       Object.assign(d.style, { left: R[i].x + 'px', top: R[i].y + 'px', width: R[i].w + 'px', height: R[i].h + 'px' }); this.host.append(d); els.push(d);
     }
     // the divider: drag to give one side more room
-    const dv = document.createElement('div'), hz = R[1].x > 0; dv.className = 'gcdiv ' + (hz ? 'v' : 'h'); dv.setAttribute('role', 'separator'); dv.setAttribute('aria-label', 'Resize the two views'); dv.tabIndex = 0;
+    const dv = document.createElement('div'), hz = R[1].x > 0; dv.className = 'gcdiv ' + (hz ? 'v' : 'h'); dv.setAttribute('role', 'separator'); dv.setAttribute('aria-label', 'Resize the two views'); for (const [n, x] of [['orientation', hz ? 'vertical' : 'horizontal'], ['valuemin', 25], ['valuemax', 75], ['valuenow', Math.round(this.split.ratio * 100)]]) dv.setAttribute('aria-' + n, x); dv.tabIndex = 0;
     Object.assign(dv.style, hz ? { left: (R[1].x - 1) + 'px' } : { top: (R[1].y - 1) + 'px' });
     // moved in place: built anew, the divider would lose the hand that holds it
-    const size = k => { this.split.ratio = Math.max(.25, Math.min(.75, k)); const Q = this.paneRects(); this.paneSig = Q.map(r => r.w + ',' + r.h).join('|'); els.slice(0, 2).forEach((d, i) => Object.assign(d.style, { left: Q[i].x + 'px', top: Q[i].y + 'px', width: Q[i].w + 'px', height: Q[i].h + 'px' })); dv.style[hz ? 'left' : 'top'] = (hz ? Q[1].x : Q[1].y) - 1 + 'px'; this.dirty = true; this.kick(); };
+    const size = k => { this.split.ratio = Math.max(.25, Math.min(.75, k)); dv.setAttribute('aria-valuenow', Math.round(this.split.ratio * 100)); const Q = this.paneRects(); this.paneSig = Q.map(r => r.w + ',' + r.h).join('|'); els.slice(0, 2).forEach((d, i) => Object.assign(d.style, { left: Q[i].x + 'px', top: Q[i].y + 'px', width: Q[i].w + 'px', height: Q[i].h + 'px' })); dv.style[hz ? 'left' : 'top'] = (hz ? Q[1].x : Q[1].y) - 1 + 'px'; this.dirty = true; this.kick(); };
     this.sizing = false; dv.onpointerdown = e => { e.preventDefault(); this.sizing = true; try { dv.setPointerCapture(e.pointerId); } catch (x) {} const r0 = this.host.getBoundingClientRect();
       const mv = ev => { const Q = this.paneRects()[1], k = hz ? (ev.clientX - r0.left) / (Q.x + Q.w) : (ev.clientY - r0.top) / (Q.y + Q.h);   /* of the room beside the panel, not of the window */ size(k); };
-      const up2 = () => { this.sizing = false; for (const [n, f] of [['pointermove', mv], ['pointerup', up2], ['pointercancel', up2]]) dv.removeEventListener(n, f); }; for (const [n, f] of [['pointermove', mv], ['pointerup', up2], ['pointercancel', up2]]) dv.addEventListener(n, f); };
+      const up2 = () => { this.sizing = false; for (const [n, f] of [['pointermove', mv], ['pointerup', up2], ['pointercancel', up2], ['lostpointercapture', up2]]) dv.removeEventListener(n, f); }; for (const [n, f] of [['pointermove', mv], ['pointerup', up2], ['pointercancel', up2], ['lostpointercapture', up2]]) dv.addEventListener(n, f); };
     dv.onkeydown = e => { const st = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -.05 : e.key === 'ArrowRight' || e.key === 'ArrowDown' ? .05 : 0; if (!st) return; e.preventDefault(); size(this.split.ratio + st); };
     this.host.append(dv); els.push(dv); this.paneEls = els;
   }
@@ -587,7 +587,7 @@ export class CloseView {
   paneHud(F) {
     const els = this.paneEls; if (!els || !F) return; const L = this.api.launch(), T = L ? telemetry(L, F.t) : null; if (!T) return;
     const R = this.paneRects();
-    if (this.paneSig !== R.map(r => r.w + ',' + r.h).join('|')) { this.paneSig = R.map(r => r.w + ',' + r.h).join('|'); this.paneDom(); return; }
+    if (!this.sizing && this.paneSig !== R.map(r => r.w + ',' + r.h).join('|')) { this.paneSig = R.map(r => r.w + ',' + r.h).join('|'); this.paneDom(); return; }
     // keep each pane's label clear of the camera strip (stacked panes put the top label beside it)
     { const dl = this.host.querySelector('.gcdial'), sig = this.paneSig + '|' + (dl ? dl.offsetLeft + ',' + dl.offsetTop + ',' + dl.offsetWidth + ',' + dl.offsetHeight : '');
       if (this.tagSig !== sig) { this.tagSig = sig; const db = dl && dl.getBoundingClientRect();

@@ -120,7 +120,7 @@ export function ringScene(cb) {
   // ---- the words
   let said = null, sayT = 0;
   function say(force) {
-    const o = LS[iL], h = cb.words(o, !!wide, ring); if (h === said && !force) return; if (h === said) return; const key = wide ? 'w' : o ? o.id : '', same = key === say.key || still.matches || !box.firstChild; if (key !== say.key) { const x = document.createElement('div'); x.innerHTML = h; app.querySelector('.vh').textContent = [...x.querySelectorAll('h1,h1+.r-sub')].map(e => e.textContent).join(', '); }   // read out once, without the clock that runs
+    const o = LS[iL], h = cb.words(o, !!wide, ring); if (h === said && !force) return; if (h === said) return; const key = wide ? 'w' : o ? o.id : '', same = key === say.key || still.matches || !box.firstChild; { const x = document.createElement('div'); x.innerHTML = h; const w = [...x.querySelectorAll(':scope>:first-child,h1,h1+.r-sub')].map(e => e.textContent.trim()).join(', '), vh = app.querySelector('.vh'); if (vh.textContent !== w) vh.textContent = w; }   // read out when the launch or its state changes, without the clock that runs
     say.key = key; said = h; clearTimeout(sayT);
     app.classList.toggle('wide', !!wide); const o2 = LS[iL]; bedEl.setAttribute('aria-valuemin', 1); bedEl.setAttribute('aria-valuemax', Math.max(1, LS.length)); bedEl.setAttribute('aria-valuenow', iL + 1); bedEl.setAttribute('aria-valuetext', o2 ? o2.name || o2.l.name : '');
     if (same) { const f = box.contains(document.activeElement) && document.activeElement.dataset.a; box.innerHTML = h; if (f) box.querySelector(`[data-a="${f}"]`)?.focus({ preventScroll: true }); return; }

@@ -129,7 +129,7 @@ export class Travel {
       const dt = this.last ? Math.min(.05, (now - this.last) / 1000) : 1 / 60, S = this.S, l = this.live; this.last = now;
       // the page can turn out to be something else than it was when it came: its file has arrived, or you went on inside it
       if ((l.scene && this.scenes[l.page] !== l.scene) || (!l.dom && !l.scene && !this.app.bodyEl.querySelector(STAGE))) { this.arm(l); this.aim(true); }
-      const wait = !l.dom && !l.scene?.ready(); this.aim(false); l.p.t = wait ? 0 : 1; if (wait && now - (l.w0 ??= now) > LATE) return this.stop();   // its scene does not come: the page is shown as it is, and says so itself
+      const wait = !l.dom && !l.scene?.ready(); this.aim(false); l.p.t = wait ? 0 : 1; if (!wait) l.w0 = undefined; else if (now - (l.w0 ??= now) > LATE) return this.stop();   // its scene does not come: the page is shown as it is, and says so itself
       const n = Math.max(1, Math.ceil(dt / .004)), h = dt / n, k = (TAU / WAY) ** 2, c = 2 * TAU / WAY, all = [...Object.values(S), ...this.parts.flatMap(p => [p.p, p.own])]; for (let i = 0; i < n; i++) { for (const s of all) step(s, h); swing(this.turn, this.to, k, c, h); }
       // close enough to stand still, for the eye: from here on the page may work
       const left = Math.max(Math.abs(S.cx.x - S.cx.t), Math.abs(S.cy.x - Math.exp(S.lr.x) - S.cy.t + Math.exp(S.lr.t)), Math.abs(Math.exp(S.lr.x) - Math.exp(S.lr.t)) * .5), off = Math.hypot(...between(this.turn.q, this.to));

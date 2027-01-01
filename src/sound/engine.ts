@@ -101,10 +101,7 @@ function tone(into: AudioNode, f: number, t0: number, dur: number, type: Oscilla
 }
 /** one cue of the IXORA set, into a bus; gain scales it (fast ticks get quieter) */
 function voice(k: Cue, bus: GainNode, key: string, gain = 1) {
-  const C = wake(); if (!C) return;
-  // still asleep: sounds planned now would all come at once when it wakes. It is played if that is quick, and dropped if not
-  if (C.state !== 'running') { const at = Date.now(); C.resume().then(() => { if (C.state === 'running' && Date.now() - at < 300) voice(k, bus, key, gain); }).catch(() => {}); return; }
-  const into = voiceInto(bus, key), t = C.currentTime + .01, v = (x: number) => x * gain * 3;   // the board's levels sat under a .9 master; the buses here are quieter
+  const C = ready(() => voice(k, bus, key, gain)); if (!C) return; const into = voiceInto(bus, key), t = C.currentTime + .01, v = (x: number) => x * gain * 3;   // the board's levels sat under a .9 master; the buses here are quieter
   if (k === 'tick') tone(into, 660, t, .05, 'sine', v(.07));
   else if (k === 'press') { tone(into, 523, t, .14, 'sine', v(.1)); tone(into, 784, t + .01, .12, 'sine', v(.05)); }
   else if (k === 'on') tone(into, 392, t, .12, 'triangle', v(.08), 587);
@@ -114,6 +111,11 @@ function voice(k: Cue, bus: GainNode, key: string, gain = 1) {
   else if (k === 'warn') { tone(into, 330, t, .16, 'triangle', v(.1)); tone(into, 330, t + .24, .16, 'triangle', v(.1)); }
   else if (k === 'err') { tone(into, 311, t, .2, 'triangle', v(.1)); tone(into, 277, t + .16, .32, 'triangle', v(.1)); }
   else if (k === 'lift') { tone(into, 55, t, 1.4, 'sine', v(.22), 82); tone(into, 110, t + .05, 1.3, 'triangle', v(.06), 220); tone(into, 440, t + .5, .9, 'sine', v(.03), 660); }
+}
+/** the context if its clock runs. Still asleep: sounds planned now would all come at once when it wakes, so `again` runs if that takes less than `ms`, and the sound is dropped if not */
+function ready(again: () => void, ms = 300): AudioContext | null {
+  const C = wake(); if (!C || C.state === 'running') return C;
+  const at = Date.now(); C.resume().then(() => { if (C.state === 'running' && Date.now() - at < ms) again(); }).catch(() => {}); return null;
 }
 function applyBus() {
   if (!ac) return;
@@ -203,8 +205,10 @@ const firstFns = new Set<() => void>();
 let lastHover = 0;
 export function hoverSound() {
   if (!S.on || !ac || document.hidden) return;
-  const now = performance.now(); if (now - lastHover < 90) return; lastHover = now;
-  const C = wake(); if (!C) return;
+  const now = performance.now(); if (now - lastHover < 90) return; lastHover = now; hum();
+}
+function hum() {
+  const C = ready(hum); if (!C) return;
   const t = C.currentTime + .005, dur = .22, out = C.createGain(), lp = C.createBiquadFilter(), det = (Math.random() * 16 - 8) / 1200, srcs: OscillatorNode[] = [];
   // the fundamental, its octave and a trace of the twelfth, darkened
   lp.type = 'lowpass'; lp.frequency.value = 650; lp.connect(out); out.connect(ui);
@@ -224,8 +228,8 @@ export function sting(k: Sting) {
 // the liftoff moment for a watched launch when Listen to Launch is off: the approved ignition, eased out after the first seconds
 export function liftoffHero(t0: number) {
   if (!S.on || !ac || document.hidden || L.armed || isSaveData()) return;
-  get('launch/ign.mp3').then(b => {
-    if (!b || !ac || !S.on || L.armed || !wake()) return;
+  get('launch/ign.mp3').then(function go(b): void {
+    if (!b || !ac || !S.on || L.armed || !ready(() => go(b), 1500)) return;
     const off = LAUNCH_T0.ign + (Date.now() - t0) / 1000; if (off > 12 || off < 0) return;
     const played = play(b, ev, .9, { off, fadeAt: ac.currentTime + Math.max(0, 9 - off) });
     played.s.addEventListener('ended', () => { if (!rpIgn) releaseBuffer('launch/ign.mp3'); });
@@ -237,8 +241,8 @@ export function replayIgnition(tPlus: number) {
   replayIgnitionStop();
   if (!S.on || document.hidden || L.armed || isSaveData() || !wake()) return;
   const off = LAUNCH_T0.ign + tPlus; if (off < 0 || off > 10) return;
-  get('launch/ign.mp3').then(b => {
-    if (!b || !ac || rpIgn || !S.on || L.armed || !wake()) return;
+  get('launch/ign.mp3').then(function go(b): void {
+    if (!b || !ac || rpIgn || !S.on || L.armed || !ready(() => go(b))) return;
     rpIgn = play(b, ev, .9, { off, fadeAt: ac.currentTime + Math.max(0, 8 - off) });
     rpIgn.s.addEventListener('ended', () => { rpIgn = null; releaseBuffer('launch/ign.mp3'); });
   });
@@ -259,11 +263,11 @@ export type ListenState = { t0: number; status: string | null; scrub?: boolean |
 interface Listen {
   armed: boolean; awake: boolean; id: string; t0: number; origT0: number;
   knownScrub: string | null;
-  src: { s: AudioBufferSourceNode; g: GainNode } | null; startedFor: number;
+  src: { s: AudioBufferSourceNode; g: GainNode } | null; startedFor: number; /** the clock's time at the score's first second, and at the last look */ zero: number; seen: number;
   timer: number; dlTimer: number; wakeTimer: number;
   get?: () => ListenState | null;
 }
-const L: Listen = { armed: false, awake: false, id: '', t0: 0, origT0: 0, knownScrub: null, src: null, startedFor: 0, timer: 0, dlTimer: 0, wakeTimer: 0 };
+const L: Listen = { armed: false, awake: false, id: '', t0: 0, origT0: 0, knownScrub: null, src: null, startedFor: 0, zero: 0, seen: 0, timer: 0, dlTimer: 0, wakeTimer: 0 };
 export const listening = () => (L.armed ? { id: L.id, t0: L.t0, playing: !!L.src } : null);
 function clearListenTimers() {
   if (L.timer) { clearInterval(L.timer); L.timer = 0; }
@@ -353,7 +357,7 @@ export function listenStart(id: string, look: () => ListenState | null) {
   if (Date.now() > now.t0 + len * 1000) { sleepSoon(); return false; }
   listenStop(true);
   failInfo.delete(SCORE);
-  Object.assign(L, { armed: true, awake: false, id, t0: now.t0, origT0: now.t0, knownScrub: scrubKey(id, now), src: null, startedFor: 0, timer: 0, dlTimer: 0, wakeTimer: 0, get: look });
+  Object.assign(L, { armed: true, awake: false, id, t0: now.t0, origT0: now.t0, knownScrub: scrubKey(id, now), src: null, startedFor: 0, zero: 0, seen: 0, timer: 0, dlTimer: 0, wakeTimer: 0, get: look });
   scheduleListen();
   subs.forEach(f => f());
   return true;
@@ -363,6 +367,9 @@ function listenTick() {
   if (checkListen() !== 'ok') return;
   const lead = LAUNCH_T0.score, start = L.t0 - lead * 1000, now = Date.now();
   if (now > L.t0 + (46 - lead) * 1000) return listenStop();
+  // the clock stood still for a while (a call, the app in the background): what plays is late by that much, so it starts again at the right place
+  const moved = ac.currentTime > L.seen; L.seen = ac.currentTime;
+  if (L.src && moved && ac.state === 'running' && Math.abs((ac.currentTime - L.zero) - (now - start) / 1000) > .5) stopSrc();
   if (!L.src && now >= start - 1500) {
     const path = SCORE;
     const b = bufs.get(path); if (!b) { get(path); return; }
@@ -370,7 +377,7 @@ function listenTick() {
     const off = Math.max(0, (now - start) / 1000), at = ac.currentTime + Math.max(0, (start - now) / 1000);
     if (off >= b.duration - .5) return listenStop();
     const playing = play(b, launch, 1, { at, off });
-    L.src = playing; L.startedFor = L.t0;
+    L.src = playing; L.startedFor = L.t0; L.zero = at - off;
     playing.s.addEventListener('ended', () => { if (L.src === playing) { L.src = null; listenStop(); } });
     subs.forEach(f => f());
   }

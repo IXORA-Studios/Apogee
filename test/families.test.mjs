@@ -377,7 +377,7 @@ describe('fetchFleet, fetchRocketSizes, and retired heights in writeRockets', ()
       const seen2 = [];
       const fetchOver = async u => {
         seen2.push(u);
-        if (u.includes('/launchers/')) return { results: [] };
+        if (u.includes('/launchers/')) return { results: [{ serial_number: 'B1' }] };
         if (u.includes('offset=100')) return { count: 215, next: 'page3', results: page2 };
         return { count: 215, next: 'page2', results: page1 };
       };
@@ -397,7 +397,7 @@ describe('fetchFleet, fetchRocketSizes, and retired heights in writeRockets', ()
       const prev = JSON.stringify({ v: 1, at: '2026-01-01T00:00:00Z', boosters: [], configs: [{ name: 'Old Rocket', height: 55 }] });
       writeFileSync(join(p, 'fleet.json'), prev);
       const fetchJSON = async u => {
-        if (u.includes('/launchers/')) return { results: [] };
+        if (u.includes('/launchers/')) return { results: [{ serial_number: 'B1' }] };
         if (u.includes('offset=100')) throw new Error('503 Service Unavailable');
         return { count: 161, results: [mkCfg('Half List Rocket', 60)] };
       };
@@ -805,7 +805,7 @@ describe('tried.json cooldowns and 48-hour Launch Library rate budget', () => {
             if (failStations) throw new Error('429 Too Many Requests');
             return { results: [] };
           }
-          if (u.includes('/launchers/')) return { results: [] };
+          if (u.includes('/launchers/')) return { results: [{ serial_number: 'B1' }] };
           if (u.includes('/launcher_configurations/') && u.includes('active=true')) {
             if (u.includes('offset=100')) {
               if (failFleetPage2) throw new Error('503 Service Unavailable');

@@ -43,7 +43,7 @@ export class Halls extends Component {
     s.api = hallScene({
       dark: !!this.props.dark, path: this.props.path, library: lay, ready: loadFamilies(), has, eager,
       deep: on => host?.props.onDeep(on), route: (p, push, name) => { s.path = p; if (!host) return; host.props.onRoute(p, push); document.title = (name ? name + ' · ' : '') + 'Explore · Apogee'; }, open: p => host?.props.onOpen(p),
-      go, search: () => openSearch('explore'), fail: () => { if (scene === s) drop(); host?.props.onFail(); }, lost: () => { if (scene === s) { drop(); if (host) try { scene = host.make(); host.el.appendChild(scene.el); host.place(); scene.api.attach(); travel.scene('explore', scene.api); } catch (e) { console.error('Explore:', e); host.props.onFail(); } } },
+      go, search: () => openSearch('explore'), fail: () => { if (scene && scene !== s) return; drop(); host?.props.onFail(); }, lost: () => { if (scene === s) { drop(); if (host) try { scene = host.make(); host.el.appendChild(scene.el); host.place(); scene.api.attach(); travel.scene('explore', scene.api); } catch (e) { console.error('Explore:', e); host.props.onFail(); } } },
     });
     s.el = s.api.el; return s;
   }
