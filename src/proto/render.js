@@ -280,7 +280,7 @@ export default {
       ambientOn: st.amb, enterAmbient: () => this.enterAmb(), exitAmbient: () => this.exitAmb(),
       banner, ev, sel: !!selEv, heroLabel: sky ? 'ISS pass' : 'Next launch',
       sndHero: { id: ev.id, status, rem, t0: tms, live, sky, up, watched: String(ev.id).startsWith('ll:') && !!readWatch()[ev.id.slice(3)], next: heroIsNext, scrubWas: ev.scrubWas ?? null, scrubAt: ev.scrubAt ?? null },
-      ...this.soundVals(), ...this.fbVals(), noteCls: st.noteAt === 'key' ? ' key' : st.win || st.sheet ? ' top' : '',   // a message goes where it was caused: out of the "…" key for its own rows, to the top while a window is open
+      ...this.soundVals(), ...this.wingVals(), ...this.fbVals(), noteCls: st.noteAt === 'key' ? ' key' : st.win || st.sheet ? ' top' : '',   // a message goes where it was caused: out of the "…" key for its own rows, to the top while a window is open
       eyebrow: sky ? 'Sky mode · ISS' : (selEv ? 'Selected · ' : live ? 'Live · ' : 'Next · ') + ev.vehicle,
       statusWord: words[status], statusDetail: details[status], cutCls: cut,
       cells, prefix: sky ? (up ? 'up' : 'in') : prefix, cdLabel, cdRef: n => { this.cdEl = n; }, cdColor: status === 'hold' ? (dark ? '#f0b45a' : '#7a5200') : 'var(--ink)',

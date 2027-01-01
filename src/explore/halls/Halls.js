@@ -8,6 +8,8 @@ import { COMPANIES, STATIONS, MISSIONS, VEHICLES } from '../catalog.js';
 import { deep, fleetData, get, onModel } from '../model.js';
 import { allLaunches, recentLaunches } from '../../sky/launches';
 import { go, openSearch } from '../../nav.js';
+import { isKept, canKeep, onBook } from '../../keep/store';
+import { toggle, wordFor } from '../../keep/KeepKey.js';
 import { travel } from '../../planet/travel.js';
 
 const KEEP_MS = 5 * 60e3, DEEP_KEY = { voyager1: 'v1' };
@@ -34,7 +36,7 @@ export class Halls extends Component {
     if (!scene) try { scene = this.make(); } catch (e) { console.error('Explore:', e); this.props.onFail(); return; }
     this.el.appendChild(scene.el); this.place(); scene.api.dark(!!this.props.dark); scene.api.attach(); scene.api.retheme(); scene.api.refresh(); travel.scene('explore', scene.api);
     let t = 0; const news = () => { t ||= setTimeout(() => { t = 0; scene?.api.refresh(); }, 600); };   // several files arrive at once: one look at them all
-    waiting.add(news); this.offM = onModel(news); this.off = () => { clearTimeout(t); waiting.delete(news); this.offM(); };
+    waiting.add(news); this.offM = onModel(news); this.offB = onBook(() => scene?.api.keeps()); this.off = () => { clearTimeout(t); waiting.delete(news); this.offM(); this.offB(); };
     this.iv = setInterval(() => { if (!document.hidden) news(); }, 60000);
     this.ro = new ResizeObserver(() => this.place()); if (this.ap) this.ro.observe(this.ap); this.ro.observe(this.el.parentElement);
   }
@@ -43,7 +45,7 @@ export class Halls extends Component {
     s.api = hallScene({
       dark: !!this.props.dark, path: this.props.path, library: lay, ready: loadFamilies(), has, eager,
       deep: on => host?.props.onDeep(on), route: (p, push, name) => { s.path = p; if (!host) return; host.props.onRoute(p, push); document.title = (name ? name + ' · ' : '') + 'Explore · Apogee'; }, open: p => host?.props.onOpen(p),
-      go, search: () => openSearch('explore'), fail: () => { if (scene && scene !== s) return; drop(); host?.props.onFail(); }, lost: () => { if (scene === s) { drop(); if (host) try { scene = host.make(); host.el.appendChild(scene.el); host.place(); scene.api.attach(); travel.scene('explore', scene.api); } catch (e) { console.error('Explore:', e); host.props.onFail(); } } },
+      go, kept: isKept, canKeep, keep: (p, n, look) => { const r = toggle(p, n, look); return r === 'ok' ? '' : wordFor(r); }, search: () => openSearch('explore'), fail: () => { if (scene && scene !== s) return; drop(); host?.props.onFail(); }, lost: () => { if (scene === s) { drop(); if (host) try { scene = host.make(); host.el.appendChild(scene.el); host.place(); scene.api.attach(); travel.scene('explore', scene.api); } catch (e) { console.error('Explore:', e); host.props.onFail(); } } },
     });
     s.el = s.api.el; return s;
   }

@@ -40,6 +40,7 @@ A change is not done until `npm test` and `npm run build` both pass.
 | `src/launch/` | launch day, flight paths, the telemetry estimate, packing Launch Library data |
 | `src/close/` | the 3D close view (WebGL2): Starbase, Starship, the flight |
 | `src/sound/` | the sound engine and cues |
+| `src/keep/` | what a person keeps and the nights they were there (`store.ts`), when a launch becomes a night (`nights.ts`), the copies (`copy.ts`), the key; on the device only, never in a report |
 | `src/report.ts`, `relay/` | crash reports and feedback (privacy rules below) |
 | `test/` | tests |
 | `docs/` | audit logs and notes |
@@ -57,7 +58,7 @@ A change is not done until `npm test` and `npm run build` both pass.
 - Never read, copy or commit secrets: no tokens, keys, `.env` files, OAuth client secrets. Only the public OAuth
   client ID may appear in code. A Launch Library key, if there ever is one, lives in repo Secrets as `LL2_TOKEN`.
 - Crash reports and feedback (`src/report.ts`, `relay/`) must never carry user information: no location or home, watch
-  list, searches, typed text, settings or identifiers. Keep the scrubbing and its tests intact.
+  list, kept things or nights, searches, typed text, settings or identifiers. Keep the scrubbing and its tests intact.
 
 **Sources**
 - Launch Library 2 (free tier: about 15 requests an hour per IP) and CelesTrak (one download per update). Never add

@@ -10,6 +10,8 @@ import { installSound } from './sound/engine';
 import { installReports, reportBug, setBuild } from './report';
 import { appBuild } from './app-update';
 import { opened } from './boot/opened.js';
+import { guardBook } from './keep/copy';
+import { watchNights } from './keep/nights';
 
 type Props = Record<string, unknown>;
 
@@ -46,6 +48,7 @@ else if (initialTab === 'Now') opened.then(() => (window.requestIdleCallback || 
 startUpdates();
 installSound();
 installReports();
+guardBook(); watchNights();   // what the person keeps, and the nights they were there: on this device only
 appBuild(); setTimeout(() => setBuild((appBuild() || '').split(' ')[0]), 3000);   // ask for the build id now; take it once version.json has answered
 
 // If a page ever throws while drawing, say so and offer a reload, instead of leaving a blank screen

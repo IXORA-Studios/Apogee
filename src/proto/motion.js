@@ -269,6 +269,7 @@ export default {
   },
 
   openSnd() { this.openWin('snd'); },
+  openWing() { this.openWin('wing', { wgSave: '', wgBack: '', wgSaid: '' }); },
   openAbout() { this.openWin('about'); },
   openFb() { this.openWin('fb', { fbDone: '', fbSent: false }); crumb('note', 'feedback opened'); },
 

@@ -131,6 +131,18 @@ describe('reportBug', () => {
     expect(q[1].stack).toBe('parseData@assets/index-FF.js:56:78\ninit@assets/index-FF.js:90:12');
     expect(q[2].stack).toBe('TypeError: Cannot read properties of undefined\n    at draw (assets/index-Norm.js:9:10)');
   });
+  const WING = { v: 1, fav: { 'vehicle/falcon-9': { at: 1, n: 'Falcon 9' } }, nights: { 'abc-123': { id: 'abc-123', net: '2026-12-21T00:58:00Z', status: 'Success', there: 1, at: 1, name: 'Starship | Flight 16', mission: 'Flight 16' } } };
+  const KEPT = /falcon|starship|flight 16|abc-123|apogee\.keep|apogee\.open/i;
+  it('what you keep and the nights you were there stay out of crash reports', () => {
+    localStorage.setItem('apogee.keep', JSON.stringify(WING)); localStorage.setItem('apogee.open', JSON.stringify([[1, 2, 'abc-123']])); localStorage.setItem('apogee.keep.copy', JSON.stringify({ at: 1, s: 'x' }));
+    document.body.innerHTML = '<button class="h-key h-keep" aria-label="Keep Falcon 9 in your wing" aria-pressed="true"><span>Kept</span></button><button class="key xkeep sunk" aria-label="Keep Starship in your wing">Kept</button>';
+    document.querySelectorAll('button').forEach(b => crumb('tap', nameOf(b)));
+    location.hash = '#explore/hall/rockets/falcon-9'; reportBug(new Error('wing broke: ' + JSON.stringify(WING)), 'window'); location.hash = '';
+    const r = queue()[0], { message, ...rest } = r; expect(JSON.stringify(rest)).not.toMatch(KEPT); expect(message).not.toMatch(/falcon-9|flight 16|abc-123/i); expect(r.page).toBe('explore');
+  });
+  it('and out of feedback', async () => {
+    localStorage.setItem('apogee.keep', JSON.stringify(WING)); await sendFeedback('I like the halls', 'idea', true); expect(JSON.stringify(queue().filter((x: any) => x.kind === 'feedback'))).not.toMatch(KEPT);
+  });
   it('sends each kind of crash once a day', () => {
     reportBug(new Error('same')); reportBug(new Error('same'));
     expect(queue()).toHaveLength(1);
