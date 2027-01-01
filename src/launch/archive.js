@@ -2,6 +2,7 @@
 // Each row becomes a launch-shaped object that launchPath() and the drum already understand. A flight whose plan was
 // never published gets its rocket's typical profile, and says so (typical: true).
 import { RESULT_NAME } from './archive-pack.mjs';
+import { asFlown } from './outcome.js';
 import { typicalTimeline } from './profiles.js';
 import { vehicleIdOf, familyOf } from '../explore/links.js';
 import { launchById } from '../sky/launches';
@@ -27,7 +28,7 @@ function unpack(f) {
     }
     if (ti >= 0 && f.tl[ti]) l.timeline = f.tl[ti].map(e => [e[0], e[1], '']);
     else { l.timeline = typicalTimeline(l, vehicleIdOf(rocket)); l.typical = true; }
-    return l;
+    return asFlown(l);
   });
 }
 

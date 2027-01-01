@@ -2,6 +2,7 @@
 // flat in the middle, curved at the ends (sine, 72°); engraved marks; events as slits; the event at the index lights
 // green; the flown part of the foot seam is lit. The strip below shows the whole flight with a window on what the
 // drum shows. Drag to jog; LIVE returns. Drawn on one canvas, only when the second changes or while dragging.
+import { tail } from './outcome.js';
 import { Component } from 'preact';
 import { html } from '../proto/html.js';
 // @ts-ignore
@@ -39,7 +40,7 @@ export const glyphOf = (name, starship) => /catch/i.test(name) ? 'catch' : /lift
 const find = (ev, re, after = -1e9) => { const e = ev.find(x => x[0] > after && re.test(x[1])); return e ? e[0] : null; };
 /** the flight's phases, read from the published event names */
 export function phasesOf(ev, a, b, starship) {
-  const sep = sepTime(ev), seco = find(ev, /seco/i, sep ?? 0), ret = ev.filter(e => e[0] > (sep ?? 0) && /boostback|entry burn|landing|catch/i.test(e[1]) && !(starship && e[0] > (seco ?? 1e9)));
+  const sep = sepTime(ev), gone = find(ev, /^(ship|vehicle) lost/i, 0), seco = find(ev, /seco/i, sep ?? 0) ?? gone, ret = ev.filter(e => e[0] > (sep ?? 0) && /boostback|entry burn|landing|catch|booster (splash|lost|hits)/i.test(e[1]) && !(starship && e[0] > (seco ?? 1e9)));
   const P = [[a, 0, 'COUNTDOWN']]; let t = 0;
   if (sep != null) { P.push([0, sep, 'ASCENT']); t = sep; }
   if (seco != null && seco > t) { P.push([t, seco, ret.length ? (starship ? 'SHIP ASCENT · BOOSTER RETURN' : 'SECOND STAGE · BOOSTER RETURN') : 'SECOND STAGE']); t = seco; }
@@ -51,6 +52,7 @@ export function phasesOf(ev, a, b, starship) {
   }
   else { const dp = find(ev, /deploy|spacecraft sep|payload sep/i, t); if (dp != null && dp > t) { P.push([t, dp, 'COAST']); t = dp; } }
   if (t < b) P.push([t, b, t ? (starship ? 'COAST' : 'PAYLOAD') : 'ASCENT']);
+  if (gone != null) return [...P.filter(p => p[0] < gone).map(p => [p[0], Math.min(p[1], gone), p[2]]), [gone, b, 'FLIGHT OVER']].filter(p => p[1] > p[0]);   // it ended there, whatever the plan said
   return P.filter(p => p[1] > p[0]);
 }
 /** the strip's collapsed scale: the countdown, then the flight with every long quiet stretch (over 20 minutes between
@@ -91,7 +93,7 @@ export class Drum extends Component {
   // ---- time ----
   met() { const m = (Date.now() - Date.parse(this.props.l.net)) / 1000; if (!this.props.preview) return m; const [a, b] = this.span(); return Math.max(a, Math.min(b, m)); } // preview: a launch far off (or long done) rests at the flight plan's ends
   ev() { return this.props.l.timeline || []; }
-  span() { const ev = this.ev(); return [Math.min(ev.length ? ev[0][0] : -900, -600), Math.max(ev.length ? ev[ev.length - 1][0] : 600, 600)]; }
+  span() { const ev = this.ev(); return [Math.min(ev.length ? ev[0][0] : -900, -600), Math.max(ev.length ? ev[ev.length - 1][0] + tail(this.props.l) : 600, 600)]; }
   get s() { return this.met() + this.off; }
   flown() { return this.rp ? this.s : this.met(); } // during a replay, what has been flown is what the drum has reached
   clampT(t) { const [a, b] = this.span(); return Math.max(a, Math.min(b, t)); }

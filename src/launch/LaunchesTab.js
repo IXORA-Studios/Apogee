@@ -424,9 +424,9 @@ export class LaunchesTab extends Component {
 
 const st_ = c => c.state;
 function ord(n) { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
-function landedNote(l) { const d = ((l.boosters || [])[0] || {}).landing; if (!d || !d.attempt) return ''; return d.success === true ? (/catch|tower/i.test((d.kindAbbr || '') + (d.whereAbbr || '')) ? ' · caught' : ' · landed') : d.success === false ? ' · landing failed' : ''; }
+function landedNote(l) { const d = ((l.boosters || [])[0] || {}).landing; if (d && d.short) return ' · ' + d.short; if (!d || !d.attempt) return ''; return d.success === true ? (/catch|tower/i.test((d.kindAbbr || '') + (d.whereAbbr || '')) ? ' · caught' : ' · landed') : d.success === false ? ' · landing failed' : ''; }
 function landingWords(x, l) {
-  const d = x.landing; if (!d) return x.reused ? 'Flight-proven' : 'New booster';
+  const d = x.landing; if (d && d.say) return d.say; if (!d) return x.reused ? 'Flight-proven' : 'New booster';
   if (!d.attempt) return 'Expended: no landing this time';
   const catchy = /catch|tower/i.test((d.kindAbbr || '') + (d.whereAbbr || '') + (d.where || ''));
   if (catchy) return d.success === true ? 'Caught by the tower' : d.success === false ? 'Tower catch failed' : 'Tower catch attempt';
