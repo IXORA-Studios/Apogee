@@ -12,6 +12,7 @@ import { launchById } from '../sky/launches';
 import { needCatalog } from '../sky/catalog';
 import { getHome } from '../sky/passes';
 import { logo, hasLogo, hasMark, monogram, LOGO } from './logos.js';
+import { KeepKey } from '../keep/KeepKey.js';
 import { Halls, hallsWork, hallPlace } from './halls/Halls.js';
 import { companyFlights, flightsOf, onArchive, archiveIndex } from '../launch/archive.js';
 // @ts-ignore plain JS shared with the data job
@@ -319,6 +320,7 @@ export class Explore extends Component {
     const brand = o.kind === 'company' ? o.brand : co && co.brand, own = brandOf(o, true), coLogo = co && hasLogo(co.id) ? co.id : null;
     // links out: the maker's own page (a rocket without one points at its maker's), and Wikipedia
     const site = o.url || (o.kind === 'vehicle' && co && co.url) || null;
+    keys.push(html`<${KeepKey} key=${o.path} path=${o.path} name=${name} />`);
     keys.push(this.out(o.kind === 'vehicle' && !o.url && site ? co.name : 'Website', site, false), this.out('Wikipedia', o.wiki, false));
     if (coLogo && !own) eyebrow = eyebrow.replace(co.name + ' · ', '');
     // a wordmark that spells the name is the title: no second heading saying the same (the heading stays for screen readers)

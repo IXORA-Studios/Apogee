@@ -60,7 +60,7 @@ const EXPECTED_METHODS = [
   'deselect', 'gBasis', 'globePlace', 'globeAgain', 'gInit', 'gAux', 'gMode', 'gStart', 'gStop', 'openClose', 'panelR',
   'gFrame', 'swOpts', 'gDrawOverPJ', 'gDrawOver', 'gDrawLaunch', 'lpOd',
   // settings.js
-  'fbVals', 'soundVals', 'homeFlow', 'ageOf', 'say', 'enterAmb', 'exitAmb', 'releaseWake',
+  'fbVals', 'wingVals', 'openWing', 'soundVals', 'homeFlow', 'ageOf', 'say', 'enterAmb', 'exitAmb', 'releaseWake',
   // light.js
   'rel', 'measure', 'shade', 'step', 'swOn', 'wmap', 'swH', 'caustic', 'stepSwitch',
   'barTo', 'scEl', 'stepScroll',

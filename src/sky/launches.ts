@@ -4,6 +4,8 @@
 import { packLaunch, slips, detectScrub, isValidHistory, historyEntry, historyCount, historyUpdated, mergeHistory, seqOf } from '../launch/pack.mjs';
 // @ts-ignore
 import { shortRocket } from '../launch/ics.mjs';
+// @ts-ignore
+import { companyIdOf } from '../explore/links.js';
 
 /** One packed launch (see src/launch/pack.mjs for every field) */
 export interface Launch {
@@ -385,13 +387,13 @@ export async function nearT0(fromVisible = false): Promise<boolean> {
 }
 
 // ---- watching: which launches you follow, kept on this device ----
-export interface Watch { at: number; net: string; status: string | null; cal?: 'google' | 'ics' | 'gtemplate' | null; calNet?: string; gseq?: number; nmoved?: boolean; nhold?: boolean; fired?: Record<string, number>; holdEp?: number; lastStatus?: string | null }
+export interface Watch { at: number; net: string; status: string | null; co?: string | null; cal?: 'google' | 'ics' | 'gtemplate' | null; calNet?: string; gseq?: number; nmoved?: boolean; nhold?: boolean; fired?: Record<string, number>; holdEp?: number; lastStatus?: string | null }
 const wl = new Set<() => void>();
 export function readWatch(): Record<string, Watch> { try { return JSON.parse(localStorage.getItem(WATCH_KEY) || '{}') || {}; } catch { return {}; } }
 function writeWatch(w: Record<string, Watch>) { try { localStorage.setItem(WATCH_KEY, JSON.stringify(w)); } catch { /* private mode */ } wl.forEach(f => f()); }
 export function onWatch(fn: () => void) { wl.add(fn); return () => wl.delete(fn); }
 export function isWatched(id: string) { return !!readWatch()[id]; }
-export function watch(l: Launch) { const w = readWatch(); w[l.id] = { at: Date.now(), net: l.net, status: l.status, cal: null }; writeWatch(w); }
+export function watch(l: Launch) { const w = readWatch(); w[l.id] = { at: Date.now(), net: l.net, status: l.status, co: companyIdOf(l) || null, cal: null }; writeWatch(w); }
 export function unwatch(id: string) { const w = readWatch(); delete w[id]; writeWatch(w); }
 export function setWatch(id: string, patch: Partial<Watch>) { const w = readWatch(); if (!w[id]) return; w[id] = { ...w[id], ...patch }; writeWatch(w); }
 /** watched launches whose time has moved since they were put in a calendar */

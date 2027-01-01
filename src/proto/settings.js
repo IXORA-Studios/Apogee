@@ -3,6 +3,8 @@
 import { getHome, askHome, HOME_WHY } from '../sky/passes';
 import { settings as sndS, setSettings as sndSet, uiSound } from '../sound/engine';
 
+import { readBook, nights } from '../keep/store';
+import { saveCopy, openCopy, lastCopy, canFollow, following, startFollowing, stopFollowing, catchUp, safariForgets } from '../keep/copy';
 import { sendFeedback, canSend, reportsOn, setReportsOn, scrub, pageOf, crumb } from '../report';
 
 export default {
@@ -49,6 +51,24 @@ export default {
       },
       repOn: reportsOn() ? 'true' : 'false', repFlip: () => { setReportsOn(!reportsOn()); this.forceUpdate(); }, ...this.swH('rep'),
     };
+  },
+  // Your wing: how much is in it, and the copy of it that a person can save and bring back. Results show on the key that was pressed
+  wingVals() {
+    const b = readBook(), things = Object.keys(b.fav).length, n = nights(b), there = n.filter(x => x.there).length, many = (k, one, more) => `${k} ${k === 1 ? one : more}`, st = this.state;
+    const base = { wing: null, openWing: () => this.openWing(), wingSub: things || n.length ? [things && `${things} kept`, n.length && many(n.length, 'night', 'nights')].filter(Boolean).join(', ') : 'What you keep, and a copy of it' };
+    if (st.win !== 'wing') return base;
+    const c = lastCopy(), f = following(), late = (k, word, said = word) => { clearTimeout(this._wgT); this.setState({ [k]: word, wgSaid: said }); this._wgT = setTimeout(() => this.setState({ wgSave: '', wgBack: '', wgSaid: '' }), 4000); };
+    return { ...base, wing: {
+      things: things ? many(things, 'thing', 'things') : 'Nothing yet', nights: n.length ? many(n.length, 'launch followed', 'launches followed') + (there ? `, there for ${there}` : '') : 'None yet', empty: !things && !n.length,
+      last: c ? new Date(c.at).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) + (c.fresh ? ', nothing new since' : ', changed since') : 'Never',
+      canFollow: canFollow(), follows: !!f, sw: this.swH('wing'), followNote: !f ? 'Apogee writes the same file after every change' : f.waits ? 'The browser wants to be asked again: press Save a copy' : f.name, forgets: safariForgets(),
+      flip: async () => { if (f) { await stopFollowing(); uiSound('off'); } else { const r = await startFollowing(); uiSound(r === 'ok' ? 'on' : r === 'no' ? 'off' : 'error'); if (r === 'failed') this.say('That file can’t be written. Try another folder.'); } this.forceUpdate(); },
+      saveWord: st.wgSave || 'Save a copy', backWord: st.wgBack || 'Bring it back', said: st.wgSaid || '',
+      save: async () => { if (f && f.waits ? await catchUp() : (await saveCopy()) === 'ok') late('wgSave', 'Saved', 'Copy saved'); },
+      back: () => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json'; i.onchange = async () => { const r = i.files && i.files[0] ? await openCopy(i.files[0]) : null;
+        if (!r) return late('wgBack', 'Not a wing', 'That file isn’t a copy of a wing'); if (r.ok !== 'ok') return late('wgBack', r.ok === 'full' ? 'No room left' : 'Can’t save here');
+        const k = r.things + r.nights; late('wgBack', k ? `${k} came back` : 'All here already', k ? [r.things && many(r.things, 'thing', 'things'), r.nights && many(r.nights, 'night', 'nights')].filter(Boolean).join(' and ') + ' came back' : 'Everything in that copy is already here'); }; i.click(); },
+    } };
   },
   soundVals() {
     const st = this.state, S = sndS(), lv = ['Soft', 'Medium', 'Full'], lvd = Math.abs(S.level - (st.lvFrom ?? S.level)), ldur = this.reduce ? 0 : Math.min(.42, .18 + .1 * lvd), SC = 'cubic-bezier(.45,.05,.35,1)';

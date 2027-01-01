@@ -1,5 +1,6 @@
 // The one light: where it is, the switches it lights, the prism scroll bar.
 // Mixed into Logic (logic.js): `this` is the app.
+import { following } from '../keep/copy';
 import { readWatch } from '../sky/launches';
 import { settings as sndS, haptic, uiSound } from '../sound/engine';
 import { reportsOn } from '../report';
@@ -55,7 +56,7 @@ export default {
     return nap;
   },
   // ---- the inset prism switch (Controls board, scaled to a 60 x 32 track) ----
-  swOn(key) { if (key === 'rep') return reportsOn(); if (key === 'snd') return !!sndS().on; return key === 'pass' ? this.state.passAlert : !!((this.wmap()[this.curId] || {})[key]); },
+  swOn(key) { if (key === 'wing') return !!following(); if (key === 'rep') return reportsOn(); if (key === 'snd') return !!sndS().on; return key === 'pass' ? this.state.passAlert : !!((this.wmap()[this.curId] || {})[key]); },
   // the Now page shares the Launches tab's watch list (kept on this device); its alert switches live on each entry
   wmap() { const w = readWatch(), out = {}; for (const id in w) out['ll:' + id] = { moved: w[id].nmoved !== false, hold: w[id].nhold !== false }; return out; },
   swH(key) {

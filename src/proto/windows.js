@@ -38,7 +38,18 @@ const feedback = v => html`<div style="font-size:13px;line-height:1.45;color:var
 <div class="fbrow"><label class="fbchk"><input type="checkbox" checked=${v.fbDetails === 'true'} onChange=${v.fbToggleDetails}/><span>Include app details: version, browser, system, device type, page.</span></label><span class="mono">${v.fbCount}</span></div>
 <div style="display:flex;gap:14px;align-items:center;margin-top:14px;flex-wrap:wrap"><span class="pfloor"><button class="raised key" data-lit="1" data-snd="confirm" disabled=${!v.fbCanSend} onClick=${v.fbSend}>${v.fbRelay ? (v.fbSent ? 'Sent' : 'Send') : 'Open on GitHub'}</button></span><span style="font-size:13px;color:var(--ink2)" role="status">${v.fbDone}</span></div>`;
 
+const wing = v => html`<div style="font-size:13px;line-height:1.45;color:var(--ink2);margin:2px 0 4px">What you keep and the nights you were there stay on this device. Nobody else has them, so save a copy now and then.</div>
+<div class="lkv xabk">
+<div><span class="mono">Kept</span><span>${v.wing.things}</span></div>
+<div><span class="mono">Nights</span><span>${v.wing.nights}</span></div>
+<div><span class="mono">Last copy</span><span>${v.wing.last}</span></div>
+</div>
+${v.wing.canFollow ? html`<div style="display:flex;align-items:center;gap:10px;margin-top:8px;border-top:1px solid var(--hair);border-bottom:1px solid var(--hair)"><button class="swrow" role="switch" data-snd="none" aria-checked=${v.wing.follows ? 'true' : 'false'} onClick=${v.wing.flip} onPointerEnter=${v.wing.sw.enter} onPointerLeave=${v.wing.sw.leave} onPointerDown=${v.wing.sw.down} onPointerUp=${v.wing.sw.up} onFocus=${v.wing.sw.enter} onBlur=${v.wing.sw.leave} style="display:flex;align-items:center;gap:12px;flex:1;min-height:60px;padding:0;border:0;background:none;font:inherit;color:var(--ink);text-align:left;cursor:pointer"><span style="flex:1;font-size:15px">Keep the copy up to date<span style="display:block;font-size:12px;color:var(--ink2)">${v.wing.followNote}</span></span><span class="swb"><canvas ref=${v.wing.sw.ref} width="216" height="160" aria-hidden="true"></canvas></span></button></div>` : null}
+${v.wing.forgets ? html`<div style="font-size:13px;line-height:1.45;color:var(--ink2);margin-top:12px">Safari may clear this after a week in which you don’t open Apogee. On the home screen it stays; that one has its own wing, so save a copy here and bring it back there.</div>` : null}
+<div style="display:flex;gap:12px;align-items:center;margin-top:16px;flex-wrap:wrap"><span class="pfloor"><button class="raised key" data-lit="1" data-snd="confirm" disabled=${v.wing.empty} onClick=${v.wing.save}>${v.wing.saveWord}</button></span><button class="raised key lsec" data-lit="1" onClick=${v.wing.back}>${v.wing.backWord}</button><span class="vh" role="status">${v.wing.said}</span></div>`;
+
 export const WINDOWS = {
+  wing: { title: 'Your wing', ic: 'ic-keep', body: wing },
   snd: { title: 'Sound', ic: 'ic-sound', body: sound },
   fb: { title: 'Send feedback', ic: 'ic-note', body: feedback },
   about: { title: 'About & sources', ic: 'ic-info', body: about },

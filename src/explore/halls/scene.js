@@ -8,13 +8,14 @@ import { waiting } from '../../boot/Loader.js';
 import { LONG, nature, people as walkers } from './nature.js';
 const TAU = Math.PI * 2, cl = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x, mix = (a, b, t) => a + (b - a) * t, ss = (x, a, b) => { const t = cl((x - a) / (b - a)); return t * t * (3 - 2 * t); }, mix3 = (a, b, t) => a.map((x, i) => mix(x, b[i], t));
 const still = matchMedia('(prefers-reduced-motion: reduce)'), touch = matchMedia('(hover: none)');
+const KEEP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20v-8.5a8 8 0 0 1 16 0V20M12 10.5V20M8.5 20h7"/></svg>';
 const LENS = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>';
 
 /**
  * Builds the scene in its own element.
  * @param {{ dark: boolean, path: string, library: () => { halls: any[], words: Record<string, any>, at: Record<string, number[]> }, ready: Promise<any>, eager: () => boolean, has: (path: string) => boolean,
  *   deep: (on: boolean) => void, route: (path: string, push: boolean, name: string) => void, open: (path: string) => void, go: (to: any, from?: string) => void,
- *   search: () => void, fail: (e: any) => void, lost: () => void }} cb what the app gives it and wants to hear from it
+ *   kept: (path: string) => boolean, keep: (path: string, name: string, look: string) => string, canKeep: (path: string) => boolean, search: () => void, fail: (e: any) => void, lost: () => void }} cb what the app gives it and wants to hear from it
  */
 export function hallScene(cb) {
 const app = document.createElement('div'), ac = new AbortController(); app.className = 'xh gate';
@@ -102,16 +103,22 @@ const chev = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7
 const barOf = m => { const [a, b, t] = spanOf(m); return H().tall ? t : Math.max(t, (b - a) * .7); };
 const seat = () => { const F = FM(); return { k: cur, F, i: cl(Math.round(S.s.t), 0, n_(F) - 1) }; }, here = () => { const { F, i } = seat(); return F.m[i]; };
 const dl = f => `<dl>${f.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl>`;
+// what stands here, by the address of its page: every shape of Starlink is one thing to keep
+const pageOf = m => m.page || m.path, keepKey = m => (cb.canKeep(pageOf(m)) ? `<button class="h-key h-keep" data-keep="1" data-snd="none" aria-pressed="false">${KEEP}<span>Keep</span></button>` : '');
+let noRoom = '', noRoomT = 0;
+// raised says Keep, sunk says Kept; it always speaks about what stands in the light now
+function keeps() { if (!lines.length || !inside) return; const m = here(), on = cb.kept(pageOf(m)), can = cb.canKeep(pageOf(m)); app.querySelectorAll('.h-keep').forEach(b => { b.hidden = !can; b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', `Keep ${m.n} in your wing`); b.classList.toggle('bad', !!noRoom); b.lastChild.textContent = noRoom || (on ? 'Kept' : 'Keep'); }); }
+function keepIt() { const m = here(); clearTimeout(noRoomT); noRoom = cb.keep(pageOf(m), m.n, m.path); keeps(); $('.h-sr').textContent = noRoom || (cb.kept(pageOf(m)) ? `${m.n} is in your wing` : `${m.n} is out of your wing`); if (noRoom) noRoomT = setTimeout(() => { noRoom = ''; if (!dead) keeps(); }, 3500); }
 function details_(m) { const o = wd(m), rows = o.rows.map(([a, v, to]) => to ? `<button class="h-ln" data-to="${esc(to)}"><span>${esc(a)}</span><b>${esc(v)}</b>${chev}</button>` : `<div class="h-ln"><span>${esc(a)}</span><b>${esc(v)}</b></div>`).join('');
-  return `<div class="h-bd"><div class="h-rd">${ph && !H().tall ? dl(o.facts) : ''}<p class="h-tx">${esc(o.text)}</p>${o.key ? `<p><span class="h-pf"><button class="h-key" data-key="1">${esc(o.key.label)}</button></span></p>` : ''}${rows}${cb.has(m.page || m.path) ? `<button class="h-ln" data-page="${esc(m.page || m.path)}"><span>Everything about it</span><b>Open its page</b>${chev}</button>` : ''}</div></div>`; }
+  return `<div class="h-bd"><div class="h-rd">${ph && !H().tall ? dl(o.facts) : ''}<p class="h-tx">${esc(o.text)}</p>${o.key || keepKey(m) ? `<p class="h-ks">${o.key ? `<span class="h-pf"><button class="h-key" data-key="1">${esc(o.key.label)}</button></span>` : ''}${keepKey(m)}</p>` : ''}${rows}${cb.has(m.page || m.path) ? `<button class="h-ln" data-page="${esc(m.page || m.path)}"><span>Everything about it</span><b>Open its page</b>${chev}</button>` : ''}</div></div>`; }
 function words(force) {
   const { k, F } = seat(), key = inside ? hi + 'h' + k : 'gate'; if (key === said && !force) return; const swap = said && said !== key; said = key; stale = false; const el = $('.h-say'); clearTimeout(words.t); if (swap) el.classList.add('out');
   const fill = () => { if (dead) return; el.classList.remove('out'); app.classList.toggle('gate', !inside); lines = []; app.classList.toggle('one', F.m.length < 2);
     el.innerHTML = !inside ? '<p class="h-mono h-k"><s></s>Explore</p><h1 class="g">Everything behind<br>the launches</h1>' : `<p class="h-mono h-k"><s></s><button class="h-back" aria-label="Back">${chev}<span>${esc(trail.length ? trail[trail.length - 1].n : H().name)}</span></button>${F.name === F.m[0].n ? '' : `<span class="h-grp">${esc(F.name)}</span>`}</p><div class="h-stk">${F.m.map(m => `<div class="h-pn"><h1><button class="h-nm">${esc(m.n)}</button></h1><p class="h-sub">${esc(wd(m).line) || '&nbsp;'}</p>${dl(wd(m).facts)}</div>`).join('')}</div>`
-      + (F.m.length > 1 ? `<div class="h-fam${F.m.length > 8 ? ' many' : ''}" role="slider" tabindex="-1" aria-label="${esc(F.name)}" aria-valuemin="1" aria-valuemax="${F.m.length}"><span>${F.m.map((x, j) => `<i data-i="${j}" style="height:${Math.max(6, Math.round(barOf(x) / Math.max(...F.m.map(barOf)) * 26))}px"></i>`).join('')}</span><em></em></div>` : '')
-      + `<div class="h-more"><div class="h-acts"><button class="h-key h-det">Details</button></div>${F.m.map(details_).join('')}</div>`;
+      + (F.m.length > 1 ? `<div class="h-fam${F.m.length > 8 ? ' many' : ''}${F.m.length > 13 ? ' more' : ''}" role="slider" tabindex="-1" aria-label="${esc(F.name)}" aria-valuemin="1" aria-valuemax="${F.m.length}"><span>${F.m.map((x, j) => `<i data-i="${j}" style="height:${Math.max(6, Math.round(barOf(x) / Math.max(...F.m.map(barOf)) * 26))}px"></i>`).join('')}</span><em></em></div>` : '')
+      + `<div class="h-more"><div class="h-acts"><button class="h-key h-det">Details</button>${F.m.some(m => cb.canKeep(pageOf(m))) ? keepKey(F.m.find(m => cb.canKeep(pageOf(m)))) : ''}</div>${F.m.map(details_).join('')}</div>`;
     if (inside) { el.querySelector('.h-back').onclick = () => act('esc'); $('.h-det').onclick = e => details(true, !e.detail); el.querySelectorAll('.h-nm').forEach(b => { b.onclick = e => details(true, !e.detail); });
-      el.querySelectorAll('[data-to]').forEach(b => { b.onclick = () => (AT[b.dataset.to] ? goTo(b.dataset.to) : cb.open(b.dataset.to)); }); el.querySelectorAll('[data-page]').forEach(b => { b.onclick = () => cb.open(b.dataset.page); });
+      el.querySelectorAll('[data-to]').forEach(b => { b.onclick = () => (AT[b.dataset.to] ? goTo(b.dataset.to) : cb.open(b.dataset.to)); }); el.querySelectorAll('[data-keep]').forEach(b => { b.onclick = keepIt; }); el.querySelectorAll('[data-page]').forEach(b => { b.onclick = () => cb.open(b.dataset.page); });
       el.querySelectorAll('[data-key]').forEach(b => { b.onclick = () => { const m = here(), q = wd(m).key; if (!q) return; if (q.path) cb.open(q.path); else cb.go(q.launch ? { tab: 'launches', launch: q.launch } : { tab: 'orbit', osel: q.osel }, m.n); }; });
       lines = [...el.querySelectorAll('.h-pn')].map((p, j) => ({ pn: p, bd: el.querySelectorAll('.h-bd')[j], head: [...p.children].map(x => ({ x })), rd: el.querySelectorAll('.h-rd')[j], body: [...el.querySelectorAll('.h-rd')[j].children].map(x => ({ x })) })); lines.forEach(l => { l.bd.onfocusin = e => { l.bd.scrollTop = 0; const a = e.target.offsetTop, h = e.target.offsetHeight, v = l.bd.clientHeight; if (a < S.r.t + 30) S.r.t = cl(a - 40, 0, l.max); else if (a + h > S.r.t + v - 44) S.r.t = cl(a + h - v + 50, 0, l.max); wake(); }; }); room(); nearAt = -1; placeWords(); fit(); }
     $('.h-ask span').textContent = inside ? 'Find anything in Explore' : 'Rocket, station, mission or maker'; way(); };
@@ -119,7 +126,7 @@ function words(force) {
 // the small things that belong to what you are at: its fin, the light beside the name, what a screen reader says
 let lines = [], nearAt = -1;
 function near(i) { const { F } = seat(); if (!lines.length || nearAt === i) return; nearAt = i; dress(hi, cur, i);   /* however it was reached: finger, mouse, keys or the bed */
-  S.r.x = S.r.t = S.r.v = 0; const m = F.m[i], o = wd(m), st = o.lit.find(Boolean), el = $('.h-say'); el.querySelector('.h-k s').className = st ? (st === 'hold' ? 'h-amb' : 'h-lit') : ''; el.querySelectorAll('.h-fam i').forEach((x, j) => { x.className = j === i ? 'on' : ''; }); const f = el.querySelector('.h-fam'); if (f) { f.querySelector('em').innerHTML = `<span>${esc(F.name)}, </span>${i + 1} of ${F.m.length}`; f.setAttribute('aria-valuenow', i + 1); f.setAttribute('aria-valuetext', m.n); f.classList.toggle('h-lit', !!st && st !== 'hold'); f.classList.toggle('h-amb', st === 'hold'); } $('.h-sr').textContent = m.n + '. ' + o.line; way(); route(); }
+  S.r.x = S.r.t = S.r.v = 0; const m = F.m[i], o = wd(m), st = o.lit.find(Boolean), el = $('.h-say'); el.querySelector('.h-k s').className = st ? (st === 'hold' ? 'h-amb' : 'h-lit') : ''; el.querySelectorAll('.h-fam i').forEach((x, j) => { x.className = j === i ? 'on' : ''; }); const f = el.querySelector('.h-fam'); if (f) { f.querySelector('em').innerHTML = `<span>${esc(F.name)}, </span>${i + 1} of ${F.m.length}`; f.setAttribute('aria-valuenow', i + 1); f.setAttribute('aria-valuetext', m.n); f.classList.toggle('h-lit', !!st && st !== 'hold'); f.classList.toggle('h-amb', st === 'hold'); } $('.h-sr').textContent = m.n + '. ' + o.line; noRoom = ''; keeps(); way(); route(); }
 function room() { if (!lines.length) return; const b = $('.h-more').getBoundingClientRect().top - app.getBoundingClientRect().top; lines.forEach(l => { l.bd.style.maxHeight = ph ? '' : Math.max(120, HH - b - 22) + 'px'; l.max = Math.max(0, l.rd.offsetHeight - l.bd.clientHeight); if (l.max < 6) l.max = 0; }); if (S.r.t > more()) S.r.t = more(); }
 const more = () => lines[seat().i]?.max || 0;     // how far the words go on below the edge
 // every line has its place from where the finger, the step and the haze are, never from a clock: let go half way and it goes back the same way
@@ -221,7 +228,8 @@ return {
   attach() { asleep = false; measure(); wake(); }, detach() { asleep = true; cancelAnimationFrame(raf); raf = 0; D = null; ride = null; app.classList.remove('way'); cv.style.opacity = ''; cb.deep(false); },
   dark(v) { if (v === dark) return; dark = v; if (Zg) theme(); }, retheme() { if (Zg) cb.deep(night && !dark); },
   refresh() { const n = cb.library(); if (JSON.stringify(n.words) === JSON.stringify(lib.words) && JSON.stringify(n.at) === JSON.stringify(lib.at)) return; lib = n; words_ = { ...words_, ...n.words }; relay(); wake(); if (!inside || open || D || S.j.t > 0 || S.w.x !== S.w.t || S.s.x !== S.s.t) { stale = true; return; } words(true); },
-  show, act, where, find: path => { const q = AT[path]; return q && got[q[0]] !== null ? `hall/${HALLS[q[0]].id}/${HALLS[q[0]].stops[q[1]].m[q[2]].path.split('/')[1]}` : null; }, free() { dead = true; asleep = true; cancelAnimationFrame(raf); clearTimeout(words.t); clearTimeout(choose.t); ac.abort(); ro.disconnect(); try { eng?.free(); } catch { /* fine */ } app.remove(); },
+  /** what is kept has changed, here or in another tab */
+  keeps, show, act, where, find: path => { const q = AT[path]; return q && got[q[0]] !== null ? `hall/${HALLS[q[0]].id}/${HALLS[q[0]].stops[q[1]].m[q[2]].path.split('/')[1]}` : null; }, free() { dead = true; asleep = true; cancelAnimationFrame(raf); clearTimeout(words.t); clearTimeout(choose.t); clearTimeout(noRoomT); ac.abort(); ro.disconnect(); try { eng?.free(); } catch { /* fine */ } app.remove(); },
   debug: { S, get lib() { return lib; }, lay: cb.library, get halls() { return HALLS; }, far, get eng() { return eng; }, goU, goS, goTo, details, load, enter, leave, seat, wake },
 };
 }
