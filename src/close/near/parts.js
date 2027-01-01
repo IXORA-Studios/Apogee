@@ -68,6 +68,7 @@ export function partsAt(L, t, F = flightAt(L, t)) {
     } else {
       // the fins hold still on the way up; coming down they do the steering: together for pitch and yaw, against each other for roll
       const free = !F.stacked && P.booster ? ease((t - F.tSep - 14) / 6) * (1 - ease((t - tl) / 2)) : 0, g = free * cl(push * 1.6 + .08), yaw = cl(sw[0] * 1.6, -.35, .35) + small(t, 3) * .10, pit = cl(sw[1] * 1.6, -.35, .35) + small(t * .8, 9) * .10, rl = small(t * .7, 5) * .07;
+      r.wear = F.stacked || !P.booster ? 0 : ease((t - F.tSep - 20) / Math.max(60, tl - F.tSep - 60));   // soot and heat on the way home
       r.fins = [yaw + rl, pit + rl, -pit + rl].map(q => cl(q, -.44, .44) * g);
     }
     out[who] = r;

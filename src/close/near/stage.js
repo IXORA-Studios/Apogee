@@ -11,6 +11,12 @@ import { Smoke } from './smoke.js';
 import { ENGINES } from '../engines.js';
 import { buildBooster, buildFin, FINS, finY, around } from '../vehicle.js';
 
+/** Super Heavy's finished files are in public/models/near (booster.mesh.json, booster.bin, booster_*.webp). Until they are, the one built in code is drawn */
+const BOOSTER = false;
+/** the parts that turn, by their names in the files, in the order of parts.js */
+const FLAPS = ['forward_flap_right', 'forward_flap_left', 'aft_flap_right', 'aft_flap_left'], GRID = ['grid_fin_belly', 'grid_fin_right', 'grid_fin_left'];
+/** for every engine of the layout table the nearest one in the file: the two count round the circle differently */
+export const match = (from, to) => { const left = to.map((e, i) => i); return from.map(a => { let b = 0; left.forEach((n, i) => { const d = k => Math.hypot(to[k].at[0] - a.x, to[k].at[2] - a.z); if (d(n) < d(left[b])) b = i; }); return left.splice(b, 1)[0]; }); };
 /** the two Raptors: exit radius, throat height, flame length, swivel height, the bell's rim and top, height (metres) */
 export const KIND = { sea_level: { R: .643, throat: 1.43, len: 40, pivot: 2.9, bell: [.643, 1.10], h: 2.89 }, vacuum: { R: 1.143, throat: 2.92, len: 46, pivot: 4.0, bell: [1.143, 2.95], h: 4.38 } };
 const COMP = ENV + `
@@ -54,8 +60,8 @@ export class NearStage {
   /** opt: { base: where the models are, small: a phone or little memory, wake(): called when something has arrived } */
   constructor(gl, opt) {
     this.gl = gl; this.o = opt; if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) throw new Error('no high range pictures here'); gl.getExtension('OES_texture_float_linear');
-    this.eng = new Engines3D(gl); this.body = new Body(gl); this.ship = new Ship(gl, opt.small); this.flame = new Flame(gl, this.eng); this.air = new Air(gl, this.flame); this.comp = program(gl, FULL, COMP, 'near picture'); this.glow = program(gl, FULL, GLOW, 'glow'); this.soft = program(gl, FULL, SOFT, 'soft');
-    this.progs = [this.eng.p, this.eng.d, this.body.p, this.body.d, this.ship.p, this.ship.d, this.flame.j, this.flame.p, this.air.p, this.comp, this.glow, this.soft];
+    this.eng = new Engines3D(gl); this.body = new Body(gl); this.ship = new Ship(gl, opt.small); this.boost = new Ship(gl, opt.small, 'booster'); this.flame = new Flame(gl, this.eng); this.air = new Air(gl, this.flame); this.comp = program(gl, FULL, COMP, 'near picture'); this.glow = program(gl, FULL, GLOW, 'glow'); this.soft = program(gl, FULL, SOFT, 'soft');
+    this.progs = [this.eng.p, this.eng.d, this.body.p, this.body.d, this.ship.p, this.ship.d, this.boost.p, this.boost.d, this.flame.j, this.flame.p, this.air.p, this.comp, this.glow, this.soft];
     this.none = gl.createVertexArray(); this.noise = noise3(gl); this.smoke = new Smoke(gl, this.noise); this.progs.push(this.smoke.p); this.SM = opt.small ? 1024 : 1536; this.sd = tex(gl, this.SM, this.SM, gl.DEPTH_COMPONENT24); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE); this.sf = fbo(gl, null, this.sd); gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     this.samples = Math.min(opt.small ? 2 : 4, gl.getParameter(gl.MAX_SAMPLES)); this.RT = new Map(); this.q = opt.lite ? 3 : opt.small ? 1 : 0; this.avg = 16; this.hold = 0;
     // where the engines sit: the ship's as its file says, the booster's from the layout table
@@ -71,15 +77,16 @@ export class NearStage {
       await this.ship.load(b); if (this.gone) return; const E = this.ship.j.engines, O = [0, 2, 1, 3, 4, 5];   // in the order of the layout table (engines.js)
       this.order = O; this.set.ship = O.map((n, i) => { const e = E[n]; return { k: e.kind, x: e.at[0], z: e.at[2], y: e.at[1], turn: e.turn * Math.PI / 180, ring: i < 3 ? 0 : 1 }; });
       this.shipIn = true; wake();
+      if (BOOSTER || this.o.booster) try { await this.boost.load(b); if (this.gone) return; const B = this.boost.j.engines, to = match(this.set.boost, B); this.border = to; this.set.boost = to.map((n, i) => ({ k: B[n].kind, x: B[n].at[0], z: B[n].at[2], y: B[n].at[1], turn: B[n].turn * Math.PI / 180, ring: this.set.boost[i].ring })); this.boostIn = true; wake(); } catch (e) { console.warn('booster', e); }   // the one built in code goes on
     } catch (e) { console.warn('near stage', e); this.bad = true; void gl; }
   }
   compiled() { return new Promise(res => { const f = () => { if (this.gone || this.progs.every(p => p.ok())) res(); else setTimeout(f, 40); }; f(); }); }
   /** can this craft be drawn here now? Until then the code-built one stands in */
   ready(who) { return !this.bad && !!this.engOk && (who === 'boost' || !!(this.shipIn && this.ship.ok)); }
-  /** which pictures of the ship to hold: new until the entry, flown after it, both while one turns into the other; full size only when close, on a computer */
-  pics(wear, dist) {
-    if (!this.shipIn || this.bad) return; const s = this.ship, b = this.o.base, done = () => { this.o.wake(); }, fail = e => { console.warn(e); if (!s.ok) this.bad = true; }, need = wear < .001 ? ['new'] : wear > .999 ? ['flown'] : ['new', 'flown'], big = !this.o.small && dist < 220;
-    for (const k of ['n', ...need]) { if (!s.t[k]) s.pic(b, k, true, done).catch(fail); else if (big && !s.t[k].big) s.pic(b, k, false, done).catch(() => {}); }
+  /** which pictures of a craft to hold: new until it has flown, flown after that, both while one turns into the other; full size only when close, on a computer, and given back when it is far again */
+  pics(who, wear, dist) {
+    const ship = who === 'ship'; if (this.bad || !(ship ? this.shipIn : this.boostIn)) return; const s = ship ? this.ship : this.boost, b = this.o.base, done = () => { this.o.wake(); }, fail = e => { console.warn(e); if (!s.ok) { if (ship) this.bad = true; else this.boostIn = false; } }, need = wear < .001 ? ['new'] : wear > .999 ? ['flown'] : ['new', 'flown'], big = !this.o.small && dist < 220, far = dist > 450;
+    for (const k of ['n', ...need]) { if (!s.t[k]) s.pic(b, k, true, done).catch(fail); else if (big && !s.t[k].big) s.pic(b, k, false, done).catch(() => {}); else if (far && s.t[k].big) s.pic(b, k, true, done, true).catch(() => {}); }
     if (need.length === 1 && s.t[need[0]]) s.drop(need[0] === 'new' ? 'flown' : 'new');
   }
   /** frames come late: less detail in the effects, then less sharpness; with room again, more */
@@ -102,7 +109,7 @@ export class NearStage {
     const [vx, vy, vw, vh] = c.vp, sc = lv.s * Math.min(1, Math.sqrt((this.o.small ? 1.1e6 : 2.9e6) / (vw * vh))), t = this.target(Math.max(2, Math.round(vw * sc)), Math.max(2, Math.round(vh * sc)), lv.fx), px = t.h / (2 * Math.tan(Math.PI / 12));
     const near = V.sub(cam, [0, cl(cam[1], 0, H), 0]), dist = Math.max(1, Math.hypot(...near) - 4.5);
     // the engines: places, tilt, throttle, and how finely each is drawn
-    const set = this.set[who], eng = set.map((e, i) => { const g = q.eng[i], d = Math.max(.4, Math.hypot(cam[0] - e.x, cam[1] - e.y - 1.3, cam[2] - e.z) - 1.2), s = KIND[e.k].h * px / d; return { ...e, ...g, R: KIND[e.k].R, lod: s > (set.length > 6 ? 430 : 230) ? 0 : s > 74 ? 1 : 2 }; });
+    const set = this.set[who], eng = set.map((e, i) => { const g = q.eng[i], d = Math.max(.4, Math.hypot(cam[0] - e.x, cam[1] - e.y - 1.3, cam[2] - e.z) - 1.2), s = KIND[e.k].h * px / d; const was = (this.elv ??= {})[who + i] ?? 1, k = x => x * (was === 0 ? .92 : was === 2 ? 1.08 : 1), fine = set.length > 6 ? 430 : 230, lod = s > k(fine) ? 0 : s > (was === 2 ? 80 : 74 * .92) ? 1 : 2; this.elv[who + i] = lod; return { ...e, ...g, R: KIND[e.k].R, lod }; });   // a little slack at each step, or an engine would flicker there
     for (const k in KIND) this.eng.set(k, eng.filter(e => e.k === k)); const air = cl(q.air.p, 0, 1), lit = eng.some(e => e.thr > .015 || e.flare > .02), pl = plumeOf(eng, air), aw = this.air.room(who, q.air), fxOn = lit || !!aw, open = ship ? cl(1 - (q.fold[0] + q.fold[2]) / 175) : 1;
     // which part of the picture is needed at all
     const boxes = [[[-9, -1, -9], [9, H + 1, 9]]]; if (pl) boxes.push([pl.min, pl.max]); if (lit) boxes.push([[-7, -38, -7], [7, 0, 7]]); if (aw) boxes.push([aw.min, aw.max]); const R = this.rect(boxes, VP, t, fxOn ? 26 + 100 * sc : 6); if (!R) return;
@@ -114,16 +121,17 @@ export class NearStage {
     else if (big || act.length > 4) { const share = eng.reduce((s, g) => s + g.thr, 0) / eng.length; [[0, 0], [-2.6, 2], [2.6, 2], [0, -3]].forEach(([x, z], i) => lights.set([x, -2.2, z, share * (big ? 60 : 22)], i * 4)); }
     else act.slice(0, 4).forEach((g, i) => lights.set([g.x + g.tx * 2, g.y - 1.7, g.z + g.tz * 2, g.thr * 7 * (.35 + .65 * air)], i * 4));
     // the parts
-    const lod = ship ? this.ship.level(dist) : 0, P = ship ? this.ship.places(q.fold, q.door, this.order.map((_, n) => eng[this.order.indexOf(n)])) : [['booster', ONE], ...FINS.map((d, i) => ['fin' + i, q.fins[i] ? M.turn([0, finY, 0], around(d), q.fins[i]) : ONE])];
+    const fin = ship ? this.ship : this.boostIn && this.boost.ok ? this.boost : null, ord = ship ? this.order : this.border, lod = fin ? fin.level(px / dist) : 0, turns = fin && Object.fromEntries(ship ? FLAPS.map((n, i) => [n, q.fold[i] * Math.PI / 180]) : q.fins.map((a, i) => [GRID[i], a]));
+    const P = fin ? fin.places(turns, ship ? q.door : 0, ord.map((_, n) => eng[ord.indexOf(n)])) : [['booster', ONE], ...FINS.map((d, i) => ['fin' + i, q.fins[i] ? M.turn([0, finY, 0], around(d), q.fins[i]) : ONE])];
     // the Sun's view: the whole craft, or just its engine bay when the camera is down there
     const low = cam[1] < 14 && dist < 34, cc = low ? [0, 8, 0] : [0, H / 2, 0], r = low ? 17 : H / 2 + 6, sv = M.look(V.add(cc, V.mul(sun, 130)), cc, Math.abs(sun[1]) > .95 ? [1, 0, 0] : [0, 1, 0]), SVP = M.mul(M.ortho(r, r, 40, 240), sv);
     gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true); gl.disable(gl.CULL_FACE);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.sf); gl.viewport(0, 0, this.SM, this.SM); gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.6, 3); if (ship) this.ship.draw(P, Math.max(1, lod), SVP); else this.body.draw(P, SVP); if (dist < 400) for (const k in KIND) this.eng.depth(k, SVP, KIND[k].pivot); gl.disable(gl.POLYGON_OFFSET_FILL);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.sf); gl.viewport(0, 0, this.SM, this.SM); gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.6, 3); if (fin) fin.draw(P, Math.max(1, lod), SVP); else this.body.draw(P, SVP); if (dist < 400) for (const k in KIND) this.eng.depth(k, SVP, KIND[k].pivot); gl.disable(gl.POLYGON_OFFSET_FILL);
     const envU = u => { gl.uniform3fv(u.uSkyZ, e.z); gl.uniform3fv(u.uSkyH, e.h); gl.uniform3fv(u.uGnd, e.g); gl.uniform3fv(u.uSun, sun); gl.uniform3fv(u.uSunC, e.s); gl.uniform3fv(u.uUp, upL); gl.uniform3fv(u.uRim, rim); gl.uniform1f(u.uStudio, c.studio); gl.uniform1f(u.uDip, e.dip); };
     const common = u => { envU(u); gl.uniform3fv(u.uCam, cam); gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, this.sd); gl.uniform1i(u.uShadow, 7); gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_3D, this.noise); if (u.uNoise) gl.uniform1i(u.uNoise, 8); gl.uniformMatrix4fv(u.uSVP, false, SVP); gl.uniform1f(u.uSTexel, 1 / this.SM); gl.uniform4fv(u.uFl, lights); gl.uniform3fv(u.uFlC, lc); };
     // the craft
     gl.enable(gl.SCISSOR_TEST); gl.scissor(R.x, R.y, R.w, R.h); gl.bindFramebuffer(gl.FRAMEBUFFER, t.ms); gl.viewport(0, 0, t.w, t.h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    if (ship) { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); this.ship.draw(P, lod, VP, common, q.wear, [...V.mul(q.air.flow, -1), q.air.plasma]); gl.disable(gl.CULL_FACE); } else this.body.draw(P, VP, common);
+    if (fin) { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); fin.draw(P, lod, VP, common, q.wear, [...V.mul(q.air.flow, -1), q.air.plasma]); gl.disable(gl.CULL_FACE); } else this.body.draw(P, VP, common);
     for (const k in KIND) this.eng.draw(k, VP, common, { ...KIND[k], bay: ship ? 1 : .55, vac: k === 'vacuum' });
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, t.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, t.rs); gl.blitFramebuffer(0, 0, t.w, t.h, 0, 0, t.w, t.h, gl.COLOR_BUFFER_BIT, gl.NEAREST); gl.blitFramebuffer(0, 0, t.w, t.h, 0, 0, t.w, t.h, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
     // its flames and the air round it
@@ -151,7 +159,7 @@ export class NearStage {
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, all = false; for (const [a, b] of boxes) for (let i = 0; i < 8; i++) { const p = [i & 1 ? b[0] : a[0], i & 2 ? b[1] : a[1], i & 4 ? b[2] : a[2]], w = VP[3] * p[0] + VP[7] * p[1] + VP[11] * p[2] + VP[15]; if (w < .3) { all = true; continue; } const x = ((VP[0] * p[0] + VP[4] * p[1] + VP[8] * p[2] + VP[12]) / w * .5 + .5) * t.w, y = ((VP[1] * p[0] + VP[5] * p[1] + VP[9] * p[2] + VP[13]) / w * .5 + .5) * t.h; x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
     if (all) return { x: 0, y: 0, w: t.w, h: t.h }; x0 = Math.max(0, Math.floor(x0 - pad)); y0 = Math.max(0, Math.floor(y0 - pad)); x1 = Math.min(t.w, Math.ceil(x1 + pad)); y1 = Math.min(t.h, Math.ceil(y1 + pad)); return x1 > x0 && y1 > y0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
   }
-  dispose() { this.gone = true; const gl = this.gl; for (const t of this.RT.values()) this.free(t); this.RT.clear(); this.eng.dispose(); this.body.dispose(); this.ship.dispose(); this.flame.dispose(); this.air.dispose(); this.smoke.dispose(); gl.deleteProgram(this.comp.p); gl.deleteProgram(this.glow.p); gl.deleteProgram(this.soft.p); gl.deleteTexture(this.noise); gl.deleteTexture(this.sd); gl.deleteFramebuffer(this.sf); gl.deleteVertexArray(this.none); }
+  dispose() { this.gone = true; const gl = this.gl; for (const t of this.RT.values()) this.free(t); this.RT.clear(); this.eng.dispose(); this.body.dispose(); this.ship.dispose(); this.boost.dispose(); this.flame.dispose(); this.air.dispose(); this.smoke.dispose(); gl.deleteProgram(this.comp.p); gl.deleteProgram(this.glow.p); gl.deleteProgram(this.soft.p); gl.deleteTexture(this.noise); gl.deleteTexture(this.sd); gl.deleteFramebuffer(this.sf); gl.deleteVertexArray(this.none); }
 }
 const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s; } return o; };   // in full precision: the parts are far apart in size
 

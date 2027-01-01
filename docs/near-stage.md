@@ -27,3 +27,21 @@ Rules:
 - **Pad 2's arms** reach about 150 degrees from north (`TOWER`), measured on the drone's look round the tower.
 - **Paths** (`src/close/lines.js`) are drawn in the scene: behind the planet pixel by pixel, before every craft and flame.
 - **Fog and plasma**: neighbouring pixels look at 16 different places in each step (`order` in `air.js`), and `SOFT` takes the mean over exactly those 16. No grain is left, without more steps.
+
+## A finished craft's files, and how Super Heavy's go in
+
+`src/close/near/ship.js` loads any finished craft by its name: `<name>.mesh.json`, `<name>.bin` and the pictures `<name>_n`, `<name>_new` and `<name>_flown` (`.webp`, and the same with `_small` for phones). The layout is the one of the modeller's `scripts/ship/pack.py`.
+
+What `booster.mesh.json` has to hold:
+
+- `parts`: `hull`, `grid_fin_belly`, `grid_fin_right`, `grid_fin_left`, and if the steering arms move, `steering_arm_cover` and `steering_arm_rod`. Each has three `lods` (close, middle, far). A fin has a `pivot` on its shaft and an `axis` that points straight out from the hull.
+- `engines`: all 33, `{ kind, at, turn }`, in any order; the app finds the nearest place in its own table. `swivel`, and `arms` (`engine`, `lower`, `upper`, `across`) as in the ship's file.
+- `rolled_steel`: the part of the picture with bare steel, as in the ship's file.
+- `index` may be `u16` or `u32`.
+- Axes as everywhere: x to the right seen from the bare side, y up from the foot of the booster, z towards the bare side, metres.
+- Optional `ppm`: at how many pixels to a metre the close and the middle version begin (`[18, 6]` when it is missing). The app goes by size on the screen, not by distance, with a little slack at each step.
+
+To switch it on: copy the files to `public/models/near`, set `BOOSTER` in `stage.js` to `true`, and compare with the big model's stills. Until then, or when a file is missing, the booster built in code is drawn.
+
+The pictures go from new to flown between the separation and the landing burn. Full-size pictures come under 220 m and are given back beyond 450 m.
+
