@@ -15,7 +15,7 @@ import { FAMILIES, seqOf as entrySeq } from './pack.mjs';
 // @ts-ignore
 import { eventTitle, eventSummary, eventTimes, eventLocation, vevent, calendar, googleTemplate, shortRocket, plainMission, SITE } from './ics.mjs';
 import { Drum, launchDayOn } from './LaunchDay.js';
-import { NightStamp } from '../keep/Plate.js';
+import { NightStamp } from '../keep/NightStamp.js';
 import { wingPath } from '../keep/wing-path.js';
 import { gcalAvailable, gcalPut, gcalDelete, gcalHasToken } from './gcal.js';
 import { go } from '../nav.js';

@@ -13,7 +13,7 @@ import { needCatalog } from '../sky/catalog';
 import { getHome } from '../sky/passes';
 import { logo, hasLogo, hasMark, monogram, LOGO } from './logos.js';
 import { KeepKey, wordFor } from '../keep/KeepKey.js';
-import { Plate } from '../keep/Plate.js';
+import { Plate } from '../keep/NightStamp.js';
 import { readBook, nights, wasThere, dropNight, onBook } from '../keep/store';
 import { uiSound } from '../sound/engine';
 import { Halls, hallsWork, hallPlace } from './halls/Halls.js';
