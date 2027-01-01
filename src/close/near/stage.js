@@ -11,8 +11,8 @@ import { Smoke } from './smoke.js';
 import { ENGINES } from '../engines.js';
 import { buildBooster, buildFin, FINS, finY, around } from '../vehicle.js';
 
-/** Super Heavy's finished files are in public/models/near (booster.mesh.json, booster.bin, booster_*.webp). Until they are, the one built in code is drawn */
-const BOOSTER = false;
+/** the one IXORA mark on each hull, on bare steel in dark ink: direction from the middle of the bare side, height, size of its picture (the mark itself is 62 cm wide) */
+const HULL = { ship: [0, 1.03, .905], boost: [10.8 * Math.PI / 180, 8, .905] };
 /** the parts that turn, by their names in the files, in the order of parts.js */
 const FLAPS = ['forward_flap_right', 'forward_flap_left', 'aft_flap_right', 'aft_flap_left'], GRID = ['grid_fin_belly', 'grid_fin_right', 'grid_fin_left'];
 /** for every engine of the layout table the nearest one in the file: the two count round the circle differently */
@@ -77,7 +77,7 @@ export class NearStage {
       await this.ship.load(b); if (this.gone) return; const E = this.ship.j.engines, O = [0, 2, 1, 3, 4, 5];   // in the order of the layout table (engines.js)
       this.order = O; this.set.ship = O.map((n, i) => { const e = E[n]; return { k: e.kind, x: e.at[0], z: e.at[2], y: e.at[1], turn: e.turn * Math.PI / 180, ring: i < 3 ? 0 : 1 }; });
       this.shipIn = true; wake();
-      if (BOOSTER || this.o.booster) try { await this.boost.load(b); if (this.gone) return; const B = this.boost.j.engines, to = match(this.set.boost, B); this.border = to; this.set.boost = to.map((n, i) => ({ k: B[n].kind, x: B[n].at[0], z: B[n].at[2], y: B[n].at[1], turn: B[n].turn * Math.PI / 180, ring: this.set.boost[i].ring })); this.boostIn = true; wake(); } catch (e) { console.warn('booster', e); }   // the one built in code goes on
+      try { await this.boost.load(b); if (this.gone) return; const B = this.boost.j.engines, to = match(this.set.boost, B); this.border = to; this.set.boost = to.map((n, i) => ({ k: B[n].kind, x: B[n].at[0], z: B[n].at[2], y: B[n].at[1], turn: B[n].turn * Math.PI / 180, ring: this.set.boost[i].ring })); this.boostIn = true; wake(); } catch (e) { console.warn('booster', e); }   // the one built in code goes on
     } catch (e) { console.warn('near stage', e); this.bad = true; void gl; }
   }
   compiled() { return new Promise(res => { const f = () => { if (this.gone || this.progs.every(p => p.ok())) res(); else setTimeout(f, 40); }; f(); }); }
@@ -131,7 +131,7 @@ export class NearStage {
     const common = u => { envU(u); gl.uniform3fv(u.uCam, cam); gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, this.sd); gl.uniform1i(u.uShadow, 7); gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_3D, this.noise); if (u.uNoise) gl.uniform1i(u.uNoise, 8); gl.uniformMatrix4fv(u.uSVP, false, SVP); gl.uniform1f(u.uSTexel, 1 / this.SM); gl.uniform4fv(u.uFl, lights); gl.uniform3fv(u.uFlC, lc); };
     // the craft
     gl.enable(gl.SCISSOR_TEST); gl.scissor(R.x, R.y, R.w, R.h); gl.bindFramebuffer(gl.FRAMEBUFFER, t.ms); gl.viewport(0, 0, t.w, t.h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    if (fin) { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); fin.draw(P, lod, VP, common, q.wear, [...V.mul(q.air.flow, -1), q.air.plasma]); gl.disable(gl.CULL_FACE); } else this.body.draw(P, VP, common);
+    if (fin) { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); fin.draw(P, lod, VP, common, q.wear, [...V.mul(q.air.flow, -1), q.air.plasma], HULL[who], this.eng.wm); gl.disable(gl.CULL_FACE); } else this.body.draw(P, VP, common);
     for (const k in KIND) this.eng.draw(k, VP, common, { ...KIND[k], bay: ship ? 1 : .55, vac: k === 'vacuum' });
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, t.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, t.rs); gl.blitFramebuffer(0, 0, t.w, t.h, 0, 0, t.w, t.h, gl.COLOR_BUFFER_BIT, gl.NEAREST); gl.blitFramebuffer(0, 0, t.w, t.h, 0, 0, t.w, t.h, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
     // its flames and the air round it

@@ -9,10 +9,13 @@ const VS = PLACE + `out vec3 vW, vN; out vec4 vT; out vec2 vU; out float vI;
 void main(){ vec4 w = uM*vec4(mix(uLo, uHi, aP.xyz), 1.); mat3 R = mat3(uM); float fl = floor(aP.w*65535./16384. + .5);   // fl: 2 = picture not mirrored here, 1 = inside the engine bay
   vW = w.xyz; vN = R*oct(aN); vT = vec4(R*oct(aT), fl >= 2. ? 1. : -1.); vU = aU; vI = mod(fl, 2.); gl_Position = uVP*w; }`;
 const FS = LIGHT + `in vec3 vW, vN; in vec4 vT; in vec2 vU; in float vI; out vec4 o;
-uniform sampler2D uNor, uCol, uOrm, uCol2, uOrm2; uniform vec4 uRoll, uHot; uniform float uWear;   // uHot: where the air comes from, and how hard it glows
+uniform sampler2D uNor, uCol, uOrm, uCol2, uOrm2; uniform vec4 uRoll, uHot; uniform float uWear; uniform sampler2D uMark; uniform vec3 uHm;   // uHot: where the air comes from, and how hard it glows
 void main(){ gap = vI > .5 ? .000125 : .0009;   // the skirt is thinner than the usual distance: the sun would shine through it
   vec3 gn = normalize(vN), t = normalize(vT.xyz - gn*dot(vT.xyz, gn)), b = cross(gn, t)*vT.w; vec2 q = texture(uNor, vU).xy*2. - 1.; vec3 n = normalize(t*q.x + b*q.y + gn*sqrt(max(1. - dot(q, q), .02)));
   vec3 base = mix(texture(uCol, vU).rgb, texture(uCol2, vU).rgb, uWear), orm = mix(texture(uOrm, vU).rgb, texture(uOrm2, vU).rgb, uWear); base *= base*(base*.305 + .682) + .0125; float ro = orm.g;   // orm: corner shade, roughness, metal
+  // the IXORA mark on the hull, one dark ink on bare steel. uHm: direction, height, size
+  float ha = atan(vW.x, vW.z) - uHm.x, hr = length(vW.xz); vec2 hp = vec2(ha*4.5, vW.y - uHm.y)/uHm.z, hx = dFdx(hp), hy = dFdy(hp);
+  if (max(abs(hp.x), abs(hp.y)) < .5 && vI < .5 && abs(hr - 4.5) < .06) { float k = textureGrad(uMark, hp + .5, hx, hy).r*.35; base = mix(base, vec3(.035, .038, .040), k); ro = mix(ro, .6, k); orm.b = mix(orm.b, .1, k); }
   vec3 dx = dFdx(n), dy = dFdy(n); ro = sqrt(sqrt(clamp(ro*ro*ro*ro + min(.5*(dot(dx, dx) + dot(dy, dy)), .22), 0., 1.)));
   vec3 c = lit(vW, n, gn, base, orm.b, ro, orm.r, vI*.8);
   // rolled steel smears what it mirrors up and down. uRoll is the part of the picture where that goes for bare metal
@@ -58,9 +61,9 @@ export class Ship {
   /** how finely it is drawn, by how large it is on the screen (pixels to a metre), not by how far away. It has to grow or shrink a tenth past a step before it changes, or it would flicker there */
   level(ppm) { const at = this.j.ppm || [18, 6]; while (this.lv > 0 && ppm > at[this.lv - 1] * 1.1) this.lv--; while (this.lv < 2 && ppm < at[this.lv] * .9) this.lv++; return this.lv; }
   /** set(u) fills in light, camera and shadow map; without it only the depth is drawn, for the shadow map */
-  draw(places, level, VP, set, wear = 0, hot = [0, 0, 0, 0]) {
+  draw(places, level, VP, set, wear = 0, hot = [0, 0, 0, 0], mark = [0, -99, 1], ink = null) {
     const gl = this.gl, u = (set ? this.p : this.d).use(); gl.uniform3fv(u.uLo, this.j.lo); gl.uniform3fv(u.uHi, this.j.hi); gl.uniformMatrix4fv(u.uVP, false, VP);
-    if (set) { set(u); const a = this.t.new || this.t.flown, b = this.t.flown || this.t.new; [[u.uNor, this.t.n.T[0]], [u.uCol, a.T[0]], [u.uOrm, a.T[1]], [u.uCol2, b.T[0]], [u.uOrm2, b.T[1]]].forEach(([l, t], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(l, i); }); gl.uniform4fv(u.uRoll, this.j.rolled_steel); gl.uniform1f(u.uWear, wear); gl.uniform4fv(u.uHot, hot); }
+    if (set) { set(u); const a = this.t.new || this.t.flown, b = this.t.flown || this.t.new; [[u.uNor, this.t.n.T[0]], [u.uCol, a.T[0]], [u.uOrm, a.T[1]], [u.uCol2, b.T[0]], [u.uOrm2, b.T[1]]].forEach(([l, t], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(l, i); }); gl.uniform4fv(u.uRoll, this.j.rolled_steel); gl.uniform1f(u.uWear, wear); gl.uniform4fv(u.uHot, hot); gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, ink); gl.uniform1i(u.uMark, 6); gl.uniform3fv(u.uHm, mark); }
     gl.bindVertexArray(set ? this.vao : this.dvao); for (const [q, m] of places) { const [o, n] = q.lods[level]; if (!n) continue; gl.uniformMatrix4fv(u.uM, false, m); gl.drawElements(gl.TRIANGLES, n, this.ix[0], o * this.ix[1]); } gl.bindVertexArray(null);
   }
   dispose() { this.gone = true; const gl = this.gl; for (const k in this.t) this.drop(k); (this.bufs || []).forEach(b => gl.deleteBuffer(b)); gl.deleteVertexArray(this.vao || null); gl.deleteVertexArray(this.dvao || null); gl.deleteProgram(this.p.p); gl.deleteProgram(this.d.p); }

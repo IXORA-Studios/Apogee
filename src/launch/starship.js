@@ -12,4 +12,4 @@ export function starshipGen(...names) { return names.some(n => /\bV4\b|block\s*4
 // V3's outside, in metres up each vehicle (sources: docs/starship-v3.md; pin and door as measured on the finished model). `pin`: the underside of the catch pins, which rest on
 // the tower's arms; `door`: the payload slot, `doorHalf` degrees either side of the lee side; `fin`: the grid fins
 export const SHIP = { h: 52.1, r: 4.5, nose: 38.4, tileStep: 39.5, pin: 38.98, door: [34.48, 35.34], doorHalf: 55.2 };
-export const BOOSTER = { h: 72.3, r: 4.5, skirt: 2.75, truss: 68.3, dome: 71.2, fin: [64.8, 65.9], pin: 64.4 };
+export const BOOSTER = { h: 71.96, r: 4.5, skirt: 2.75, truss: 68.3, dome: 71.2, fin: [64.8, 65.9], pin: 64.7 };

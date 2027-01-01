@@ -304,7 +304,7 @@ describe('Finding 28: catch height defaults/range-checks and Starbase part valid
   it('sets catch heights from the tower and the V3 pins, and range-checks setters (booster 30–150 m, catch 30–200 m)', () => {
     const meta = JSON.parse(readFileSync(resolve(ROOT, 'public/models/starbase.json'), 'utf8'));
     expect(Math.abs(ARM_TOP - Math.min(meta.armL.max[1], meta.armR.max[1]))).toBeLessThan(0.01);
-    expect(STACK_DEF).toBe(72.3);
+    expect(STACK_DEF).toBe(71.96);
     expect(CATCH_DEF).toBeCloseTo(ARM_TOP - BOOSTER.pin, 6);
     expect(SCATCH_DEF).toBeCloseTo(ARM_TOP - SHIP.pin, 6);
     expect(STACK).toBe(STACK_DEF);
