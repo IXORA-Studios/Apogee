@@ -40,7 +40,8 @@ A change is not done until `npm test` and `npm run build` both pass.
 | `src/launch/` | launch day, flight paths, the telemetry estimate, packing Launch Library data |
 | `src/close/` | the 3D close view (WebGL2): Starbase, Starship, the flight |
 | `src/sound/` | the sound engine and cues |
-| `src/keep/` | what a person keeps and the nights they were there (`store.ts`), when a launch becomes a night (`nights.ts`), the copies (`copy.ts`), the key; on the device only, never in a report |
+| `src/keep/` | what a person keeps and the nights they were there (`store.ts`), when a launch becomes a night (`nights.ts`), the copies (`copy.ts`), the key, a night's plate (`plate.js`: its layout is a fixed format, see the top of the file); on the device only, never in a report |
+| `src/explore/halls/wing.js` | how the wing is set out; it stands in the Makers hall's scene |
 | `src/report.ts`, `relay/` | crash reports and feedback (privacy rules below) |
 | `test/` | tests |
 | `docs/` | audit logs and notes |

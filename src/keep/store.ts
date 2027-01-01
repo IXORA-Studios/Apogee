@@ -69,7 +69,9 @@ export function setNights(l: (Night | { id: string; gone: true })[]): Done { ret
 /** you were there, or you weren't: your word counts from now on */
 export function wasThere(id: string, yes: boolean): Done { return change(b => { const n = b.nights[id]; if (n) { n.there = yes ? 1 : 0; n.by = 1; } }); }
 /** take a night down. A mark stays, so that the same launch doesn't hang itself up again */
-export function dropNight(id: string): Done { return change(b => { const n = b.nights[id]; if (n) { n.off = 1; n.there = 0; } }); }
+export function dropNight(id: string): Done { return change(b => { const n = b.nights[id]; if (n) n.off = 1; }); }
+/** and hang it up again, as it was */
+export function hangNight(id: string): Done { return change(b => { const n = b.nights[id]; if (n) delete n.off; }); }
 
 // ---------- the second copy
 /** Puts the second copy in place of a first one that is gone or broken. An empty book is neither: that was on purpose */

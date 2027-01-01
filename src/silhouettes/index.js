@@ -8,13 +8,14 @@ export { isKnown };
 export const DRAWN = { 'falcon-1': 'falcon1', 'falcon-9': 'falcon9', 'falcon-heavy': 'heavy', starship: 'starship', 'new-glenn': 'newglenn', vulcan: 'vulcan', 'long-march-5': 'lm5', electron: 'electron', 'atlas-v': 'atlas', sls: 'sls', 'long-march-2c': 'lm2c', 'long-march-4b': 'lm4b', lvm3: 'lvm3', h3: 'h322', epsilon: 'epsilon', 'ariane-6': 'ariane',
   'space-shuttle': 'shuttle', 'starship-prototypes': 'shipproto', spaceshiptwo: 'shiptwo', pegasus: 'pegasus', 'new-shepard': 'shepard', 'orion-abort-test-booster': 'orionabort', 'gaganyaan-abort-test-booster': 'gaganabort' };
 const made = new Map();
+const PLATE_SIZE = [20, 20, 0, 0];   // a night's plate (keep/plate.js): 20 m across, hanging
 
 /** the silhouette of a rocket, by its id; height and width in metres help when nobody has drawn it or written down its sizes */
 export function silhouetteOf(id, h, d) { if (DRAWN[id]) return DRAWN[id]; const k = '#' + id; if (!made.has(k) || made.get(k).h !== h) { const s = specOf(id, h, d); made.set(k, { h, spec: s, size: sizeOfSpec(s) }); } return k; }
 /** the same by the name in the launch data, which can say more than the family does (an H3-30 has no boosters) */
 export function silhouetteFor(name, h, d) { if (/^H3-30/i.test(name || '')) return silhouetteOf('h3-30'); const f = familyOfRocket(name || ''); return silhouetteOf(f ? f.member : 'rocket', h, d); }
 /** width, height, empty edge, and whether it stands on its foot */
-export const sizeOf = k => (k[0] === '#' ? made.get(k).size : SIZE[k]);
+export const sizeOf = k => (k[0] === '~' ? PLATE_SIZE : k[0] === '#' ? made.get(k).size : SIZE[k]);
 export const specFor = k => made.get(k)?.spec;
 
 /** the picture itself: a small file, or one painted now */

@@ -15,6 +15,8 @@ import { FAMILIES, seqOf as entrySeq } from './pack.mjs';
 // @ts-ignore
 import { eventTitle, eventSummary, eventTimes, eventLocation, vevent, calendar, googleTemplate, shortRocket, plainMission, SITE } from './ics.mjs';
 import { Drum, launchDayOn } from './LaunchDay.js';
+import { NightStamp } from '../keep/NightStamp.js';
+import { wingPath } from '../keep/wing-path.js';
 import { gcalAvailable, gcalPut, gcalDelete, gcalHasToken } from './gcal.js';
 import { go } from '../nav.js';
 import { P as XP } from '../explore/links.js';
@@ -288,7 +290,7 @@ export class LaunchesTab extends Component {
       <h1 class="lh1">${titleOf(l)}</h1>
       <div class="lsite">${plainMission(l) ? xl(XP.company(l), l.provider, titleOf(l)) : xl(XP.vehicle(l), shortRocket(l.rocket), titleOf(l))}${l.pad || shortSite(l) ? ' · ' : ''}${xl(XP.pad(l), [l.pad, shortSite(l)].filter(Boolean).join(', '), titleOf(l))}</div>
       <div class="lstat"><span class="seam ${s.cut}" style="width:4px;height:16px;flex:0 0 auto"></span><span class="mono" style="color:var(--ink);font-weight:500">${s.word}</span><span class="lstd">${DONE.has(l.status) ? (l.statusName || '') : l.status === 'In Flight' ? 'Lifted off ' + fmtT(t) : isHold ? (l.statusName || 'On hold') : s.scrub ? [s.scrub.why ? s.scrub.why.replace(/\.$/, '') : '', wh.small].filter(Boolean).join(' · ') : [l.statusName && l.statusName.toLowerCase() !== s.word.toLowerCase() ? l.statusName : '', wh.small].filter(Boolean).join(' · ')}${live && now - live < 10 * 60e3 ? ' · checked live ' + span((now - live) / 1000) + ' ago' : ''}</span></div>
-      <div class="lclock">${clock}</div>
+      <div class="lclock kbeside"><div>${clock}</div><${NightStamp} key=${l.id} id=${l.id} dark=${this.props.dark} onOpen=${n => go({ tab: 'explore', path: wingPath(n.id) }, titleOf(l))} /></div>
       ${launchDayOn(l, now) && (l.timeline || []).length ? html`<div class="mono" style="margin:16px 0 8px">Launch day · drag the drum to look ahead</div><${Drum} l=${l} dark=${this.props.dark} />` : null}
       <div class="lacts">
         ${DONE.has(l.status) ? null : html`<span class=${w ? 'pfloor' : ''}><button class="raised key" data-lit="1" aria-pressed=${w ? 'true' : 'false'} onClick=${() => this.toggleWatch(l)}><svg width="18" height="18" aria-hidden="true" style="margin:-3px 6px -3px -4px;vertical-align:middle"><use href="#ic-bell"></use></svg>${w ? 'On your watch list' : 'Add to watch list'}</button></span>`}

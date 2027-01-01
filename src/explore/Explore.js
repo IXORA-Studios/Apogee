@@ -12,7 +12,10 @@ import { launchById } from '../sky/launches';
 import { needCatalog } from '../sky/catalog';
 import { getHome } from '../sky/passes';
 import { logo, hasLogo, hasMark, monogram, LOGO } from './logos.js';
-import { KeepKey } from '../keep/KeepKey.js';
+import { KeepKey, wordFor } from '../keep/KeepKey.js';
+import { Plate } from '../keep/NightStamp.js';
+import { readBook, nights, wasThere, dropNight, onBook } from '../keep/store';
+import { uiSound } from '../sound/engine';
 import { Halls, hallsWork, hallPlace } from './halls/Halls.js';
 import { companyFlights, flightsOf, onArchive, archiveIndex } from '../launch/archive.js';
 // @ts-ignore plain JS shared with the data job
@@ -51,6 +54,7 @@ export class Explore extends Component {
     loadFleet();
     loadSatCounts();
     this.offM = onModel(() => this.setState({ tick: this.state.tick + 1 }));
+    this.offK = onBook(() => this.setState({ tick: this.state.tick + 1 }));
     this.offA = onArchive(() => this.setState({ tick: this.state.tick + 1 }));
     this.onPop = () => { if (/^#explore/.test(location.hash)) { const p = parse(); if (p !== this.state.path) { this.setState({ path: p }); this.top(); } } };
     addEventListener('popstate', this.onPop); addEventListener('hashchange', this.onPop);
@@ -59,12 +63,12 @@ export class Explore extends Component {
     // live numbers (Voyager's distance moves a step a minute, "in 2 h 5 min" too): a redraw every 20 s is plenty, none when hidden
     this.iv = setInterval(() => { if (!document.hidden) this.setState({ tick: this.state.tick + 1 }); }, 20000);
   }
-  componentWillUnmount() { this.offA && this.offA(); this.offM && this.offM(); this.offR && this.offR(); removeEventListener('popstate', this.onPop); removeEventListener('hashchange', this.onPop); clearInterval(this.iv); }
+  componentWillUnmount() { this.offK && this.offK(); this.offA && this.offA(); this.offM && this.offM(); this.offR && this.offR(); removeEventListener('popstate', this.onPop); removeEventListener('hashchange', this.onPop); clearInterval(this.iv); }
   top() { const sc = this.scroller(); if (sc) sc.scrollTop = 0; }
   scroller() { const el = this.el; if (!el) return null; return el.scrollHeight > el.clientHeight + 2 && getComputedStyle(el).overflowY !== 'visible' ? el : el.closest('.body'); }
   open(path) { setHash(explorePath(path), true); this.setState({ path }); this.top(); }
   // the first page: the Gate and the halls, or the shelves where a device can't draw them
-  stage() { const p = this.state.path; return (!p || p.startsWith('hall/')) && !this.state.flat && hallsWork(); }
+  stage() { const p = this.state.path; return (!p || p === 'wing' || p.startsWith('hall/')) && !this.state.flat && hallsWork(); }
   link(path, label, cls = '') { return path ? html`<a class="xlink ${cls}" href=${explorePath(path)} onClick=${e => { e.preventDefault(); this.open(path); }}>${label}</a>` : label; }
 
   // ------------------------------------------------------------ pieces
@@ -165,7 +169,7 @@ export class Explore extends Component {
       <span class="xlad-n">${r.name}</span>
       <span class="xlad-t"><span class="seam xlad-b pearl" style=${'width:' + Math.max(2, (Math.log10(Math.max(r.s, 1e-3)) - lo) / (hi - lo) * 100).toFixed(1) + '%'}></span></span>
       <span class="xlad-v mono">${r.approx ? '≈ ' : ''}${lightWords(r.s)}</span>
-    </button>`)}<div class="mono xnote">One-way light time from Earth, now · log scale${rows.some(r => r.approx) ? ' · ≈ approximate' : ''}</div></div>`;
+    </button>`)}<div class="mono xfoot">One-way light time from Earth, now · log scale${rows.some(r => r.approx) ? ' · ≈ approximate' : ''}</div></div>`;
   }
   lifeView() {
     const rows = lifeRows(), max = 50;
@@ -173,13 +177,27 @@ export class Explore extends Component {
       <span class="xlad-n">${r.name}</span>
       <span class="xlad-t"><span class="seam xlad-b" style=${'width:' + Math.min(100, r.act / max * 100).toFixed(1) + '%'}></span><span class="seam pearl xlad-p" style=${'width:' + (r.plan / max * 100).toFixed(1) + '%'}></span></span>
       <span class="xlad-v mono">${Math.floor(r.act)} / ${r.plan} y</span>
-    </button>`)}<div class="mono xnote"><span class="xkey pearl"></span>Planned <span class="xkey"></span>Actual · years</div></div>`;
+    </button>`)}<div class="mono xfoot"><span class="xkey pearl"></span>Planned <span class="xkey"></span>Actual · years</div></div>`;
   }
   fleetView(list, n = 8, from) {
     const now = Date.now();
     return list.length ? html`<div class="xfleet">${list.slice(0, n).map(b => { const nl = b.nextLaunch && launchById(b.nextLaunch); return html`<button class="sunk lboost xbst" data-lit="1" onClick=${() => this.open(P.booster(b.serial))}>
       <span class="lbs">${b.serial}</span><span class="lmid"><span class="lt">${b.flights ? b.flights + (b.flights === 1 ? ' flight' : ' flights') : 'New'}${b.landings ? ' · ' + b.landings + (b.landings === 1 ? ' landing' : ' landings') : ''}</span><span class="ls">${nl ? 'Next: ' + titleOf(nl) + (Date.parse(nl.net) > now ? ' · in ' + span((Date.parse(nl.net) - now) / 1000) : '') : b.status || (b.last ? 'Last flew ' + fmtD(Date.parse(b.last)) : shortRocket(b.config || ''))}</span></span>
     </button>`; })}</div>` : null;
+  }
+
+  // ------------------------------------------------------------ your wing, where a device can't draw the halls: the same things, as a shelf
+  night(n) {
+    const t = Date.parse(n.net), name = (n.mission && !/unknown|undisclosed|tbd/i.test(n.mission) && n.mission) || shortRocket(n.rocket) || n.name, flip = () => { const r = wasThere(n.id, !n.there); uiSound(r === 'ok' ? (n.there ? 'off' : 'confirm') : 'error'); if (r !== 'ok') this.setState({ bad: n.id, badW: wordFor(r) }); };
+    return html`<div class="xnight"><${Plate} n=${n} dark=${!!this.props.dark} size=${132} /><span class="xct">${name}</span><span class="xcs">${shortRocket(n.rocket)}${n.rocket ? ' · ' : ''}${fmtD(t)}${n.status === 'Failure' ? ' · lost' : ''}</span>
+      <span class="xnk"><button class="key lsec ${n.there ? 'sunk' : 'raised'}" data-lit="1" data-snd="none" aria-pressed=${n.there ? 'true' : 'false'} onClick=${flip}>${this.state.bad === n.id ? this.state.badW : 'I was there'}</button><button class="xgo" onClick=${() => dropNight(n.id)}>Take it down</button></span></div>`;
+  }
+  wing(all) {
+    const b = readBook(), l = nights(b), kept = Object.entries(b.fav).sort((p, q) => q[1].at - p[1].at).map(([p]) => get(...p.split('/'))).filter(Boolean), few = all ? l : l.slice(0, 6), many = l.length + kept.length;
+    const body = many ? html`${few.length ? html`<div class="mono lday">Nights</div><div class="xnights">${few.map(n => this.night(n))}</div>` : null}${(all ? [['vehicle', 'Rockets'], ['station', 'Stations'], ['mission', 'Missions'], ['company', 'Makers']] : [['', 'Kept']]).map(([k, name]) => { const g = kept.filter(o => !k || o.kind === k); return g.length ? html`<div class="mono lday">${name}</div><div class="xgrid">${(all ? g : g.slice(0, 6)).map(o => this.card(o))}</div>` : null; })}`
+      : html`<p class="lp">Nothing stands here yet. Keep a rocket, a station, a mission or a maker, and you find it here.</p>`;
+    if (all) return html`<div class="xhub"><button class="lback" onClick=${() => this.open('')}><svg width="18" height="18" aria-hidden="true" style="transform:rotate(90deg)"><use href="#ic-chev"></use></svg>Explore</button><div class="mono" style="display:flex;align-items:center;gap:8px"><svg width="16" height="16" aria-hidden="true"><use href="#ic-keep"></use></svg>Explore</div><h1 class="lh1">Your wing</h1><div class="lsite">What you keep, and the nights you were there</div>${body}</div>`;
+    return html`<section class="xshelf" aria-label="Your wing"><div class="xsh"><span class="sunk xshg" data-lit="1"><svg width="20" height="20" aria-hidden="true"><use href="#ic-keep"></use></svg></span><span class="lmid"><span class="xsht">Your wing</span><span class="ls">What you keep, and the nights you were there</span></span>${many ? html`<button class="xgo" onClick=${() => this.open('wing')}>All ${many} ›</button>` : null}</div>${body}</section>`;
   }
 
   // ------------------------------------------------------------ hub and shelves
@@ -198,6 +216,7 @@ export class Explore extends Component {
       <div class="mono">Explore</div>
       <h1 class="lh1">Everything behind the launches</h1>
       <button class="sunk osearch xsearch" data-lit="1" data-pal="1" onClick=${() => openSearch('explore')}><svg width="20" height="20" aria-hidden="true"><use href="#ic-search"></use></svg><span>Rockets, boosters, stations, missions, pads</span></button>
+      ${this.wing(false)}
       ${shelf('vehicles', V, rec.most ? html`<div class="sunk xrec" data-lit="1">
         <div><div class="mono">Most-flown booster</div><div class="xfv">${this.link(P.booster(rec.most.serial), rec.most.serial)}<span>${rec.most.flights} flights</span></div></div>
         ${rec.fast ? html`<div><div class="mono">Fastest turnaround</div><div class="xfv">${span(rec.fast.fastest)}<span>${rec.fast.serial}</span></div></div>` : null}
@@ -292,7 +311,7 @@ export class Explore extends Component {
         facts = [['From Earth', (d.exact ? '' : '≈ ') + (d.km / 1e9).toFixed(3), 'billion km'], ['Light time', lightWords(d.light), 'one way'], ...facts.slice(0, 2)];
         if (o.deep === 'v1') blocks.push(this.block('One light-day', html`<p class="lp">${d.km >= ld ? html`Voyager 1 passed <b>25,902,000,000 km</b>, the distance light covers in a day, on 18 November 2026. It has gone <b>${fmtN(Math.round((d.km - ld) / 1e6))} million km</b> further since.` : html`Voyager 1 reaches one light-day out on 18 November 2026.`} A command sent now arrives in <b>${lightWords(d.light)}</b>; the answer takes as long again.</p>
           <div class="lkv"><div><span class="mono">Heard by</span><span>Deep Space Network: Goldstone, Madrid and Canberra, about 120° apart so one always sees it</span></div><div><span class="mono">Signal</span><span>≈ 10⁻¹⁹ W reaching a 70-metre dish</span></div></div>`)); }
-      for (const sec of o.sections || []) blocks.push(this.block(sec.title, html`<div class="lkv">${sec.rows.map(r => html`<div><span class="mono">${r[2] || ''}</span><span>${r[0]}<span class="xmut"> · ${r[1]}</span></span></div>`)}</div>${sec.note ? html`<div class="mono xnote">${sec.note}</div>` : null}`));
+      for (const sec of o.sections || []) blocks.push(this.block(sec.title, html`<div class="lkv">${sec.rows.map(r => html`<div><span class="mono">${r[2] || ''}</span><span>${r[0]}<span class="xmut"> · ${r[1]}</span></span></div>`)}</div>${sec.note ? html`<div class="mono xfoot">${sec.note}</div>` : null}`));
       if (o.plan) { const r = lifeRows().find(x => x.id === o.id); if (r) blocks.push(this.block('Design life against actual life', html`<div class="xlife"><div class="xlad-r"><span class="xlad-n">${r.name}</span><span class="xlad-t"><span class="seam xlad-b" style=${'width:' + Math.min(100, r.act / 50 * 100).toFixed(1) + '%'}></span><span class="seam pearl xlad-p" style=${'width:' + (r.plan / 50 * 100).toFixed(1) + '%'}></span></span><span class="xlad-v mono">${Math.floor(r.act)} / ${r.plan} y</span></div></div>`)); }
       const sib = model().list.filter(x => x.kind === 'mission' && x.group === o.group && x.id !== o.id).slice(0, 6); sib.forEach(x => related.push({ path: x.path, name: x.name, icon: 'ic-mission' }));
     } else if (o.kind === 'company') {
@@ -346,9 +365,10 @@ export class Explore extends Component {
 
   render() {
     const path = this.state.path || '', parts = path.split('/');
-    if (this.stage()) return html`<${Halls} path=${path} dark=${!!this.props.dark} onDeep=${this.onDeep} onRoute=${this.onHall} onOpen=${this.onOpen} onFail=${this.onFlat} />`;
+    if (this.stage()) return html`<${Halls} path=${path === 'wing' ? 'hall/wing' : path} dark=${!!this.props.dark} onDeep=${this.onDeep} onRoute=${this.onHall} onOpen=${this.onOpen} onFail=${this.onFlat} />`;
     let body;
-    if (!path || path.startsWith('hall')) body = this.hub();
+    if (path === 'wing' || path.startsWith('hall/wing')) body = this.wing(true);
+    else if (!path || path.startsWith('hall')) body = this.hub();
     else if (parts.length === 1 && SHELVES.some(s => s.id === parts[0])) body = this.shelfPage(parts[0]);
     else { const o = get(parts[0], parts.slice(1).join('/')); body = o ? this.page(o) : html`<div class="xhub"><button class="lback" onClick=${() => this.open('')}><svg width="18" height="18" aria-hidden="true" style="transform:rotate(90deg)"><use href="#ic-chev"></use></svg>Explore</button><div class="lempty"><span class="sunk lsock"><svg width="22" height="22" aria-hidden="true"><use href="#ic-search"></use></svg></span><div class="lemt">Nothing here yet</div><div class="lemd">This page needs data that hasn’t loaded, or the link is old. Search finds it if it exists.</div><button class="raised key" data-lit="1" onClick=${() => openSearch('explore')}>Search Explore</button></div></div>`; }
     return html`<div class="xwrap" ref=${n => (this.el = n)}>${body}</div>`;

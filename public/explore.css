@@ -32,7 +32,7 @@
 .xlink:hover{text-decoration-color:currentColor}
 .mono .xlink{text-decoration-color:rgba(93,99,102,.35)}
 .xmut{color:var(--ink2)}
-.xnote{font-size:10.5px;letter-spacing:.08em;margin-top:8px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.xfoot{font-size:12px;letter-spacing:.08em;margin-top:8px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .xnote2{margin-top:10px;color:var(--ink2);font-size:13px}
 .xkey{display:inline-block;width:14px;height:3px;border-radius:2px;background:var(--ink2);margin-left:6px}
 .xkey.pearl{background:linear-gradient(90deg,#b8a6e0,#7fd1ae)}

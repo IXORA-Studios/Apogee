@@ -4,14 +4,19 @@ import { Component } from 'preact';
 import { html } from '../../proto/html.js';
 import { hallScene } from './scene.js';
 import { library } from './library.js';
+import { wing, nightOfKey } from './wing.js';
+import { platePicture } from '../../keep/plate.js';
 import { COMPANIES, STATIONS, MISSIONS, VEHICLES } from '../catalog.js';
 import { deep, fleetData, get, onModel } from '../model.js';
-import { allLaunches, recentLaunches } from '../../sky/launches';
+import { allLaunches, recentLaunches, launchById } from '../../sky/launches';
 import { go, openSearch } from '../../nav.js';
-import { isKept, canKeep, onBook } from '../../keep/store';
+import { isKept, canKeep, onBook, readBook, wasThere, dropNight, hangNight } from '../../keep/store';
+import { uiSound } from '../../sound/engine';
 import { toggle, wordFor } from '../../keep/KeepKey.js';
 import { travel } from '../../planet/travel.js';
 
+// a plate fills at most a third of the picture, so 640 points are sharp and cost a third of the memory
+async function platePic(key, dark) { const n = readBook().nights[nightOfKey(key)]; if (!n) throw new Error('no such night'); const i = await platePicture(n, { dark, lit: key[1] === '1' }), c = document.createElement('canvas'); c.width = c.height = 640; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(i, 0, 0, 640, 640); return c; }
 const KEEP_MS = 5 * 60e3, DEEP_KEY = { voyager1: 'v1' };
 let scene = null, host = null, keepT = 0, families = null, asked = null;
 const waiting = new Set();
@@ -36,7 +41,7 @@ export class Halls extends Component {
     if (!scene) try { scene = this.make(); } catch (e) { console.error('Explore:', e); this.props.onFail(); return; }
     this.el.appendChild(scene.el); this.place(); scene.api.dark(!!this.props.dark); scene.api.attach(); scene.api.retheme(); scene.api.refresh(); travel.scene('explore', scene.api);
     let t = 0; const news = () => { t ||= setTimeout(() => { t = 0; scene?.api.refresh(); }, 600); };   // several files arrive at once: one look at them all
-    waiting.add(news); this.offM = onModel(news); this.offB = onBook(() => scene?.api.keeps()); this.off = () => { clearTimeout(t); waiting.delete(news); this.offM(); this.offB(); };
+    waiting.add(news); this.offM = onModel(news); this.offB = onBook(() => { scene?.api.refit(); scene?.api.keeps(); }); this.off = () => { clearTimeout(t); waiting.delete(news); this.offM(); this.offB(); };
     this.iv = setInterval(() => { if (!document.hidden) news(); }, 60000);
     this.ro = new ResizeObserver(() => this.place()); if (this.ap) this.ro.observe(this.ap); this.ro.observe(this.el.parentElement);
   }
@@ -45,7 +50,7 @@ export class Halls extends Component {
     s.api = hallScene({
       dark: !!this.props.dark, path: this.props.path, library: lay, ready: loadFamilies(), has, eager,
       deep: on => host?.props.onDeep(on), route: (p, push, name) => { s.path = p; if (!host) return; host.props.onRoute(p, push); document.title = (name ? name + ' · ' : '') + 'Explore · Apogee'; }, open: p => host?.props.onOpen(p),
-      go, kept: isKept, canKeep, keep: (p, n, look) => { const r = toggle(p, n, look); return r === 'ok' ? '' : wordFor(r); }, search: () => openSearch('explore'), fail: () => { if (scene && scene !== s) return; drop(); host?.props.onFail(); }, lost: () => { if (scene === s) { drop(); if (host) try { scene = host.make(); host.el.appendChild(scene.el); host.place(); scene.api.attach(); travel.scene('explore', scene.api); } catch (e) { console.error('Explore:', e); host.props.onFail(); } } },
+      go, wing: l => wing(l, readBook(), { hasLaunch: id => !!launchById(id) }), plate: platePic, there: (id, yes) => { const r = wasThere(id, yes); uiSound(r === 'ok' ? (yes ? 'confirm' : 'off') : 'error'); return r === 'ok' ? '' : wordFor(r); }, hang: (id, up) => { const r = up ? hangNight(id) : dropNight(id); return r === 'ok' ? '' : wordFor(r); }, kept: isKept, canKeep, keep: (p, n, look) => { const r = toggle(p, n, look); return r === 'ok' ? '' : wordFor(r); }, search: () => openSearch('explore'), fail: () => { if (scene && scene !== s) return; drop(); host?.props.onFail(); }, lost: () => { if (scene === s) { drop(); if (host) try { scene = host.make(); host.el.appendChild(scene.el); host.place(); scene.api.attach(); travel.scene('explore', scene.api); } catch (e) { console.error('Explore:', e); host.props.onFail(); } } },
     });
     s.el = s.api.el; return s;
   }

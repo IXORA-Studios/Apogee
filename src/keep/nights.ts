@@ -51,13 +51,16 @@ function shut(now = Date.now()) { if (!from) return; const s: Segment = [from, n
 function start(now = Date.now()) { if (!document.hidden) { from = now; on = screenOf(location.hash); } }
 function moved() { const p = screenOf(location.hash); if (from && p !== on) { shut(); start(); } }
 
+let marked = '', markedAt = 0;
+/** was this launch marked in the last moments? Then its plate arrives; otherwise it is simply there */
+export const justMarked = (id: string) => marked === id && Date.now() - markedAt < 6000;
 const news = new Set<(n: Night) => void>();
 /** hear about a launch that has just been marked as one you were at */
 export function onNight(fn: (n: Night) => void) { news.add(fn); return () => { news.delete(fn); }; }
 /** look at the data, and write down what has become a night */
 export function look(extra: Launch[] = []) {
   const now = Date.now(), book = readBook(), l = judge({ launches: [...recentLaunches(), ...allLaunches(), ...extra], watch: readWatch(), open: from ? [...readOpen(), [from, now, on]] : readOpen(), nights: book.nights, now });
-  if (!l.length || setNights(l) !== 'ok') return; for (const n of l) if (!('gone' in n) && n.there && !book.nights[n.id]?.there && now - Date.parse(n.net) < 2 * 60 * MIN) news.forEach(f => f(n));
+  if (!l.length || setNights(l) !== 'ok') return; for (const n of l) if (!('gone' in n) && n.there && !book.nights[n.id]?.there && now - Date.parse(n.net) < 2 * 60 * MIN) { marked = n.id; markedAt = now; news.forEach(f => f(n)); }
 }
 // a launch followed long ago can have left the launch list before Apogee was opened again: the archive on the site still has it
 async function late() {
