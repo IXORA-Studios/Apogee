@@ -21,17 +21,17 @@ export const match = (from, to) => { const left = to.map((e, i) => i); return fr
 /** the two Raptors: exit radius, throat height, flame length, swivel height, the bell's rim and top, height (metres) */
 export const KIND = { sea_level: { R: .643, throat: 1.43, len: 40, pivot: 2.9, bell: [.643, 1.10], h: 2.89 }, vacuum: { R: 1.143, throat: 2.92, len: 46, pivot: 4.0, bell: [1.143, 2.95], h: 4.38 } };
 const COMP = ENV + `
-in vec2 vQ; out vec4 o; uniform sampler2D uScene, uDepth, uFx, uB1, uB2; uniform mat4 uIVP, uVP; uniform vec3 uCam; uniform vec2 uFR, uNF, uPx; uniform vec4 uMap; uniform float uFade, uPaper, uFxOn, uGas;   // uMap: from a place in the picture to one in the craft's own, which holds only its part of it
+in vec2 vQ; out vec4 o; uniform sampler2D uScene, uDepth, uFx, uB1, uB2; uniform mat4 uIVP, uVP; uniform vec3 uCam; uniform vec2 uFR, uNF, uPx, uEnd; uniform vec4 uMap; uniform float uFade, uPaper, uFxOn, uGas;   // uMap: from a place in the picture to one in the craft's own, which holds only its part of it; uEnd: the last point there that is still in view
 float lin(float z){ return uNF.x*uNF.y/(uNF.y - z*(uNF.y - uNF.x)); }
 vec3 tone(vec3 x){ x *= .82; vec3 a = x*(x + .0245786) - .000090537, b = x*(.983729*x + .4329510) + .238081; return pow(clamp(a/b, 0., 1.), vec3(1./2.2)); }
 // the picture with the flames is smaller: take from it only the points that lie at the depth asked for
-float dep(vec2 q){ return textureLod(uDepth, q, 0.).r; }
+float dep(vec2 q){ return textureLod(uDepth, min(q, uEnd), 0.).r; }
 vec4 pick(float lz){ vec2 p = vQ*uFR - .5, b = floor(p + .5), f = p - b; float W = 0.; vec4 fx = vec4(0.);
   for (int i = 0; i < 9; i++) { vec2 e = vec2(float(i%3), float(i/3)) - 1., uv = clamp((b + e + .5)/uFR, 0., 1.), q = abs(e - f); float w = exp(-dot(q, q)*1.35)/(.02 + abs(lin(dep(uv*uMap.xy + uMap.zw + .01*uPx)) - lz)/max(lz, 1.)*20.) + 1e-5; fx += textureLod(uFx, uv, 0.)*w; W += w; }
   return fx/W; }
 void main(){
   // the depth: the craft's own; its edge pixels take the nearest neighbour's. This decides first whether the pixel is drawn in this go at all, so none is worked out twice
-  vec2 T = vQ*uMap.xy + uMap.zw; vec4 s = textureLod(uScene, T, 0.), fx = vec4(0.), f2 = vec4(0.); float z0 = dep(T), z = z0; vec3 bl = vec3(0.);
+  vec2 T = vQ*uMap.xy + uMap.zw; vec4 s = textureLod(uScene, min(T, uEnd), 0.), fx = vec4(0.), f2 = vec4(0.); float z0 = dep(T), z = z0; vec3 bl = vec3(0.);
   if (s.a > 0.) z = min(z, min(min(dep(T + vec2(uPx.x, 0.)), dep(T - vec2(uPx.x, 0.))), min(dep(T + vec2(0., uPx.y)), dep(T - vec2(0., uPx.y)))));
   if ((z >= 1.) != (uGas > .5)) { discard; return; }   // first what is solid, then flame and glow alone, which hide nothing behind them
   if (uFxOn > .5) { bl = textureLod(uB1, vQ, 0.).rgb*.10 + textureLod(uB2, vQ, 0.).rgb*.09;
@@ -163,7 +163,7 @@ export class NearStage {
     // everything together, into the page's picture
     const k = 1 / sc; gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(vx, vy, vw, vh); gl.enable(gl.SCISSOR_TEST); const only = (R, i = 2) => { const x0 = R.x > 0 ? Math.ceil((R.x + i) * k) : 0, y0 = R.y > 0 ? Math.ceil((R.y + i) * k) : 0, x1 = R.x + R.w < full.w ? Math.floor((R.x + R.w - i) * k) : vw, y1 = R.y + R.h < full.h ? Math.floor((R.y + R.h - i) * k) : vh; gl.scissor(vx + x0, vy + y0, Math.max(0, x1 - x0), Math.max(0, y1 - y0)); };
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.bindVertexArray(this.none); const u = this.comp.use(); [[u.uScene, t.col], [u.uDepth, t.dep], [u.uFx, g ? g.fx : t.col], [u.uB1, g ? g.b[1] : t.col], [u.uB2, g ? g.c[1] : t.col]].forEach(([l, x], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, x); gl.uniform1i(l, i); });
-    gl.uniformMatrix4fv(u.uIVP, false, IVP); gl.uniformMatrix4fv(u.uVP, false, VP); gl.uniform3fv(u.uCam, cam); if (g) gl.uniform2f(u.uFR, g.fw, g.fh); gl.uniform4fv(u.uMap, map(0)); gl.uniform2f(u.uNF, c.n, c.f); gl.uniform2f(u.uPx, 1 / t.w, 1 / t.h); gl.uniform1f(u.uFade, c.fade); gl.uniform1f(u.uPaper, c.paper ? 1 : 0); gl.uniform1f(u.uFxOn, fxOn ? 1 : 0); gl.uniform1f(u.uGas, 0); if (Rs) { only(Rs); gl.drawArrays(gl.TRIANGLES, 0, 3); } if (g) { only(R); gl.uniform1f(u.uGas, 1); gl.depthMask(false); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.depthMask(true); }
+    gl.uniformMatrix4fv(u.uIVP, false, IVP); gl.uniformMatrix4fv(u.uVP, false, VP); gl.uniform3fv(u.uCam, cam); if (g) gl.uniform2f(u.uFR, g.fw, g.fh); gl.uniform4fv(u.uMap, map(0)); gl.uniform2f(u.uEnd, (Math.min(t.w, full.w - O[0]) - .5) / t.w, (Math.min(t.h, full.h - O[1]) - .5) / t.h); gl.uniform2f(u.uNF, c.n, c.f); gl.uniform2f(u.uPx, 1 / t.w, 1 / t.h); gl.uniform1f(u.uFade, c.fade); gl.uniform1f(u.uPaper, c.paper ? 1 : 0); gl.uniform1f(u.uFxOn, fxOn ? 1 : 0); gl.uniform1f(u.uGas, 0); if (Rs) { only(Rs); gl.drawArrays(gl.TRIANGLES, 0, 3); } if (g) { only(R); gl.uniform1f(u.uGas, 1); gl.depthMask(false); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.depthMask(true); }
     gl.bindVertexArray(null); gl.depthFunc(gl.LESS); gl.activeTexture(gl.TEXTURE0); if (c.scissor) gl.scissor(vx, vy, vw, vh); else gl.disable(gl.SCISSOR_TEST);
   }
   /** the part of the picture some boxes cover, in its own pixels; null when none of it shows */

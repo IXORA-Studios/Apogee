@@ -8,6 +8,7 @@ What you see when you fly to a Starship in the replay. Code: `src/close/near/`, 
 | `stage.js` | Draws one craft at its own scale in metres and sets the picture into the globe's view at the right depth. Picks the level of detail and gives up detail when frames come late |
 | `ship.js`, `engines3d.js` | The finished ship, the two Raptors, and the booster built in code (`vehicle.js`) until its model is finished |
 | `flame.js` | One jet per engine, and the shared plume below them |
+| `pool.js` | The pictures a craft is drawn into: only the part of the view it covers, as smoothing edges costs the same for every pixel held, empty or not |
 | `air.js` | Fog near the speed of sound, plasma on the way home |
 | `smoke.js` | Clouds at the pad and at the catch, cold gas on the pad |
 
