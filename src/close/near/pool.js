@@ -1,6 +1,6 @@
-// The pictures a craft is drawn into before it is set on the page. They hold only the part of the picture the craft covers: smoothing the
+// The pictures a craft is drawn into before it is set on the page, its flames apart. They hold only the part of the picture the craft covers: smoothing the
 // edges costs the same for every pixel held, empty or not, and with two craft in view that alone was half the time of a picture.
-/** every smaller copy (a half, a third, an eighth, a 24th) divides this, so all of them begin at a whole pixel */
+/** where such a part may begin: in steps, so it does not shift with every pixel the craft moves */
 export const STEP = 24;
 const up = (n, s) => Math.ceil(n / s) * s;
 /** how large a target the part `R` of a picture needs: whole steps, as the part may begin anywhere within one */
@@ -13,15 +13,15 @@ export const corner = (R, full, t) => [[R.x, full.w, t.w], [R.y, full.h, t.h]].m
  */
 export class Pool {
   constructor(make, free, most) { this.make = make; this.free = free; this.most = most; this.all = []; this.n = 0; }
-  take(R, full, fxd) {
+  take(R, full) {
     const [w, h] = needs(R, full), now = ++this.n, size = t => t.w * t.h, held = () => this.all.reduce((s, x) => s + size(x), 0), drop = t => { this.all.splice(this.all.indexOf(t), 1); this.free(t); };
     for (const t of this.all.slice()) if (now - t.used > 240) drop(t);   // not used for some seconds
-    const room = (n, f) => Math.min(up(f, STEP), up(n, up(f / 6, STEP))); let W = room(w, full.w), H = room(h, full.h), t = this.all.filter(x => x.fxd === fxd && x.w >= w && x.h >= h).sort((a, b) => size(a) - size(b))[0];
+    const room = (n, f) => Math.min(up(f, STEP), up(n, up(f / 4, STEP))); let W = room(w, full.w), H = room(h, full.h), t = this.all.filter(x => x.w >= w && x.h >= h).sort((a, b) => size(a) - size(b))[0];
     if (!t || size(t) > 2.5 * W * H && this.all.length < 4 && held() + W * H <= this.most) {
       while (this.all.length > 3 || this.all.length && held() + W * H > this.most) {   // no room for another: one that holds what either needs
-        const o = this.all.reduce((a, b) => a.used < b.used ? a : b); if (o.fxd === fxd && now - o.used < 9) { W = Math.max(W, Math.min(o.w, up(full.w, STEP))); H = Math.max(H, Math.min(o.h, up(full.h, STEP))); } drop(o);
+        const o = this.all.reduce((a, b) => a.used < b.used ? a : b); if (now - o.used < 9) { W = Math.max(W, Math.min(o.w, up(full.w, STEP))); H = Math.max(H, Math.min(o.h, up(full.h, STEP))); } drop(o);
       }
-      t = this.make(W, H, fxd); t.fxd = fxd; this.all.push(t);
+      t = this.make(W, H); this.all.push(t);
     }
     t.used = now; return t;
   }

@@ -21,24 +21,23 @@ export const match = (from, to) => { const left = to.map((e, i) => i); return fr
 /** the two Raptors: exit radius, throat height, flame length, swivel height, the bell's rim and top, height (metres) */
 export const KIND = { sea_level: { R: .643, throat: 1.43, len: 40, pivot: 2.9, bell: [.643, 1.10], h: 2.89 }, vacuum: { R: 1.143, throat: 2.92, len: 46, pivot: 4.0, bell: [1.143, 2.95], h: 4.38 } };
 const COMP = ENV + `
-in vec2 vQ; out vec4 o; uniform sampler2D uScene, uDepth, uFx, uB1, uB2; uniform mat4 uIVP, uVP; uniform vec3 uCam; uniform vec2 uFR, uNF, uPx; uniform vec4 uMap, uMapG, uFo; uniform float uFade, uPaper, uFxOn, uGas;   // the targets hold only a part of the picture: uMap takes a place in it to one in the craft's target, uMapG to one in the flames', uFo one of the flames' points
+in vec2 vQ; out vec4 o; uniform sampler2D uScene, uDepth, uFx, uB1, uB2; uniform mat4 uIVP, uVP; uniform vec3 uCam; uniform vec2 uFR, uNF, uPx; uniform vec4 uMap; uniform float uFade, uPaper, uFxOn, uGas;   // uMap: from a place in the picture to one in the craft's own, which holds only its part of it
 float lin(float z){ return uNF.x*uNF.y/(uNF.y - z*(uNF.y - uNF.x)); }
 vec3 tone(vec3 x){ x *= .82; vec3 a = x*(x + .0245786) - .000090537, b = x*(.983729*x + .4329510) + .238081; return pow(clamp(a/b, 0., 1.), vec3(1./2.2)); }
 // the picture with the flames is smaller: take from it only the points that lie at the depth asked for
 float dep(vec2 q){ return textureLod(uDepth, q, 0.).r; }
 vec4 pick(float lz){ vec2 p = vQ*uFR - .5, b = floor(p + .5), f = p - b; float W = 0.; vec4 fx = vec4(0.);
-  for (int i = 0; i < 9; i++) { vec2 e = vec2(float(i%3), float(i/3)) - 1., c = clamp(b + e + .5, vec2(.5), uFR - .5), q = abs(e - f); float w = exp(-dot(q, q)*1.35)/(.02 + abs(lin(dep(c/uFR*uMap.xy + uMap.zw - .25*uPx)) - lz)/max(lz, 1.)*20.) + 1e-5; fx += textureLod(uFx, (c - uFo.xy)*uFo.zw, 0.)*w; W += w; }
+  for (int i = 0; i < 9; i++) { vec2 e = vec2(float(i%3), float(i/3)) - 1., uv = clamp((b + e + .5)/uFR, 0., 1.), q = abs(e - f); float w = exp(-dot(q, q)*1.35)/(.02 + abs(lin(dep(uv*uMap.xy + uMap.zw + .01*uPx)) - lz)/max(lz, 1.)*20.) + 1e-5; fx += textureLod(uFx, uv, 0.)*w; W += w; }
   return fx/W; }
 void main(){
   // the depth: the craft's own; its edge pixels take the nearest neighbour's. This decides first whether the pixel is drawn in this go at all, so none is worked out twice
-  vec2 T = vQ*uMap.xy + uMap.zw, G = vQ*uMapG.xy + uMapG.zw; vec4 s = textureLod(uScene, T, 0.), fx = vec4(0.), f2 = vec4(0.); float z0 = dep(T), z = z0; vec3 bl = vec3(0.);
+  vec2 T = vQ*uMap.xy + uMap.zw; vec4 s = textureLod(uScene, T, 0.), fx = vec4(0.), f2 = vec4(0.); float z0 = dep(T), z = z0; vec3 bl = vec3(0.);
   if (s.a > 0.) z = min(z, min(min(dep(T + vec2(uPx.x, 0.)), dep(T - vec2(uPx.x, 0.))), min(dep(T + vec2(0., uPx.y)), dep(T - vec2(0., uPx.y)))));
   if ((z >= 1.) != (uGas > .5)) { discard; return; }   // first what is solid, then flame and glow alone, which hide nothing behind them
-  if (uFxOn > .5) { vec3 wide = textureLod(uB1, G, 0.).rgb;
-    if (s.a == 0. && max(wide.r, max(wide.g, wide.b)) < 2e-5) { discard; return; }   // no flame or fog anywhere near
+  if (uFxOn > .5) { bl = textureLod(uB1, vQ, 0.).rgb*.10 + textureLod(uB2, vQ, 0.).rgb*.09;
+    if (s.a == 0. && max(bl.r, max(bl.g, bl.b)) < 2e-6) { discard; return; }   // no flame or fog anywhere near
     fx = f2 = pick(lin(z0));   // f2: what lies behind the craft's edge
-    if (s.a > .01 && s.a < .99) { fx = pick(lin(z)); f2 = pick(lin(1.)); }
-    bl = wide*.10 + textureLod(uB2, G, 0.).rgb*.09; }
+    if (s.a > .01 && s.a < .99) { fx = pick(lin(z)); f2 = pick(lin(1.)); } }
   vec3 body = s.rgb/max(s.a, 1e-3), c; float a;
   if (uPaper > .5) {   // on the light page a flame is laid over the paper like ink; adding light to it would only bleach it
     float fa = clamp(fx.a*1.15, 0., 1.); vec3 fl = tone(fx.rgb*1.5); float mx = max(fl.r, max(fl.g, fl.b)), k = clamp(mx*1.05, 0., 1.)*smoothstep(0., .06, fa); fl /= max(mx, 1e-3); fl = clamp(mix(vec3(dot(fl, vec3(.3, .55, .15))), fl, mix(1.35, 1., mx)), 0., 1.);
@@ -49,7 +48,7 @@ void main(){
   if (z >= 1.) { vec4 q = uIVP*vec4(vQ*2. - 1., .5, 1.); vec3 d = normalize(q.xyz/q.w - uCam); float k = dot(d.xz, d.xz), t = k > 1e-4 ? -dot(uCam.xz, d.xz)/k : length(uCam); if (t <= 0.) t = length(uCam); vec4 w = uVP*vec4(uCam + d*t, 1.); z = clamp(w.z/w.w*.5 + .5, 0., .99999); }
   gl_FragDepth = z; o = vec4(c, a);
 }`;
-const GLOW = 'in vec2 vQ; out vec4 o; uniform sampler2D uS; uniform vec2 uD, uEnd; void main(){ vec3 c = vec3(0.); for (int i = -3; i <= 3; i++) { float w = exp(-float(i*i)*.16); c += textureLod(uS, min(vQ + uD*float(i), uEnd), 0.).rgb*w; } o = vec4(min(c/4.0, vec3(40.)), 1.); }';
+const GLOW = 'in vec2 vQ; out vec4 o; uniform sampler2D uS; uniform vec2 uD; void main(){ vec3 c = vec3(0.); for (int i = -3; i <= 3; i++) { float w = exp(-float(i*i)*.16); c += textureLod(uS, vQ + uD*float(i), 0.).rgb*w; } o = vec4(min(c/4.0, vec3(40.)), 1.); }';
 const mix = (a, b, k) => a + (b - a) * k, mix3 = (a, b, k) => a.map((x, i) => mix(x, b[i], k)), cl = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), ONE = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 // how much detail the effects get; the stage steps down when frames come late and up again when there is room
 const LEVEL = [{ fx: 2, jet: 12, pl: 16, air: 20, s: 1 }, { fx: 2, jet: 8, pl: 11, air: 15, s: 1 }, { fx: 3, jet: 7, pl: 10, air: 12, s: .85 }, { fx: 3, jet: 6, pl: 8, air: 9, s: .7 }];
@@ -67,7 +66,7 @@ export class NearStage {
     this.gl = gl; this.o = opt; if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) throw new Error('no high range pictures here'); gl.getExtension('OES_texture_float_linear');
     this.eng = new Engines3D(gl); this.body = new Body(gl); this.ship = new Ship(gl, opt.small); this.boost = new Ship(gl, opt.small, 'booster'); this.flame = new Flame(gl, this.eng); this.air = new Air(gl, this.flame); this.comp = program(gl, FULL, COMP, 'near picture'); this.glow = program(gl, FULL, GLOW, 'glow'); this.soft = program(gl, FULL, SOFT, 'soft');
     this.progs = [this.eng.p, this.eng.d, this.body.p, this.body.d, this.ship.p, this.ship.d, this.boost.p, this.boost.d, this.flame.j, this.flame.p, this.air.p, this.comp, this.glow, this.soft];
-    { const most = opt.small ? 1.5e6 : 3.9e6; this.solid = new Pool((w, h) => this.solidOf(w, h), t => this.free(t), most); this.gas = new Pool((w, h, d) => this.gasOf(w, h, d), t => this.free(t), most); } this.none = gl.createVertexArray(); this.noise = noise3(gl); this.smoke = new Smoke(gl, this.noise); this.progs.push(this.smoke.p); this.SM = opt.small ? 1024 : 1536; this.sd = tex(gl, this.SM, this.SM, gl.DEPTH_COMPONENT24); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE); this.sf = fbo(gl, null, this.sd); gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    this.gas = new Map(); this.solid = new Pool((w, h) => this.solidOf(w, h), t => this.free(t), opt.small ? 1.5e6 : 3.9e6); this.none = gl.createVertexArray(); this.noise = noise3(gl); this.smoke = new Smoke(gl, this.noise); this.progs.push(this.smoke.p); this.SM = opt.small ? 1024 : 1536; this.sd = tex(gl, this.SM, this.SM, gl.DEPTH_COMPONENT24); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE); this.sf = fbo(gl, null, this.sd); gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     this.samples = Math.min(opt.small ? 2 : 4, gl.getParameter(gl.MAX_SAMPLES)); this.q = opt.lite ? 3 : opt.small ? 1 : 0; this.avg = 16; this.hold = 0;
     // where the engines sit: the ship's as its file says, the booster's from the layout table
     this.set = { boost: ENGINES.superHeavy.rings.flatMap((r, k) => Array.from({ length: r.n }, (_, i) => { const a = r.a + i * 2 * Math.PI / r.n; return { k: 'sea_level', x: Math.cos(a) * r.r, z: Math.sin(a) * r.r, y: [0, .3, .5][k], turn: -a + [0, 1.2, 2.3][k], ring: k }; })) };
@@ -102,10 +101,12 @@ export class NearStage {
     const ms = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, ms); for (const [at, r] of R) gl.framebufferRenderbuffer(gl.FRAMEBUFFER, at, gl.RENDERBUFFER, r);
     return { w, h, col, dep, ms, rs: fbo(gl, col, dep), T: [col, dep], R: R.map(r => r[1]) };
   }
-  /** what its flames and the air are drawn into, `n` times smaller, with the two soft copies of the glow */
+  /** what its flames and the air are drawn into: the whole picture, `n` times smaller, with the two soft copies of the glow */
   gasOf(w, h, n) {
-    const gl = this.gl, two = d => [0, 1].map(() => tex(gl, w / d, h / d, gl.RGBA16F)), [fx, fy] = two(n), b = two(8), c = two(24);
-    return { w, h, fw: w / n, fh: h / n, bw: w / 8, bh: h / 8, cw: w / 24, ch: h / 24, fx, fy, b, c, ff: fbo(gl, fx), fz: fbo(gl, fy), fb: b.map(x => fbo(gl, x)), fc: c.map(x => fbo(gl, x)), T: [fx, fy, ...b, ...c], R: [] };
+    const key = w + 'x' + h + 'f' + n; let t = this.gas.get(key); if (t) { this.gas.delete(key); this.gas.set(key, t); return t; }
+    while (this.gas.size > 1) { const [k, o] = this.gas.entries().next().value; this.free(o); this.gas.delete(k); }
+    const gl = this.gl, two = d => [0, 1].map(() => tex(gl, Math.ceil(w / d), Math.ceil(h / d), gl.RGBA16F)), size = d => [Math.ceil(w / d), Math.ceil(h / d)], [fw, fh] = size(n), [bw, bh] = size(8), [cw, ch] = size(24), [fx, fy] = two(n), b = two(8), c = two(24);
+    t = { fw, fh, bw, bh, cw, ch, fx, fy, b, c, ff: fbo(gl, fx), fz: fbo(gl, fy), fb: b.map(x => fbo(gl, x)), fc: c.map(x => fbo(gl, x)), T: [fx, fy, ...b, ...c], R: [] }; this.gas.set(key, t); return t;
   }
   free(t) { const gl = this.gl; t.T.forEach(x => gl.deleteTexture(x)); [t.ms, t.rs, t.ff, t.fz, ...t.fb || [], ...t.fc || []].forEach(x => x && gl.deleteFramebuffer(x)); t.R.forEach(x => gl.deleteRenderbuffer(x)); }
   /**
@@ -122,9 +123,8 @@ export class NearStage {
     for (const k in KIND) this.eng.set(k, eng.filter(e => e.k === k)); const air = cl(q.air.p, 0, 1), lit = eng.some(e => e.thr > .015 || e.flare > .02), pl = plumeOf(eng, air), aw = this.air.room(who, q.air), fxOn = lit || !!aw, open = ship ? cl(1 - (q.fold[0] + q.fold[2]) / 175) : 1;
     // which part of the picture is needed at all
     const boxes = [[[-9, -1, -9], [9, H + 1, 9]]]; if (pl) boxes.push([pl.min, pl.max]); if (lit) boxes.push([[-7, -38, -7], [7, 0, 7]]); if (aw) boxes.push([aw.min, aw.max]); const R = this.rect(boxes, VP, full, fxOn ? 26 + 100 * sc : 6); if (!R) return;
-    // only that part is held and drawn (pool.js): `t`, from O on, holds the craft itself and no more, for smoothing its edges is dear; `g`, from Q on, its flames and the air, `n` times smaller
-    const Rs = this.rect(boxes.slice(0, 1), VP, full, 6), t = this.solid.take(Rs || { x: 0, y: 0, w: 1, h: 1 }, full, 1), O = corner(Rs || R, full, t), n = lv.fx, g = fxOn ? this.gas.take(R, full, n) : null, Q = g && corner(R, full, g), org = g && Q.map(x => x / n), fr = [Math.ceil(full.w / n), Math.ceil(full.h / n)];
-    const map = (o, x, bias = 0) => [full.w / x.w, full.h / x.h, (-o[0] - bias) / x.w, (-o[1] - bias) / x.h], end = d => [(Math.ceil(Math.min(g.w, full.w - Q[0]) / d) - .5) * d / g.w, (Math.ceil(Math.min(g.h, full.h - Q[1]) / d) - .5) * d / g.h];   // map: from a place in the picture to one in a target; end: the last point of a picture `d` times smaller that is still in view
+    // the craft itself is drawn into `t`, which holds no more of the picture than it covers and begins at O (pool.js); its flames and the air into `g`, `n` times smaller
+    const Rs = this.rect(boxes.slice(0, 1), VP, full, 6), t = this.solid.take(Rs || { x: 0, y: 0, w: 1, h: 1 }, full), O = corner(Rs || R, full, t), g = fxOn ? this.gasOf(full.w, full.h, lv.fx) : null, map = b => [full.w / t.w, full.h / t.h, (b - O[0]) / t.w, (b - O[1]) / t.h];   // map: from a place in the picture to one in `t`. b: a hair to one side, as a point of the flames' picture falls on the line between two of `t`
     // the light
     const e = c.studio ? { z: [.62, .62, .61], h: [.5, .5, .49], g: [.30, .29, .275], s: [2.1, 2.06, 1.98].map(x => x * c.studio), dip: 0, night: 0 } : daylight(q.air.h, V.dot(c.sun, c.up)), W = c.view, sunW = c.studio ? V.nrm(V.add(V.add(V.mul(W.x, -.50), V.mul(W.y, .62)), V.mul(W.z, .60))) : V.nrm(V.add(V.mul(c.sun, 1 - e.night), V.mul(V.nrm(V.add(V.add(V.mul(W.x, -.62), V.mul(W.y, .70)), V.mul(W.z, .35))), e.night))), sun = L(sunW), upL = L(c.studio ? V.nrm(V.add(V.mul(W.y, .8), V.mul(c.up, .35))) : c.up), rim = L(V.nrm(V.add(V.add(V.mul(W.x, .86), V.mul(W.y, .10)), V.mul(W.z, -.5))));
     if (e.night > 0) { const k = e.night, pad = Math.exp(-q.air.h / .7), m = [mix(1.25, 5.2, pad), mix(1.42, 4.9, pad), mix(1.75, 4.4, pad)]; e.s = e.s.map((x, i) => x + m[i] * k); e.z = e.z.map((x, i) => x + (.045 + .16 * pad) * k * (1 + i * .2)); e.h = e.h.map((x, i) => x + (.17 + .42 * pad) * k * (1 + i * .15)); e.g = e.g.map(x => x + (.06 + .16 * pad) * k); }   // in the Earth's shadow a cool, weak light from the upper left, or nothing would be seen; at the pad the floodlights
@@ -147,23 +147,23 @@ export class NearStage {
     for (const k in KIND) this.eng.draw(k, VP, common, { ...KIND[k], bay: ship ? 1 : .55, vac: k === 'vacuum' });
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, t.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, t.rs); gl.blitFramebuffer(0, 0, t.w, t.h, 0, 0, t.w, t.h, gl.COLOR_BUFFER_BIT, gl.NEAREST); gl.blitFramebuffer(0, 0, t.w, t.h, 0, 0, t.w, t.h, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
     // its flames and the air round it
-    const cut = d => gl.scissor(Math.floor((R.x - Q[0]) / d), Math.floor((R.y - Q[1]) / d), Math.ceil(R.w / d) + 2, Math.ceil(R.h / d) + 2);
+    const cut = d => gl.scissor(Math.floor(R.x / d), Math.floor(R.y / d), Math.ceil(R.w / d) + 2, Math.ceil(R.h / d) + 2);
     if (fxOn) {
-      for (const x of [...g.fb, ...g.fc, g.fz, g.ff]) { gl.bindFramebuffer(gl.FRAMEBUFFER, x); gl.clear(gl.COLOR_BUFFER_BIT); } gl.enable(gl.SCISSOR_TEST); const wide = () => gl.viewport(-org[0], -org[1], fr[0], fr[1]); wide(); cut(n); const f = { VP, IVP, cam, depth: t.dep, res: fr, org, map: map(O, t, .25), air, t: ((c.t % 512) + 512) % 512, noise: this.noise, steps: { jet: big ? Math.max(5, Math.round(lv.jet * .6)) : lv.jet, plume: lv.pl, air: q.air.plasma > .01 ? lv.air : Math.ceil(lv.air * .45) }, jit: [0, 0, 0, 0], floor: c.floor };
+      for (const x of [...g.fb, ...g.fc, g.fz, g.ff]) { gl.bindFramebuffer(gl.FRAMEBUFFER, x); gl.clear(gl.COLOR_BUFFER_BIT); } gl.enable(gl.SCISSOR_TEST); gl.viewport(0, 0, g.fw, g.fh); cut(lv.fx); const f = { VP, IVP, cam, depth: t.dep, res: [g.fw, g.fh], map: map(.01), air, t: ((c.t % 512) + 512) % 512, noise: this.noise, steps: { jet: big ? Math.max(5, Math.round(lv.jet * .6)) : lv.jet, plume: lv.pl, air: q.air.plasma > .01 ? lv.air : Math.ceil(lv.air * .45) }, jit: [0, 0, 0, 0], floor: c.floor };
       if (aw) this.air.draw(f, who, q.air, open, c.studio ? [.95, .95, .94] : mix3(e.h.map(() => (e.h[0] + e.h[1] + e.h[2]) / 3), e.s.map(x => x * .34), .55));
       if (aw) {   // the air is smoothed before the flames are laid over it: they keep their edges
-        gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.bindVertexArray(this.none); const u = this.soft.use(); gl.uniform2f(u.uNF, c.n, c.f); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, t.dep); gl.uniform1i(u.uDepth, 1); gl.activeTexture(gl.TEXTURE0); gl.uniform1i(u.uS, 0); gl.uniform2fv(u.uEnd, end(n)); gl.uniform4f(u.uMap, g.w / t.w, g.h / t.h, (Q[0] - O[0] - .25) / t.w, (Q[1] - O[1] - .25) / t.h); gl.viewport(0, 0, g.fw, g.fh);
+        gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.bindVertexArray(this.none); const u = this.soft.use(); gl.uniform2f(u.uNF, c.n, c.f); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, t.dep); gl.uniform1i(u.uDepth, 1); gl.activeTexture(gl.TEXTURE0); gl.uniform1i(u.uS, 0); gl.uniform4fv(u.uMap, map(.01));
         for (const [src, dst, dx, dy] of [[g.fx, g.fz, 1 / g.fw, 0], [g.fy, g.ff, 0, 1 / g.fh]]) { gl.bindFramebuffer(gl.FRAMEBUFFER, dst); gl.bindTexture(gl.TEXTURE_2D, src); gl.uniform2f(u.uD, dx, dy); gl.drawArrays(gl.TRIANGLES, 0, 3); }
       }
-      if (lit && aw) wide(); if (lit) this.flame.draw(f, Object.keys(KIND).map(k => ({ name: k, ...KIND[k], gain: big ? 1 : 1 + .9 * air })), pl);
+      if (lit) this.flame.draw(f, Object.keys(KIND).map(k => ({ name: k, ...KIND[k], gain: big ? 1 : 1 + .9 * air })), pl);
       gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.bindVertexArray(this.none); const u = this.glow.use(); gl.activeTexture(gl.TEXTURE0); gl.uniform1i(u.uS, 0);
-      const blur = (src, dst, w, h, dx, dy, d, from) => { gl.bindFramebuffer(gl.FRAMEBUFFER, dst); gl.viewport(0, 0, w, h); cut(d); gl.bindTexture(gl.TEXTURE_2D, src); gl.uniform2f(u.uD, dx, dy); gl.uniform2fv(u.uEnd, end(from)); gl.drawArrays(gl.TRIANGLES, 0, 3); };
-      blur(g.fx, g.fb[0], g.bw, g.bh, 1.2 / g.bw, 0, 8, n); blur(g.b[0], g.fb[1], g.bw, g.bh, 0, 1.2 / g.bh, 8, 8); blur(g.b[1], g.fc[0], g.cw, g.ch, 1.3 / g.cw, 0, 24, 8); blur(g.c[0], g.fc[1], g.cw, g.ch, 0, 1.3 / g.ch, 24, 24);
+      const blur = (src, dst, w, h, dx, dy, d) => { gl.bindFramebuffer(gl.FRAMEBUFFER, dst); gl.viewport(0, 0, w, h); cut(d); gl.bindTexture(gl.TEXTURE_2D, src); gl.uniform2f(u.uD, dx, dy); gl.drawArrays(gl.TRIANGLES, 0, 3); };
+      blur(g.fx, g.fb[0], g.bw, g.bh, 1.2 / g.bw, 0, 8); blur(g.b[0], g.fb[1], g.bw, g.bh, 0, 1.2 / g.bh, 8); blur(g.b[1], g.fc[0], g.cw, g.ch, 1.3 / g.cw, 0, 24); blur(g.c[0], g.fc[1], g.cw, g.ch, 0, 1.3 / g.ch, 24);
     }
     // everything together, into the page's picture
     const k = 1 / sc; gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(vx, vy, vw, vh); gl.enable(gl.SCISSOR_TEST); const only = (R, i = 2) => { const x0 = R.x > 0 ? Math.ceil((R.x + i) * k) : 0, y0 = R.y > 0 ? Math.ceil((R.y + i) * k) : 0, x1 = R.x + R.w < full.w ? Math.floor((R.x + R.w - i) * k) : vw, y1 = R.y + R.h < full.h ? Math.floor((R.y + R.h - i) * k) : vh; gl.scissor(vx + x0, vy + y0, Math.max(0, x1 - x0), Math.max(0, y1 - y0)); };
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.bindVertexArray(this.none); const u = this.comp.use(); [[u.uScene, t.col], [u.uDepth, t.dep], [u.uFx, g ? g.fx : t.col], [u.uB1, g ? g.b[1] : t.col], [u.uB2, g ? g.c[1] : t.col]].forEach(([l, x], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, x); gl.uniform1i(l, i); });
-    gl.uniformMatrix4fv(u.uIVP, false, IVP); gl.uniformMatrix4fv(u.uVP, false, VP); gl.uniform3fv(u.uCam, cam); gl.uniform2fv(u.uFR, fr); gl.uniform4fv(u.uMap, map(O, t)); if (g) { gl.uniform4fv(u.uMapG, map(Q, g)); gl.uniform4f(u.uFo, org[0], org[1], 1 / g.fw, 1 / g.fh); } gl.uniform2f(u.uNF, c.n, c.f); gl.uniform2f(u.uPx, 1 / t.w, 1 / t.h); gl.uniform1f(u.uFade, c.fade); gl.uniform1f(u.uPaper, c.paper ? 1 : 0); gl.uniform1f(u.uFxOn, fxOn ? 1 : 0); gl.uniform1f(u.uGas, 0); if (Rs) { only(Rs); gl.drawArrays(gl.TRIANGLES, 0, 3); } if (g) { only(R); gl.uniform1f(u.uGas, 1); gl.depthMask(false); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.depthMask(true); }
+    gl.uniformMatrix4fv(u.uIVP, false, IVP); gl.uniformMatrix4fv(u.uVP, false, VP); gl.uniform3fv(u.uCam, cam); if (g) gl.uniform2f(u.uFR, g.fw, g.fh); gl.uniform4fv(u.uMap, map(0)); gl.uniform2f(u.uNF, c.n, c.f); gl.uniform2f(u.uPx, 1 / t.w, 1 / t.h); gl.uniform1f(u.uFade, c.fade); gl.uniform1f(u.uPaper, c.paper ? 1 : 0); gl.uniform1f(u.uFxOn, fxOn ? 1 : 0); gl.uniform1f(u.uGas, 0); if (Rs) { only(Rs); gl.drawArrays(gl.TRIANGLES, 0, 3); } if (g) { only(R); gl.uniform1f(u.uGas, 1); gl.depthMask(false); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.depthMask(true); }
     gl.bindVertexArray(null); gl.depthFunc(gl.LESS); gl.activeTexture(gl.TEXTURE0); if (c.scissor) gl.scissor(vx, vy, vw, vh); else gl.disable(gl.SCISSOR_TEST);
   }
   /** the part of the picture some boxes cover, in its own pixels; null when none of it shows */
@@ -171,7 +171,7 @@ export class NearStage {
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, all = false; for (const [a, b] of boxes) for (let i = 0; i < 8; i++) { const p = [i & 1 ? b[0] : a[0], i & 2 ? b[1] : a[1], i & 4 ? b[2] : a[2]], w = VP[3] * p[0] + VP[7] * p[1] + VP[11] * p[2] + VP[15]; if (w < .3) { all = true; continue; } const x = ((VP[0] * p[0] + VP[4] * p[1] + VP[8] * p[2] + VP[12]) / w * .5 + .5) * t.w, y = ((VP[1] * p[0] + VP[5] * p[1] + VP[9] * p[2] + VP[13]) / w * .5 + .5) * t.h; x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
     if (all) return { x: 0, y: 0, w: t.w, h: t.h }; x0 = Math.max(0, Math.floor(x0 - pad)); y0 = Math.max(0, Math.floor(y0 - pad)); x1 = Math.min(t.w, Math.ceil(x1 + pad)); y1 = Math.min(t.h, Math.ceil(y1 + pad)); return x1 > x0 && y1 > y0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
   }
-  dispose() { this.gone = true; const gl = this.gl; this.solid.clear(); this.gas.clear(); this.eng.dispose(); this.body.dispose(); this.ship.dispose(); this.boost.dispose(); this.flame.dispose(); this.air.dispose(); this.smoke.dispose(); gl.deleteProgram(this.comp.p); gl.deleteProgram(this.glow.p); gl.deleteProgram(this.soft.p); gl.deleteTexture(this.noise); gl.deleteTexture(this.sd); gl.deleteFramebuffer(this.sf); gl.deleteVertexArray(this.none); }
+  dispose() { this.gone = true; const gl = this.gl; this.solid.clear(); for (const t of this.gas.values()) this.free(t); this.gas.clear(); this.eng.dispose(); this.body.dispose(); this.ship.dispose(); this.boost.dispose(); this.flame.dispose(); this.air.dispose(); this.smoke.dispose(); gl.deleteProgram(this.comp.p); gl.deleteProgram(this.glow.p); gl.deleteProgram(this.soft.p); gl.deleteTexture(this.noise); gl.deleteTexture(this.sd); gl.deleteFramebuffer(this.sf); gl.deleteVertexArray(this.none); }
 }
 const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s; } return o; };   // in full precision: the parts are far apart in size
 
