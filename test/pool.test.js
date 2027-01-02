@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { Pool, needs, corner, STEP } from '../src/close/near/pool.js';
 const full = { w: 2343, h: 1236 }, rect = (x, y, w, h) => ({ x, y, w, h });
-const pool = (most = 3.9e6) => { const made = [], freed = []; return { made, freed, p: new Pool((w, h, fxd) => { const t = { w, h, fxd }; made.push(t); return t; }, t => freed.push(t), most) }; };
+const pool = (most = 3.9e6) => { const made = [], freed = []; return { made, freed, p: new Pool((w, h, fxd) => { const t = { w, h }; made.push(t); return t; }, t => freed.push(t), most) }; };
 describe('the part of the picture that is held', () => {
   it('always covers what is asked for, begins at a whole step and stays inside the picture', () => {
     const { p } = pool(); let s = 5; const rnd = n => (s = s * 16807 % 2147483647) % n;

@@ -5,6 +5,7 @@ import { SHIP } from '../launch/starship.js';
 import { Plumes, Trails, Puffs, ENGINES } from './plume';
 import { Lines, route, GROUND } from './lines.js';
 import { NearStage } from './near/stage.js';
+import { around } from './ground.js';
 import { strips, bitmap } from './upload.js';
 import { partsAt } from './near/parts.js';
 import { padCloud, catchCloud, breath } from './near/smoke.js';
@@ -225,7 +226,7 @@ export class CloseView {
     const gl = this.gl;
     this.pE = this.prog(PLANET_VS, PLANET_FS); this.pH = this.prog(HALO_VS, HALO_FS); this.pS = this.prog(SAT_VS, SAT_FS); this.satMesh = {};
     // the planet: one displaced grid
-    const NX = 480, NY = 240, ll = new Float32Array((NX + 1) * (NY + 1) * 2); let k = 0;
+    const NX = this.gx = 480, NY = this.gy = 240, ll = new Float32Array((NX + 1) * (NY + 1) * 2); let k = 0;
     for (let j = 0; j <= NY; j++) for (let i = 0; i <= NX; i++) { ll[k++] = (i / NX * 2 - 1) * Math.PI; ll[k++] = (.5 - j / NY) * Math.PI; }
     const idx = new Uint32Array(NX * NY * 6); k = 0;
     for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i, b = a + NX + 1; idx[k++] = a; idx[k++] = b; idx[k++] = a + 1; idx[k++] = a + 1; idx[k++] = b; idx[k++] = b + 1; }
@@ -704,12 +705,11 @@ export class CloseView {
     gl.uniform1f(u.uDisp, HR * eA); gl.uniform1f(u.uNs, HR * Math.max(eA, 3)); gl.uniform1i(u.uMode, md); gl.uniform1f(u.uHasDay, this.tex.day ? 1 : 0); gl.uniform1f(u.uLights, this.tex.night ? 1 : 0);
     { const pd = F && F.pad ? F.pad.Y : null; gl.uniform4f(u.uPad, pd ? pd[0] : 0, pd ? pd[1] : 1, pd ? pd[2] : 0, pd ? 1 : 0); }
     gl.uniform4f(u.uPatch, 0, 0, 0, 0);
-    if (!(this.dbg && this.dbg.noPlanet)) gl.drawElements(gl.TRIANGLES, this.nE, gl.UNSIGNED_INT, 0);
-    // near the ground, the fine grid over the coarse one, centred under the camera (same winding, drawn on top)
-    { const aK = v.altE * RE_KM; if (aK < 900 && !(this.dbg && this.dbg.noPlanet)) {
-        const S = Math.min(8, Math.max(2, aK * .02)) * D2R, la = this.lat.x * D2R, sl = Math.min(Math.PI / 2 - .02, Math.abs(la) + S), Sx = Math.min(Math.PI, S / Math.cos(sl));
-        const la0 = Math.max(-Math.PI / 2, la - S), la1 = Math.min(Math.PI / 2, la + S);
-        gl.uniform4f(u.uPatch, this.lon.x * D2R - Sx, la0, 2 * Sx, la1 - la0); gl.depthFunc(gl.LEQUAL); gl.bindVertexArray(this.vaoP); gl.drawElements(gl.TRIANGLES, this.nP, gl.UNSIGNED_INT, 0); gl.depthFunc(gl.LESS); gl.bindVertexArray(this.vaoE); } }
+    // near the ground, the fine grid over the coarse one, centred under the camera (same winding, drawn on top); what lies under it is not painted twice
+    if (!(this.dbg && this.dbg.noPlanet)) { const aK = v.altE * RE_KM, S = Math.min(8, Math.max(2, aK * .02)) * D2R, la = this.lat.x * D2R, sl = Math.min(Math.PI / 2 - .02, Math.abs(la) + S), Sx = Math.min(Math.PI, S / Math.cos(sl)), lo = wrap(this.lon.x) * D2R;
+      const la0 = Math.max(-Math.PI / 2, la - S), la1 = Math.min(Math.PI / 2, la + S), fine = aK < 900;
+      for (const [at, n] of fine ? around(this.gx, this.gy, lo - Sx, lo + Sx, la0, la1) : [[0, this.nE]]) gl.drawElements(gl.TRIANGLES, n, gl.UNSIGNED_INT, at * 4);
+      if (fine) { gl.uniform4f(u.uPatch, this.lon.x * D2R - Sx, la0, 2 * Sx, la1 - la0); gl.depthFunc(gl.LEQUAL); gl.bindVertexArray(this.vaoP); gl.drawElements(gl.TRIANGLES, this.nP, gl.UNSIGNED_INT, 0); gl.depthFunc(gl.LESS); gl.bindVertexArray(this.vaoE); } }
     gl.disable(gl.CULL_FACE);
     // every catalogued craft, as on the flat globe, hidden behind the planet
     if (v.altE < 25) { const sw = !(this.dbg && this.dbg.noSwarm) && this.api.swarm && this.api.swarm(); if (sw) { if (!this.sw || this.swCat !== sw.cat) { this.sw = makeSwarm(gl, sw.cat) || null; this.swCat = sw.cat; }

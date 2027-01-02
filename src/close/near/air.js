@@ -39,10 +39,10 @@ void main(){
   o = vec4(acc, 1. - exp(-cov)); if (o.a < .002 && max(acc.r, acc.b) < .002) discard;
 }`;
 /** the mean over a 4 by 4 square, one direction at a time (a half, three whole and a half point: any four in a row weigh the same), kept to points at the same depth */
-export const SOFT = `in vec2 vQ; out vec4 o; uniform sampler2D uS, uDepth; uniform vec2 uD, uNF, uEnd;   // uEnd: the last point still in view
+export const SOFT = `in vec2 vQ; out vec4 o; uniform sampler2D uS, uDepth; uniform vec2 uD, uNF, uEnd; uniform vec4 uMap;   // uEnd: the last point still in view; uMap: from here to the same place in the depth
 float lin(float z){ return uNF.x*uNF.y/(uNF.y - z*(uNF.y - uNF.x)); }
-void main(){ vec2 k = .25/vec2(textureSize(uDepth, 0)); float z = lin(texture(uDepth, vQ - k).r), W = 0.; vec4 c = vec4(0.);
-  for (int i = -2; i <= 2; i++) { vec2 q = min(vQ + uD*float(i), uEnd); float e = (lin(texture(uDepth, q - k).r) - z)/2.2, w = (abs(i) == 2 ? .5 : 1.)/(1. + e*e) + 1e-4; c += textureLod(uS, q, 0.)*w; W += w; }
+void main(){ float z = lin(texture(uDepth, vQ*uMap.xy + uMap.zw).r), W = 0.; vec4 c = vec4(0.);
+  for (int i = -2; i <= 2; i++) { vec2 q = min(vQ + uD*float(i), uEnd); float e = (lin(texture(uDepth, q*uMap.xy + uMap.zw).r) - z)/2.2, w = (abs(i) == 2 ? .5 : 1.)/(1. + e*e) + 1e-4; c += textureLod(uS, q, 0.)*w; W += w; }
   o = c/W; }`;
 const mix = (a, b, k) => a.map((x, i) => x + (b[i] - x) * k), ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** the plasma's three colours at `h` km: the layer, the trail, the hot threads */

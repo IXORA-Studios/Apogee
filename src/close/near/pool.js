@@ -21,7 +21,7 @@ export class Pool {
       while (this.all.length > 3 || this.all.length && held() + W * H > this.most) {   // no room for another: one that holds what either needs
         const o = this.all.reduce((a, b) => a.used < b.used ? a : b); if (o.fxd === fxd && now - o.used < 9) { W = Math.max(W, Math.min(o.w, up(full.w, STEP))); H = Math.max(H, Math.min(o.h, up(full.h, STEP))); } drop(o);
       }
-      t = this.make(W, H, fxd); this.all.push(t);
+      t = this.make(W, H, fxd); t.fxd = fxd; this.all.push(t);
     }
     t.used = now; return t;
   }
