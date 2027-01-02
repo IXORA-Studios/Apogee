@@ -5,7 +5,7 @@ import { gateView, beside, discOf, levelOf, BALL, GATES, CX } from './view.js';
 import { sizeOf } from './library.js';
 import { pictureOf } from '../../silhouettes/index.js';
 import { waiting } from '../../boot/Loader.js';
-import { LONG, nature, people as walkers } from './nature.js';
+import { LONG, endShows, nature, people as walkers } from './nature.js';
 const TAU = Math.PI * 2, cl = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x, mix = (a, b, t) => a + (b - a) * t, ss = (x, a, b) => { const t = cl((x - a) / (b - a)); return t * t * (3 - 2 * t); }, mix3 = (a, b, t) => a.map((x, i) => mix(x, b[i], t));
 const still = matchMedia('(prefers-reduced-motion: reduce)'), touch = matchMedia('(hover: none)');
 const KEEP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20v-8.5a8 8 0 0 1 16 0V20M12 10.5V20M8.5 20h7"/></svg>';
@@ -29,7 +29,9 @@ const OWN = 4; let lib = cb.library(), mine = cb.wing(lib), HALLS = [...lib.hall
 let hi = 0, cur = 0; const H = () => HALLS[hi], FM = () => H().stops[cur], N = () => H().stops.length, n_ = f => f.m.length;
 const kin = i => (i === OWN ? 3 : i);   // whose scene a hall stands in
 const spanOf = m => { if (!m.c.length) return [-9, 9, 30]; let a = 1e9, b = -1e9, t = 0; for (const c of m.c) { const [w, h, p] = sizeOf(c.k); a = Math.min(a, c.x - (w / 2 - p) * c.s); b = Math.max(b, c.x + (w / 2 - p) * c.s); t = Math.max(t, (h - 2 * p) * c.s); } return [a, b, t]; };   // left, right, height
-const bayY = k => (2 + 9 * k) * 19 + 7.6, fold = u => Math.max(0, Math.floor(u + 1e-6) - 1);   // the hall has no end: from the second stop on, the same stretch of walls passes again and again, and everything in it is set out anew
+const bayY = k => (2 + 9 * k) * 19 + 7.6;
+// the hall has no end: from the second stop on, the same stretch of walls passes again and again, and everything in it is set out anew. Where the end of the walls would show at the first stop (a tall rocket, a very wide window), that one stands a stretch further in as well
+const fold = u => { const k = Math.floor(u + 1e-6) - 1; return k < 0 ? (!ph && endShows(H().stops[0]?.back, W / HH) ? -1 : 0) : k; };
 
 // ---- the state: springs, nothing else moves
 const S = {}, spring = (n, x, resp, damp = 1, eps = 1e-3) => { S[n] = { x, t: x, v: 0, k: (TAU / resp) ** 2, c: 2 * TAU * damp / resp, eps }; };

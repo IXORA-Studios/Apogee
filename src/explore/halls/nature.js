@@ -1,6 +1,11 @@
 // The hall has no end, so what grows and stands along it is set out as you go: rocks, now and then a tree, a few people. The
 // first two stretches are as they were drawn; every later one picks from the same rocks, never the same as the one before.
 export const LONG = 171;                             // metres from one stop to the next: nine blades of the roof
+/**
+ * Would the end of the walls stand in the picture at the first stop? The walls begin 54 m in front of the spot 150 m before it.
+ * @param {number} back how far before the stop the eye stands, in metres @param {number} wide how much wider than high the picture is (not for a phone held upright, which never shows it)
+ */
+export const endShows = (back, wide) => wide / Math.max(1.2, Math.min(wide, 1.6)) > 1.13 - ((back || 150) - 150) * .018;   // left: how wide the view is, as the camera has it (scene.js, view.js)
 // a number that is always the same for the same place
 const dice = (...a) => { let h = 2166136261; for (const v of a) { h ^= v + 0x9e37; h = Math.imul(h, 16777619); h ^= h >>> 13; } h = Math.imul(h ^ (h >>> 16), 0x5bd1e995); return ((h ^ (h >>> 15)) >>> 0) / 4294967296; };
 
