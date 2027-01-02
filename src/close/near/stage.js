@@ -84,15 +84,16 @@ export class NearStage {
   /** can this craft be drawn here now? Until then the code-built one stands in */
   ready(who) { return !this.bad && !!this.engOk && (who === 'boost' || !!(this.shipIn && this.ship.ok)); }
   /**
-   * The first fire, fog and smoke would each cost a longer picture, as the graphics chip prepares them only when they are first drawn. So
-   * each is drawn once beforehand and fully transparent, one a picture, after the craft has been reached. True while something is left.
+   * The graphics chip prepares fire, fog and smoke only when they are first drawn, and that picture takes longer. So each is drawn once
+   * beforehand, a few points large and fully transparent, one a picture, once the craft has been reached. True while something is left.
    * `who`, `S`, `q` and `c` as for draw(); smoke(): draws one cloud nobody can see
    */
   warm(who, S, q, c, smoke) {
     const d = this.done, left = () => !(d.fire && d.fog && d.smoke); if (!left() || this.bad || !this.shipIn || !this.boostIn || !this.ship.ok || !this.boost.ok) return false;
-    if (!d.smoke) { smoke(); d.smoke = true; }
-    else { const fire = !d.fire; this.draw(who, S, { ...q, eng: fire ? q.eng.map(e => ({ ...e, thr: 1 })) : q.eng, air: { ...q.air, ...(fire ? {} : { vapour: 1 }) } }, { ...c, fade: 0 }); d.fire = d.fire || fire; d.fog = d.fog || !fire; }   // also where nothing of it lay in the picture: never a second try
-    return left();
+    if (!d.smoke) { smoke(); d.smoke = true; return left(); }
+    const fire = !d.fire, was = [this.elv, this.ship.lv, this.boost.lv]; this.elv = {};   // so small a picture must not change how finely the real one is drawn
+    this.draw(who, S, { ...q, eng: fire ? q.eng.map(e => ({ ...e, thr: 1 })) : q.eng, air: fire ? q.air : { ...q.air, vapour: 1 } }, { ...c, fade: 0, vp: [c.vp[0], c.vp[1], 24, 24] });
+    [this.elv, this.ship.lv, this.boost.lv] = was; d[fire ? 'fire' : 'fog'] = true; return left();   // done even if nothing of it lay in the picture: never a second try
   }
   /** which pictures of a craft to hold: new until it has flown, flown after that, both while one turns into the other; full size only when close, on a computer, and given back when it is far again */
   pics(who, wear, dist) {

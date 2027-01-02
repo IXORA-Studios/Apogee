@@ -743,8 +743,8 @@ export class CloseView {
       const ns = this.near, Q = ns && !ns.bad ? partsAt(this.api.launch(), F.c, F) : null, real = md === 1 || inSp, vp = this.vpR || [0, 0, this.cv.width, this.cv.height];
       if (Q && Q.ship && this.fadeS > .01) ns.pics('ship', Q.ship.wear, dist(F.ship.p) / M - 26); if (Q && Q.boost && this.fadeB > .01) ns.pics('boost', Q.boost.wear, dist(F.boost.p) / M - 36);
       const stage = (who, S, a, rg) => { if (a < .01 || this.occl(v, S.p)) return; if (!rg) gl.clear(gl.DEPTH_BUFFER_BIT); const r = rg || own(S.p), c = { eye: v.eye, VP: r.m, n: r.n, f: r.f, vp, fade: a, sun, up: nrm(S.p), studio: real ? 0 : md === 2 ? .82 : 1, paper: so.paper && !inSp, view: { x: v.xA, y: v.yA, z: v.zA }, t: F.c, floor: F.pad && near(S.p, F.pad.p) ? -dot(sub(S.p, F.pad.p), F.pad.Y) / M : -1e6, scissor: !!this.vpR }; ns.draw(who, S, Q[who], c);
-        // once the craft is reached: fire, fog and smoke are prepared unseen, or the first picture of each would take too long
-        if (!this.fl && who === (Q.boost ? 'boost' : 'ship') && ns.warm(who, S, Q[who], c, () => smoke([[0, 0, 0, 1, 0, 0]], S.p, S, r, null, [], true))) this.dirty = true;
+        // once the craft is reached, all that the flight needs later is prepared unseen, one thing a picture: the trail, smoke, fire, fog. Or the first picture of each would take too long
+        if (!this.fl && !this.vpR && who === (Q.boost ? 'boost' : 'ship') && (this.trailsIn() || ns.warm(who, S, Q[who], c, () => smoke([[0, 0, 0, 1, 0, 0]], S.p, S, r, null, [], true)))) this.dirty = true;
         gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); };
       const smoke = (rows, p, fr, rg, ground, fires, white, split) => { if (!rows.length) return; const e2 = this.env(md, p, sun), lit = white || md === 0 ? (real ? e2[3].map(x => Math.min(1, x * .96)) : [.985, .98, .965]) : md === 2 ? [.62, .64, .655] : e2[3].map(x => x * .92), shade = white ? lit.map(x => x * .74) : real ? lit.map((x, i) => x * .46 + e2[0][i] * .28) : lit.map(x => x * (md === 0 ? .70 : .46)); ns.smoke.draw(rows, { ...fr, p: sub(p, v.eye) }, M, rg.w, { x: v.xA, y: v.yA, z: v.zA }, { sun: real ? sun : Ls, lit, shade, up: nrm(p) }, ground, fires, split); };
       if (padOn && this.sb && this.sb.ready) {
@@ -784,11 +784,13 @@ export class CloseView {
         this.drawSat(S.gen + ':d', S, a, PS, v, { L: md === 1 ? sun : Ls, env: this.env(md, S.p, sun), md }); this.satA = a; } else this.satA = 0; } else this.satA = 0; }
     gl.bindVertexArray(null); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
   }
+  /** makes the trail's drawing; true when it was not there yet */
+  trailsIn() { if (this.trails || this.trOff) return false; try { this.trails = new Trails(this.gl); } catch (e) { console.warn(e); this.trOff = true; } return true; }
   // the exhaust left in the air on the way up: a ribbon along the path flown while the booster burned, thinning with
   // height and spreading with age; drawn in the planet's depth so hills and the limb hide it
   trail(v, F, md, sun) {
     const P = F.P, tSep = F.tSep ?? P.tEnd, t1 = Math.min(F.t, tSep), t0 = Math.max(0, F.t - 300); if (t1 <= t0 + .5) return;
-    if (!this.trails && !this.trOff) { try { this.trails = new Trails(this.gl); } catch (e) { console.warn(e); this.trOff = true; } } if (!this.trails) return;
+    this.trailsIn(); if (!this.trails) return;
     const pts = [], n = 72;
     for (let i = 0; i < n; i++) {
       const ts = t1 - (t1 - t0) * Math.pow(i / (n - 1), 1.6), age = F.t - ts, a = P.at(ts), h = a.h, wM = 9 + 16 * Math.sqrt(Math.max(0, age)) + h * 2;
