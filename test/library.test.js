@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { library } from '../src/explore/halls/library.js';
-import { nature, people, LONG } from '../src/explore/halls/nature.js';
+import { nature, people, endShows, LONG } from '../src/explore/halls/nature.js';
 import { isKnown, sizeOf, specFor, silhouetteFor, DRAWN } from '../src/silhouettes/index.js';
 import { SIZE } from '../src/silhouettes/sizes.js';
 import { outlineOf } from '../src/launch/ring/order.js';
@@ -99,4 +99,10 @@ describe('what stands along the walls', () => {
   });
   it('trees stay rare, and it is the same hall every time', () => { let last = -9; rows.forEach((r, j) => { if (r.some(q => pieces[q.i].tree)) { expect(j - last).toBeGreaterThan(2); last = j; } }); const b = nature(pieces, 3); expect(b(150)).toEqual(rows[150]); });
   it('people keep to the walkway', () => { for (let k = 0; k < 200; k++) for (const [x] of people(k, 5)) expect(Math.abs(x)).toBeLessThanOrEqual(4.4); });
+});
+
+describe('the end of the walls at the first stop', () => {
+  it('shows behind a rocket as tall as Starship in every window but a narrow one, so the stop moves a stretch further in', () => { for (const [w, h] of [[2546, 1434], [2536, 1427], [1280, 800], [1180, 900], [1000, 800]]) expect(endShows(172, w / h)).toBe(true); expect(endShows(172, 768 / 1024)).toBe(false); });
+  it('does not show at any other first stop in an ordinary window, which stays as it was', () => { for (const back of [122, 138, 150]) for (const [w, h] of [[2546, 1434], [1920, 1080], [1280, 800], [768, 1024]]) expect(endShows(back, w / h)).toBe(false); });
+  it('shows at each of them in a very wide window', () => { for (const back of [138, 150]) expect(endShows(back, 3440 / 1300)).toBe(true); });
 });
