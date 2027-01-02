@@ -66,7 +66,7 @@ export class NearStage {
     this.samples = Math.min(opt.small ? 2 : 4, gl.getParameter(gl.MAX_SAMPLES)); this.RT = new Map(); this.q = opt.lite ? 3 : opt.small ? 1 : 0; this.avg = 16; this.hold = 0;
     // where the engines sit: the ship's as its file says, the booster's from the layout table
     this.set = { boost: ENGINES.superHeavy.rings.flatMap((r, k) => Array.from({ length: r.n }, (_, i) => { const a = r.a + i * 2 * Math.PI / r.n; return { k: 'sea_level', x: Math.cos(a) * r.r, z: Math.sin(a) * r.r, y: [0, .3, .5][k], turn: -a + [0, 1.2, 2.3][k], ring: k }; })) };
-    this.start();
+    this.done = { fire: false, fog: false, smoke: false }; this.start();
   }
   async start() {
     const gl = this.gl, b = this.o.base, wake = () => !this.gone && this.o.wake();
@@ -83,6 +83,17 @@ export class NearStage {
   compiled() { return new Promise(res => { const f = () => { if (this.gone || this.progs.every(p => p.ok())) res(); else setTimeout(f, 40); }; f(); }); }
   /** can this craft be drawn here now? Until then the code-built one stands in */
   ready(who) { return !this.bad && !!this.engOk && (who === 'boost' || !!(this.shipIn && this.ship.ok)); }
+  /**
+   * The first fire, fog and smoke would each cost a longer picture, as the graphics chip prepares them only when they are first drawn. So
+   * each is drawn once beforehand and fully transparent, one a picture, after the craft has been reached. True while something is left.
+   * `who`, `S`, `q` and `c` as for draw(); smoke(): draws one cloud nobody can see
+   */
+  warm(who, S, q, c, smoke) {
+    const d = this.done, left = () => !(d.fire && d.fog && d.smoke); if (!left() || this.bad || !this.shipIn || !this.boostIn || !this.ship.ok || !this.boost.ok) return false;
+    if (!d.smoke) { smoke(); d.smoke = true; }
+    else { const fire = !d.fire; this.draw(who, S, { ...q, eng: fire ? q.eng.map(e => ({ ...e, thr: 1 })) : q.eng, air: { ...q.air, ...(fire ? {} : { vapour: 1 }) } }, { ...c, fade: 0 }); d.fire = d.fire || fire; d.fog = d.fog || !fire; }   // also where nothing of it lay in the picture: never a second try
+    return left();
+  }
   /** which pictures of a craft to hold: new until it has flown, flown after that, both while one turns into the other; full size only when close, on a computer, and given back when it is far again */
   pics(who, wear, dist) {
     const ship = who === 'ship'; if (this.bad || !(ship ? this.shipIn : this.boostIn)) return; const s = ship ? this.ship : this.boost, b = this.o.base, done = () => { this.o.wake(); }, fail = e => { console.warn(e); if (!s.ok) { if (ship) this.bad = true; else this.boostIn = false; } }, need = wear < .001 ? ['new'] : wear > .999 ? ['flown'] : ['new', 'flown'], big = !this.o.small && dist < 220, far = dist > 450;
@@ -113,6 +124,7 @@ export class NearStage {
     for (const k in KIND) this.eng.set(k, eng.filter(e => e.k === k)); const air = cl(q.air.p, 0, 1), lit = eng.some(e => e.thr > .015 || e.flare > .02), pl = plumeOf(eng, air), aw = this.air.room(who, q.air), fxOn = lit || !!aw, open = ship ? cl(1 - (q.fold[0] + q.fold[2]) / 175) : 1;
     // which part of the picture is needed at all
     const boxes = [[[-9, -1, -9], [9, H + 1, 9]]]; if (pl) boxes.push([pl.min, pl.max]); if (lit) boxes.push([[-7, -38, -7], [7, 0, 7]]); if (aw) boxes.push([aw.min, aw.max]); const R = this.rect(boxes, VP, t, fxOn ? 26 + 100 * sc : 6); if (!R) return;
+    if (lit) this.done.fire = true; if (aw) this.done.fog = true;
     // the light
     const e = c.studio ? { z: [.62, .62, .61], h: [.5, .5, .49], g: [.30, .29, .275], s: [2.1, 2.06, 1.98].map(x => x * c.studio), dip: 0, night: 0 } : daylight(q.air.h, V.dot(c.sun, c.up)), W = c.view, sunW = c.studio ? V.nrm(V.add(V.add(V.mul(W.x, -.50), V.mul(W.y, .62)), V.mul(W.z, .60))) : V.nrm(V.add(V.mul(c.sun, 1 - e.night), V.mul(V.nrm(V.add(V.add(V.mul(W.x, -.62), V.mul(W.y, .70)), V.mul(W.z, .35))), e.night))), sun = L(sunW), upL = L(c.studio ? V.nrm(V.add(V.mul(W.y, .8), V.mul(c.up, .35))) : c.up), rim = L(V.nrm(V.add(V.add(V.mul(W.x, .86), V.mul(W.y, .10)), V.mul(W.z, -.5))));
     if (e.night > 0) { const k = e.night, pad = Math.exp(-q.air.h / .7), m = [mix(1.25, 5.2, pad), mix(1.42, 4.9, pad), mix(1.75, 4.4, pad)]; e.s = e.s.map((x, i) => x + m[i] * k); e.z = e.z.map((x, i) => x + (.045 + .16 * pad) * k * (1 + i * .2)); e.h = e.h.map((x, i) => x + (.17 + .42 * pad) * k * (1 + i * .15)); e.g = e.g.map(x => x + (.06 + .16 * pad) * k); }   // in the Earth's shadow a cool, weak light from the upper left, or nothing would be seen; at the pad the floodlights

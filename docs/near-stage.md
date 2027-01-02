@@ -17,6 +17,7 @@ Rules:
 - **It is an estimate, never telemetry.** SpaceX does not publish what engines, flaps and fins do. The movements are what the published plan would ask for, checked against the webcast of Flight 16. Don't label them as real or live.
 - **Until the models have arrived, or if they can't be loaded, the simple ship is drawn** (`vehicle.js`, `plume.js`).
 - Small pictures come first; the full ones only on computers, and only when the camera is close. The models are fetched when a craft is first near, never at the start of the app.
+- A graphics chip prepares an effect only when it is first drawn, which takes time. So once a craft is reached, fire, fog and smoke are each drawn once fully transparent (`warm` in `stage.js`), one a picture. A new effect belongs in there too.
 - The ship's file format is described in its `ship.mesh.json`: parts with pivots and axes, three levels of detail. The finished Super Heavy uses the same format.
 
 ## How the flight itself is worked out
