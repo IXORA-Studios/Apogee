@@ -12,12 +12,12 @@ const VS = PLACE + `
 out vec3 vW, vN, vL; out vec4 vT; out vec2 vU; out float vI; flat out vec2 vS;
 void main(){ vec3 l = mix(uLo, uHi, aP.xyz); mat3 R = pose(); vL = l; vW = place(l, R); vN = R*oct(aN); float fl = floor(aP.w*65535./16384. + .5); vI = mod(fl, 2.); vT = vec4(R*oct(aT), fl >= 2. ? 1. : -1.); vU = aU; vS = vec2(iB.z, fract(iB.w)/.98); gl_Position = uVP*vec4(vW, 1.); }`;
 export const LIGHT = ENV + `
-uniform vec3 uCam; uniform sampler2DShadow uShadow; uniform mat4 uSVP; uniform float uSTexel, uAir;
+uniform vec3 uCam; uniform sampler2DShadow uShadow; uniform mat4 uSVP; uniform vec2 uOrg; uniform float uSTexel, uAir;   // uOrg: where in the picture the target begins
 uniform vec4 uFl[4]; uniform vec3 uFlC;   // the flames as light: place and strength
 const float PI = 3.14159265;
 float gap = .0009;   // how far off a surface its shadow is looked up
 float shade(vec3 w, vec3 n){ vec4 s = uSVP*vec4(w + n*.02, 1.); vec3 q = s.xyz*.5 + .5; if (any(lessThan(q.xy, vec2(0.))) || any(greaterThan(q, vec3(1.)))) return 1.; float a = 0.;
-  float g = fract(52.98*fract(dot(gl_FragCoord.xy, vec2(.0671, .00584))))*6.283; mat2 r = mat2(cos(g), sin(g), -sin(g), cos(g));
+  float g = fract(52.98*fract(dot(gl_FragCoord.xy + uOrg, vec2(.0671, .00584))))*6.283; mat2 r = mat2(cos(g), sin(g), -sin(g), cos(g));
   const vec2 P[6] = vec2[6](vec2(.3, .1), vec2(-.45, .5), vec2(-.2, -.75), vec2(.85, -.35), vec2(.55, .8), vec2(-.95, -.1));
   for (int i = 0; i < 6; i++) a += texture(uShadow, vec3(q.xy + r*P[i]*uSTexel*1.7, q.z - gap)); return a/6.; }
 vec2 brdf(float r, float nv){ vec4 c = r*vec4(-1., -.0275, -.572, .022) + vec4(1., .0425, 1.04, -.04); float a = min(c.x*c.x, exp2(-9.28*nv))*c.x + c.y; return vec2(-1.04, 1.04)*a + c.zw; }

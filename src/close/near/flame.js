@@ -4,8 +4,8 @@
 // Both stop at whatever stands in front of them (they read the depth picture). They only depend on what the engines do now.
 import { program } from './gl.js';
 export const COMMON = `
-uniform sampler2D uDepth; uniform mat4 uIVP; uniform vec3 uCam; uniform float uAirP, uTime, uSteps; uniform vec2 uRes; uniform sampler3D uNoise; uniform vec4 uJit; uniform float uFloor;   // uFloor: how high the ground is here
-float reach(vec3 rd){ vec2 q = gl_FragCoord.xy/uRes; float z = texture(uDepth, q).r; if (z >= 1.) return 1e6; vec4 p = uIVP*vec4(vec3(q, z)*2. - 1., 1.); return dot(p.xyz/p.w - uCam, rd); }
+uniform sampler2D uDepth; uniform mat4 uIVP; uniform vec3 uCam; uniform float uAirP, uTime, uSteps; uniform vec2 uRes; uniform sampler3D uNoise; uniform vec4 uJit, uMap; uniform vec2 uOrg; uniform float uFloor;   // uFloor: how high the ground is here. The target holds the part of the picture that begins at uOrg; uMap finds a place of the picture in the depth
+float reach(vec3 rd){ vec2 q = (gl_FragCoord.xy + uOrg)/uRes; float z = texture(uDepth, q*uMap.xy + uMap.zw).r; if (z >= 1.) return 1e6; vec4 p = uIVP*vec4(vec3(q, z)*2. - 1., 1.); return dot(p.xyz/p.w - uCam, rd); }
 float ign(vec2 p){ return fract(52.9829189*fract(dot(p, vec2(.06711056, .00583715)))); }`;
 const JVS = `
 in vec3 aP; in vec4 iA, iB; uniform mat4 uVP; uniform float uPivot, uR, uAirP, uLen, uThroat; out vec3 vL; flat out vec3 vO, vX, vY, vZ; flat out vec3 vT; flat out vec4 vG;
@@ -28,7 +28,7 @@ void main(){
   float t0 = 0., t1 = 1e5; vec2 sl = vec2((uThroat - ro.y)/rd.y, (-len - ro.y)/rd.y); t0 = max(t0, min(sl.x, sl.y)); t1 = min(t1, max(sl.x, sl.y));
   if (a > 1e-5) { if (ds <= 0.) discard; float s = sqrt(ds); t0 = max(t0, (-b - s)/a); t1 = min(t1, (-b + s)/a); }
   t1 = min(t1, reach(rdw)); if (t1 <= t0) discard;
-  float N = uSteps, dt = (t1 - t0)/N, j = fract(ign(gl_FragCoord.xy) + uJit.x); vec3 acc = vec3(0.); float cov = 0.;
+  float N = uSteps, dt = (t1 - t0)/N, j = fract(ign(gl_FragCoord.xy + uOrg) + uJit.x); vec3 acc = vec3(0.); float cov = 0.;
   float cell = min(k, 9.), over = clamp(k - 1., -.5, 3.), dia = smoothstep(.004, .06, air)*(1. - .55*smoothstep(3., 40., k));
   for (float i = 0.; i < 24.; i++) { if (i >= N) break;
     vec3 p = ro + rd*(t0 + (i + j)*dt); float z = -p.y, r = length(p.xz);
@@ -61,7 +61,7 @@ in vec3 vW; out vec4 o; uniform vec3 uMin, uMax, uAx; uniform vec4 uC; // uC: ri
 uniform float uTop;
 void main(){
   vec3 rd = normalize(vW - uCam), iv = 1./rd, a = (uMin - uCam)*iv, b = (uMax - uCam)*iv, lo = min(a, b), hi = max(a, b); float t0 = max(max(lo.x, lo.y), max(lo.z, 0.)), t1 = min(min(min(hi.x, hi.y), hi.z), reach(rd)); if (t1 <= t0) discard;
-  float N = uSteps, dt = (t1 - t0)/N, j = fract(ign(gl_FragCoord.xy + 7.) + uJit.y), air = uAirP; vec3 acc = vec3(0.); float cov = 0.;
+  float N = uSteps, dt = (t1 - t0)/N, j = fract(ign(gl_FragCoord.xy + uOrg + 7.) + uJit.y), air = uAirP; vec3 acc = vec3(0.); float cov = 0.;
   for (float i = 0.; i < 32.; i++) { if (i >= N) break;
     vec3 p = uCam + rd*(t0 + (i + j)*dt); float z = uTop - p.y; if (z < 0. || p.y < uFloor) continue; vec2 c = p.xz - uAx.xz*z; float r = length(c), Rz = uC.x*(1. - .22*air*smoothstep(0., 18., z)) + z*uC.w, q = r/Rz; if (q > 1.5) continue;
     float big = texture(uNoise, vec3(p.x*.050, z*.017 - uTime*.72, p.z*.050)).r, mid = texture(uNoise, vec3(p.x*.16, z*.050 - uTime*1.75, p.z*.16)).r, grow = smoothstep(-4., 34., z)*air;
@@ -83,10 +83,10 @@ export class Flame {
   /** the unit box, for a program that marches through one */
   box(prog) { const gl = this.gl, v = gl.createVertexArray(); gl.bindVertexArray(v); gl.bindBuffer(gl.ARRAY_BUFFER, this.cb); const l = gl.getAttribLocation(prog.p, 'aP'); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 3, gl.FLOAT, false, 0, 0); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.ib); gl.bindVertexArray(null); return v; }
   vao(name) { if (this.jv[name]) return this.jv[name]; const gl = this.gl, v = gl.createVertexArray(); gl.bindVertexArray(v); gl.bindBuffer(gl.ARRAY_BUFFER, this.cb); let l = gl.getAttribLocation(this.j.p, 'aP'); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 3, gl.FLOAT, false, 0, 0); gl.bindBuffer(gl.ARRAY_BUFFER, this.eng.k[name].inst); for (const [n, o] of [['iA', 0], ['iB', 16]]) { l = gl.getAttribLocation(this.j.p, n); if (l >= 0) { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 4, gl.FLOAT, false, 32, o); gl.vertexAttribDivisor(l, 1); } } gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.ib); gl.bindVertexArray(null); return this.jv[name] = v; }
-  /** f: { VP, IVP, cam, depth, res, air, t, noise, steps, jit, floor }; kinds: [{ name, R, throat, len, pivot }]; pl: the shared plume or null */
+  /** f: { VP, IVP, cam, depth, res, org, map, air, t, noise, steps, jit, floor }; kinds: [{ name, R, throat, len, pivot }]; pl: the shared plume or null */
   draw(f, kinds, pl) {
     const gl = this.gl; gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT);
-    const com = (u, s) => { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, f.depth); gl.uniform1i(u.uDepth, 0); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_3D, f.noise); gl.uniform1i(u.uNoise, 1); gl.uniformMatrix4fv(u.uVP, false, f.VP); gl.uniformMatrix4fv(u.uIVP, false, f.IVP); gl.uniform3fv(u.uCam, f.cam); gl.uniform1f(u.uAirP, f.air); gl.uniform1f(u.uTime, f.t); gl.uniform1f(u.uSteps, s); gl.uniform2fv(u.uRes, f.res); gl.uniform4fv(u.uJit, f.jit); gl.uniform1f(u.uFloor, f.floor); };
+    const com = (u, s) => { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, f.depth); gl.uniform1i(u.uDepth, 0); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_3D, f.noise); gl.uniform1i(u.uNoise, 1); gl.uniformMatrix4fv(u.uVP, false, f.VP); gl.uniformMatrix4fv(u.uIVP, false, f.IVP); gl.uniform3fv(u.uCam, f.cam); gl.uniform1f(u.uAirP, f.air); gl.uniform1f(u.uTime, f.t); gl.uniform1f(u.uSteps, s); gl.uniform2fv(u.uRes, f.res); gl.uniform4fv(u.uJit, f.jit); gl.uniform2fv(u.uOrg, f.org); gl.uniform4fv(u.uMap, f.map); gl.uniform1f(u.uFloor, f.floor); };
     if (pl) { const u = this.p.use(); com(u, f.steps.plume); gl.uniform3fv(u.uMin, pl.min); gl.uniform3fv(u.uMax, pl.max); gl.uniform3fv(u.uAx, pl.ax); gl.uniform4fv(u.uC, pl.c); gl.uniform1f(u.uTop, pl.top); gl.bindVertexArray(this.pv = this.pv || this.box(this.p)); gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_BYTE, 0); }
     for (const k of kinds) { const m = this.eng.k[k.name]; if (!m || !m.n) continue; const u = this.j.use(); com(u, f.steps.jet); gl.uniform1f(u.uPivot, k.pivot); gl.uniform1f(u.uR, k.R); gl.uniform1f(u.uThroat, k.throat); gl.uniform1f(u.uLen, k.len); gl.uniform1f(u.uOne, k.gain); gl.bindVertexArray(this.vao(k.name)); gl.drawElementsInstanced(gl.TRIANGLES, 36, gl.UNSIGNED_BYTE, 0, m.n); }
     gl.bindVertexArray(null); gl.disable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.disable(gl.BLEND); gl.depthMask(true); gl.enable(gl.DEPTH_TEST);
