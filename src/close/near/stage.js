@@ -70,7 +70,7 @@ export class NearStage {
     this.samples = Math.min(opt.small ? 2 : 4, gl.getParameter(gl.MAX_SAMPLES)); this.q = opt.lite ? 3 : opt.small ? 1 : 0; this.avg = 16; this.hold = 0;
     // where the engines sit: the ship's as its file says, the booster's from the layout table
     this.set = { boost: ENGINES.superHeavy.rings.flatMap((r, k) => Array.from({ length: r.n }, (_, i) => { const a = r.a + i * 2 * Math.PI / r.n; return { k: 'sea_level', x: Math.cos(a) * r.r, z: Math.sin(a) * r.r, y: [0, .3, .5][k], turn: -a + [0, 1.2, 2.3][k], ring: k }; })) };
-    this.start();
+    this.done = { fire: false, fog: false, smoke: false }; this.start();
   }
   async start() {
     const gl = this.gl, b = this.o.base, wake = () => !this.gone && this.o.wake();
@@ -87,6 +87,18 @@ export class NearStage {
   compiled() { return new Promise(res => { const f = () => { if (this.gone || this.progs.every(p => p.ok())) res(); else setTimeout(f, 40); }; f(); }); }
   /** can this craft be drawn here now? Until then the code-built one stands in */
   ready(who) { return !this.bad && !!this.engOk && (who === 'boost' || !!(this.shipIn && this.ship.ok)); }
+  /**
+   * The graphics chip prepares fire, fog and smoke only when they are first drawn, and that picture takes longer. So each is drawn once
+   * beforehand, a few points large and fully transparent, one a picture, once the craft has been reached. True while something is left.
+   * `who`, `S`, `q` and `c` as for draw(); smoke(): draws one cloud nobody can see
+   */
+  warm(who, S, q, c, smoke) {
+    const d = this.done, left = () => !(d.fire && d.fog && d.smoke); if (!left() || this.bad || !this.shipIn || !this.boostIn || !this.ship.ok || !this.boost.ok) return false;
+    if (!d.smoke) { smoke(); d.smoke = true; return left(); }
+    const fire = !d.fire, was = [this.elv, this.ship.lv, this.boost.lv]; this.elv = {};   // so small a picture must not change how finely the real one is drawn
+    this.draw(who, S, { ...q, eng: fire ? q.eng.map(e => ({ ...e, thr: 1 })) : q.eng, air: fire ? q.air : { ...q.air, vapour: 1 } }, { ...c, fade: 0, vp: [c.vp[0], c.vp[1], 24, 24] });
+    [this.elv, this.ship.lv, this.boost.lv] = was; d[fire ? 'fire' : 'fog'] = true; return left();   // done even if nothing of it lay in the picture: never a second try
+  }
   /** which pictures of a craft to hold: new until it has flown, flown after that, both while one turns into the other; full size only when close, on a computer, and given back when it is far again */
   pics(who, wear, dist) {
     const ship = who === 'ship'; if (this.bad || !(ship ? this.shipIn : this.boostIn)) return; const s = ship ? this.ship : this.boost, b = this.o.base, done = () => { this.o.wake(); }, fail = e => { console.warn(e); if (!s.ok) { if (ship) this.bad = true; else this.boostIn = false; } }, need = wear < .001 ? ['new'] : wear > .999 ? ['flown'] : ['new', 'flown'], big = !this.o.small && dist < 220, far = dist > 450;
@@ -132,6 +144,7 @@ export class NearStage {
     if (q.air.plasma > .01) { const pc = plasmaColour(q.air.h); lc = pc[0].map((x, i) => mix(x, pc[1][i], .55)); const w = q.air.plasma * 7; [7, 20, 33, 46].forEach((y, i) => lights.set([0, y + q.air.flow[1] * -3, -9.5, w], i * 4)); }
     else if (big || act.length > 4) { const share = eng.reduce((s, g) => s + g.thr, 0) / eng.length; [[0, 0], [-2.6, 2], [2.6, 2], [0, -3]].forEach(([x, z], i) => lights.set([x, -2.2, z, share * (big ? 60 : 22)], i * 4)); }
     else act.slice(0, 4).forEach((g, i) => lights.set([g.x + g.tx * 2, g.y - 1.7, g.z + g.tz * 2, g.thr * 7 * (.35 + .65 * air)], i * 4));
+    if (lit) this.done.fire = true; if (aw) this.done.fog = true;
     // the parts
     const fin = ship ? this.ship : this.boostIn && this.boost.ok ? this.boost : null, ord = ship ? this.order : this.border, lod = fin ? fin.level(px / dist) : 0, turns = fin && Object.fromEntries(ship ? FLAPS.map((n, i) => [n, q.fold[i] * Math.PI / 180]) : q.fins.map((a, i) => [GRID[i], a]));
     const P = fin ? fin.places(turns, ship ? q.door : 0, ord.map((_, n) => eng[ord.indexOf(n)])) : [['booster', ONE], ...FINS.map((d, i) => ['fin' + i, q.fins[i] ? M.turn([0, finY, 0], around(d), q.fins[i]) : ONE])];
