@@ -39,10 +39,10 @@ void main(){
   o = vec4(acc, 1. - exp(-cov)); if (o.a < .002 && max(acc.r, acc.b) < .002) discard;
 }`;
 /** the mean over a 4 by 4 square, one direction at a time (a half, three whole and a half point: any four in a row weigh the same), kept to points at the same depth */
-export const SOFT = `in vec2 vQ; out vec4 o; uniform sampler2D uS, uDepth; uniform vec2 uD, uNF;
+export const SOFT = `in vec2 vQ; out vec4 o; uniform sampler2D uS, uDepth; uniform vec2 uD, uNF; uniform vec4 uMap;   // uMap: from a place in the picture to one in the depth
 float lin(float z){ return uNF.x*uNF.y/(uNF.y - z*(uNF.y - uNF.x)); }
-void main(){ float z = lin(texture(uDepth, vQ).r), W = 0.; vec4 c = vec4(0.);
-  for (int i = -2; i <= 2; i++) { vec2 q = vQ + uD*float(i); float e = (lin(texture(uDepth, q).r) - z)/2.2, w = (abs(i) == 2 ? .5 : 1.)/(1. + e*e) + 1e-4; c += textureLod(uS, q, 0.)*w; W += w; }
+void main(){ float z = lin(texture(uDepth, vQ*uMap.xy + uMap.zw).r), W = 0.; vec4 c = vec4(0.);
+  for (int i = -2; i <= 2; i++) { vec2 q = vQ + uD*float(i); float e = (lin(texture(uDepth, q*uMap.xy + uMap.zw).r) - z)/2.2, w = (abs(i) == 2 ? .5 : 1.)/(1. + e*e) + 1e-4; c += textureLod(uS, q, 0.)*w; W += w; }
   o = c/W; }`;
 const mix = (a, b, k) => a.map((x, i) => x + (b[i] - x) * k), ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** the plasma's three colours at `h` km: the layer, the trail, the hot threads */
@@ -61,7 +61,7 @@ export class Air {
   draw(f, who, a, open, fog) {
     const r = this.room(who, a); if (!r) return; const gl = this.gl, u = this.p.use(), H = who === 'ship' ? 52.1 : 71, c = plasmaColour(a.h);
     gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, f.depth); gl.uniform1i(u.uDepth, 0); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_3D, f.noise); gl.uniform1i(u.uNoise, 1); gl.uniformMatrix4fv(u.uVP, false, f.VP); gl.uniformMatrix4fv(u.uIVP, false, f.IVP); gl.uniform3fv(u.uCam, f.cam); gl.uniform1f(u.uTime, f.t); gl.uniform1f(u.uSteps, f.steps.air); gl.uniform2fv(u.uRes, f.res); gl.uniform4fv(u.uJit, f.jit);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, f.depth); gl.uniform1i(u.uDepth, 0); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_3D, f.noise); gl.uniform1i(u.uNoise, 1); gl.uniformMatrix4fv(u.uVP, false, f.VP); gl.uniformMatrix4fv(u.uIVP, false, f.IVP); gl.uniform3fv(u.uCam, f.cam); gl.uniform1f(u.uTime, f.t); gl.uniform1f(u.uSteps, f.steps.air); gl.uniform2fv(u.uRes, f.res); gl.uniform4fv(u.uJit, f.jit); gl.uniform4fv(u.uMap, f.map);
     gl.uniform3fv(u.uMin, r.min); gl.uniform3fv(u.uMax, r.max); gl.uniform3fv(u.uFlow, a.flow); gl.uniform3fv(u.uC1, c[0]); gl.uniform3fv(u.uC2, c[1]); gl.uniform3fv(u.uC3, c[2]); gl.uniform3fv(u.uFog, fog); gl.uniform4f(u.uA, a.plasma, a.vapour, H, open); gl.uniform1f(u.uShip, who === 'ship' ? 1 : 0);
     gl.bindVertexArray(this.vao = this.vao || this.flame.box(this.p)); gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_BYTE, 0); gl.bindVertexArray(null); gl.disable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.disable(gl.BLEND); gl.depthMask(true); gl.enable(gl.DEPTH_TEST);
   }
