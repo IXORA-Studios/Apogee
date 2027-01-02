@@ -124,7 +124,6 @@ export class NearStage {
     for (const k in KIND) this.eng.set(k, eng.filter(e => e.k === k)); const air = cl(q.air.p, 0, 1), lit = eng.some(e => e.thr > .015 || e.flare > .02), pl = plumeOf(eng, air), aw = this.air.room(who, q.air), fxOn = lit || !!aw, open = ship ? cl(1 - (q.fold[0] + q.fold[2]) / 175) : 1;
     // which part of the picture is needed at all
     const boxes = [[[-9, -1, -9], [9, H + 1, 9]]]; if (pl) boxes.push([pl.min, pl.max]); if (lit) boxes.push([[-7, -38, -7], [7, 0, 7]]); if (aw) boxes.push([aw.min, aw.max]); const R = this.rect(boxes, VP, t, fxOn ? 26 + 100 * sc : 6); if (!R) return;
-    if (lit) this.done.fire = true; if (aw) this.done.fog = true;
     // the light
     const e = c.studio ? { z: [.62, .62, .61], h: [.5, .5, .49], g: [.30, .29, .275], s: [2.1, 2.06, 1.98].map(x => x * c.studio), dip: 0, night: 0 } : daylight(q.air.h, V.dot(c.sun, c.up)), W = c.view, sunW = c.studio ? V.nrm(V.add(V.add(V.mul(W.x, -.50), V.mul(W.y, .62)), V.mul(W.z, .60))) : V.nrm(V.add(V.mul(c.sun, 1 - e.night), V.mul(V.nrm(V.add(V.add(V.mul(W.x, -.62), V.mul(W.y, .70)), V.mul(W.z, .35))), e.night))), sun = L(sunW), upL = L(c.studio ? V.nrm(V.add(V.mul(W.y, .8), V.mul(c.up, .35))) : c.up), rim = L(V.nrm(V.add(V.add(V.mul(W.x, .86), V.mul(W.y, .10)), V.mul(W.z, -.5))));
     if (e.night > 0) { const k = e.night, pad = Math.exp(-q.air.h / .7), m = [mix(1.25, 5.2, pad), mix(1.42, 4.9, pad), mix(1.75, 4.4, pad)]; e.s = e.s.map((x, i) => x + m[i] * k); e.z = e.z.map((x, i) => x + (.045 + .16 * pad) * k * (1 + i * .2)); e.h = e.h.map((x, i) => x + (.17 + .42 * pad) * k * (1 + i * .15)); e.g = e.g.map(x => x + (.06 + .16 * pad) * k); }   // in the Earth's shadow a cool, weak light from the upper left, or nothing would be seen; at the pad the floodlights
@@ -132,6 +131,7 @@ export class NearStage {
     if (q.air.plasma > .01) { const pc = plasmaColour(q.air.h); lc = pc[0].map((x, i) => mix(x, pc[1][i], .55)); const w = q.air.plasma * 7; [7, 20, 33, 46].forEach((y, i) => lights.set([0, y + q.air.flow[1] * -3, -9.5, w], i * 4)); }
     else if (big || act.length > 4) { const share = eng.reduce((s, g) => s + g.thr, 0) / eng.length; [[0, 0], [-2.6, 2], [2.6, 2], [0, -3]].forEach(([x, z], i) => lights.set([x, -2.2, z, share * (big ? 60 : 22)], i * 4)); }
     else act.slice(0, 4).forEach((g, i) => lights.set([g.x + g.tx * 2, g.y - 1.7, g.z + g.tz * 2, g.thr * 7 * (.35 + .65 * air)], i * 4));
+    if (lit) this.done.fire = true; if (aw) this.done.fog = true;
     // the parts
     const fin = ship ? this.ship : this.boostIn && this.boost.ok ? this.boost : null, ord = ship ? this.order : this.border, lod = fin ? fin.level(px / dist) : 0, turns = fin && Object.fromEntries(ship ? FLAPS.map((n, i) => [n, q.fold[i] * Math.PI / 180]) : q.fins.map((a, i) => [GRID[i], a]));
     const P = fin ? fin.places(turns, ship ? q.door : 0, ord.map((_, n) => eng[ord.indexOf(n)])) : [['booster', ONE], ...FINS.map((d, i) => ['fin' + i, q.fins[i] ? M.turn([0, finY, 0], around(d), q.fins[i]) : ONE])];
