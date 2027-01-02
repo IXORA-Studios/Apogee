@@ -68,7 +68,7 @@ export const COMPANIES = [
 // live stats (launches, successes, streak, landings) come from the data; which Launch Library names match each page is in links.js
 export const VEHICLES = [
   { id: 'starship', name: 'Starship', co: 'spacex', status: 'flying', group: 'Flying', role: 'Fully reusable super heavy-lift', reusable: true,
-    facts: [['Height', '≈ 123', 'm'], ['Engines', '33 + 6', 'Raptor'], ['First flight', '2023', ''], ['Catches', 'Booster', 'at the tower']],
+    facts: [['Height', '≈ 123', 'm'], ['Engines', '33 + 6', 'Raptor'], ['First flight', '2023', ''], ['Catches', 'Both halves', 'at the tower']],
     about: 'The largest rocket ever flown: Super Heavy booster and the Starship upper stage, both built to be caught and reflown. The ship carries Starlink V3 satellites and is the Artemis lunar lander.' },
   { id: 'falcon-9', name: 'Falcon 9', co: 'spacex', status: 'flying', group: 'Flying', role: 'Reusable medium-lift', reusable: true,
     facts: [['Height', '70', 'm'], ['To low orbit', '22.8', 't'], ['First flight', '2010', ''], ['Engines', '9 + 1', 'Merlin']],
@@ -143,7 +143,7 @@ export const STARSHIP_FLIGHTS = [
   ['SN5', '2020-08-04', 'ok'], ['SN6', '2020-09-03', 'ok'], ['SN8', '2020-12-09', 'part'], ['SN9', '2021-02-02', 'part'], ['SN10', '2021-03-03', 'ok'], ['SN11', '2021-03-30', 'fail'], ['SN15', '2021-05-05', 'ok'],
   ['IFT-1', '2023-04-20', 'fail'], ['IFT-2', '2023-11-18', 'part'], ['IFT-3', '2024-03-14', 'ok'], ['IFT-4', '2024-06-06', 'ok'], ['IFT-5', '2024-10-13', 'ok', 'First booster catch'], ['IFT-6', '2024-11-19', 'ok'],
   ['Flight 7', '2025-01-16', 'fail'], ['Flight 8', '2025-03-06', 'fail'], ['Flight 9', '2025-05-27', 'fail'], ['Flight 10', '2025-08-26', 'ok'], ['Flight 11', '2025-10-13', 'ok'], ['Flight 12', '2026-05-22', 'ok'], ['Flight 13', '2026-07-24', 'ok'],
-  ['Flight 14', '2026-09-28', 'ok', 'First orbit · 26 Starlink V3s'],
+  ['Flight 14', '2026-09-28', 'ok', 'First orbit · 26 Starlink V3s'], ['Flight 15', '2026-11-13', 'ok', 'First ship catch · booster lost at sea'], ['Flight 16', '2026-12-21', 'ok', 'Ship and booster both caught'],
 ];
 
 // ---------------------------------------------------------------- stations

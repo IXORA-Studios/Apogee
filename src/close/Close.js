@@ -717,7 +717,7 @@ export class CloseView {
     // the vehicles, each in its own depth range so they stay sharp up close; they fade in as the pearl fades out
     if (F) {
       const inSp = (this.spaceK || 0) > .5 && md === 0, env = this.env(inSp ? 2 : md, F.ship.p, sun), Lm = md === 1 || inSp ? sun : Ls;   // in dark space the steel is lit by the real Sun, whatever the globe is made of
-      this.fadeS = 1 - Math.min(1, Math.max(0, (Math.hypot(...sub(v.eye, F.ship.p)) * RE_KM - .9) / 3.2));
+      this.fadeS = (1 - Math.min(1, Math.max(0, (Math.hypot(...sub(v.eye, F.ship.p)) * RE_KM - .9) / 3.2))) * (F.ship.fade ?? 1);
       this.fadeB = F.boost ? (1 - Math.min(1, Math.max(0, (Math.hypot(...sub(v.eye, F.boost.p)) * RE_KM - 1.2) / 4))) * (F.boost.fade ?? 1) : 0;
       this.paths(v, F, mode); this.trail(v, F, md, sun);
       // one depth range, from `n` to `f` (in Earth radii): the matrix for the drawings in the world, and the same in metres for the near stage
@@ -874,7 +874,7 @@ export class CloseView {
     if (F.catchAt != null && F.boost && F.t > F.catchAt - 40 && F.t < F.catchAt + 12 && !(this.api.panel && this.api.panel())) this.catchCard(c, F, W, H, dark);   // in a replay, the panel shows the catch
     const S = p => (this.occl(v, p) ? null : this.proj(v, p)), green = dark ? 'rgba(143,247,191,' : 'rgba(21,122,71,';
     const pearl = (p, a) => { if (a < .02) return; const q = S(p); if (!q) return; c.globalAlpha = a; c.beginPath(); c.arc(q[0], q[1], 6, 0, Math.PI * 2); c.fillStyle = dark ? '#ece8df' : '#ffffff'; c.fill(); c.lineWidth = 1.5; c.strokeStyle = green + '1)'; c.stroke(); c.globalAlpha = 1; };
-    pearl(F.ship.p, 1 - this.fadeS); if (F.boost && !F.stacked) pearl(F.boost.p, (1 - this.fadeB) * (F.boost.fade ?? 1));
+    pearl(F.ship.p, (1 - this.fadeS) * (F.ship.fade ?? 1)); if (F.boost && !F.stacked) pearl(F.boost.p, (1 - this.fadeB) * (F.boost.fade ?? 1));
   }
   // the sky's names beside a craft; further out, the engraved chart (chart.js): Earth and the Moon, then the planets
   skyMarks(v, c, W, H, dark) {

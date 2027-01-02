@@ -49,3 +49,12 @@ The one IXORA mark on each hull is drawn by the shader, in dark ink on bare stee
 
 The pictures go from new to flown between the separation and the landing burn. Full-size pictures come under 220 m and are given back beyond 450 m.
 
+## Flights as they went (`src/launch/outcome.js`)
+
+Launch Library gives a flight's **plan** and a bare result. A replay drawn from the plan alone showed Flight 15's booster caught although it was lost at sea. So every integrated Starship flight has a record in `outcome.js`: the events as they came, how the booster and the ship each ended (caught, set down on the sea, hit the sea, lost), and one sentence that tells it. `asFlown(launch)` lays the record over the launch where the data comes in (`archive.js`, `sky/launches.ts`); the path, the near view, the drum, the panel and the texts all follow from that.
+
+- **After every Starship flight, add its record** (the key is the UTC date of liftoff). Until then the replay shows the plan, except that a booster whose landing is marked as failed is never drawn on the tower.
+- Event times are as reported. What no source gives is marked "est." in the file; the path between events is always an estimate, and the panel says so.
+- Flights 1 to 11 were older, smaller Starships. They are drawn with today's model, and the panel says that too.
+- Other rockets have no records. A failed one says that the replay shows the plan, not what happened.
+- `test/outcome.test.js` checks where and how each of the sixteen ends.

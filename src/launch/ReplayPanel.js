@@ -8,6 +8,7 @@ import { html } from '../proto/html.js';
 import { VDrum } from './VDrum.js';
 import { SPEEDS, phasesOf } from './LaunchDay.js';
 import { telemetry } from './telemetry.js';
+import { source, tail } from './outcome.js';
 
 const p2 = n => String(n).padStart(2, '0');
 const clock = s => { const a = Math.abs(Math.round(s)), h = Math.floor(a / 3600), m = Math.floor(a % 3600 / 60), x = a % 60; return `T${s < 0 ? '−' : '+'}${p2(h)}:${p2(m)}:${p2(x)}`; };
@@ -60,13 +61,14 @@ function Engines({ eng, lit, dark, size = 46, label }) {
 const Read = (k, v, u) => html`<div class="rpr"><div class="mono">${k}</div><div class="rpv">${v}<span>${u}</span></div></div>`;
 
 function status(which, S, T, t, end) {
+  if (S.ended) return [S.ended, S.ended === 'Caught' || S.ended === 'In the water' ? 'lit' : ''];
   if (which === 'booster') { if (T.cat && T.cat.caught) return ['Caught', 'lit']; if (T.booster && T.booster.landed) return ['Landed', 'lit']; if (t < -3.2) return ['On the pad', '']; return S.n > 0 ? ['Burning', 'lit'] : ['Coasting', '']; }
   if (t >= end - 1) return ['Flight over', '']; if (T.stacked) return [t < -3.2 ? 'On the pad' : 'On Super Heavy', '']; return S.n > 0 ? ['Burning', 'lit'] : ['Coasting', ''];
 }
 
 function Card({ which, S, T, t, end, dark, open, onPick }) {
   const [st, sc] = status(which, S, T, t, end), [hv, hu] = km(S.alt), name = S.name + (S.serial ? ' · ' + S.serial : ''), tot = S.eng.rings.reduce((a, r) => a + r.n, 0);
-  if (!open) return html`<button class="rpcard rpfold" onClick=${onPick} aria-label=${`Show ${S.name}`}><span class="mono">${name}</span><span class="rpfv mono">${grp(S.speed)} km/h · ${hv} ${hu}</span><svg width="16" height="16" aria-hidden="true"><use href="#ic-chev"></use></svg></button>`;
+  if (!open) return html`<button class="rpcard rpfold" onClick=${onPick} aria-label=${`Show ${S.name}`}><span class="mono">${name}</span><span class="rpfv mono">${S.ended || `${grp(S.speed)} km/h · ${hv} ${hu}`}</span><svg width="16" height="16" aria-hidden="true"><use href="#ic-chev"></use></svg></button>`;
   const climb = S.climb, cl = Math.abs(climb) < .5 ? '0' : (climb > 0 ? '+' : '−') + grp(Math.abs(climb));
   return html`<section class="rpcard on" aria-label=${S.name}>
     <div class="rpch"><span class="mono">${name}</span><span class="mono rpst ${sc}">${sc ? html`<i></i>` : null}${st}</span></div>
@@ -137,7 +139,7 @@ export class ReplayPanel extends Component {
     const { L, dark, onExit, start } = this.props, l = L.l, P = L.P, t = this.state.t, T = telemetry(L, t), ev = l.timeline || [];
     const auto = T ? T.active : 'ship'; if (auto !== this.state.auto) { this.state.auto = auto; this.state.pick = null; }
     const open = this.state.pick || auto, now = ev.find(e => Math.abs(e[0] - t) < 2.5), nx = ev.find(e => e[0] > t + .5);
-    const [A, B] = [Math.min(ev.length ? ev[0][0] : -900, -600), Math.max(ev.length ? ev[ev.length - 1][0] : 600, 600)];
+    const [A, B] = [Math.min(ev.length ? ev[0][0] : -900, -600), Math.max(ev.length ? ev[ev.length - 1][0] + tail(l) : 600, 600)];
     const ph = phasesOf(ev, A, B, !!P.starship).find(p => t >= p[0] && t < p[1]);
     const stages = T ? [['booster', T.booster], ['ship', T.ship]].filter(([, S]) => S) : [];
     const lost = T && !T.booster && T.tSep != null && t > T.tSep ? html`<div class="rpcard rpfold quiet"><span class="mono">${P.starship ? 'Super Heavy' : 'First stage'}</span><span class="rpfv mono">not followed after separation</span></div>` : null;
@@ -165,7 +167,7 @@ export class ReplayPanel extends Component {
         ${stages.filter(([w]) => w !== open).map(card)}
         ${lost}
       </div>
-      <div class="mono rpsrc">Estimated from the published flight plan, not live telemetry</div>
+      <div class="mono rpsrc">${source(l)}</div>
     </aside>`;
   }
 }

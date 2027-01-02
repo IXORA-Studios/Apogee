@@ -49,7 +49,7 @@ const small = (t, k) => Math.sin(t * 1.9 + k) * .5 + Math.sin(t * 3.7 + k * 2.3)
  */
 export function partsAt(L, t, F = flightAt(L, t)) {
   if (!F) return null; const P = L.P, h = F.stacked ? .5 + 1.5 * ease(t / 10) : .5,   // the stack turns slowly: look over a longer moment, or small bends in the path would shake the engines
-     A = flightAt(L, t - h), B = flightAt(L, t + h), home = F.shipCatchAt, tl = P.booster ? P.booster.tLand : null, out = { t };
+     A = flightAt(L, t - h), B = flightAt(L, t + h), home = F.shipDownAt, tl = P.booster ? P.booster.tLand : null, out = { t };
   for (const who of ['ship', 'boost']) {
     const S = F[who]; if (!S) { out[who] = null; continue; } const a = A[who], b = B[who], same = a && b && A.stacked === B.stacked;
     const km = Math.max(0, (Math.hypot(...S.p) - 1) * RE_KM), vel = same ? mul(sub(b.p, a.p), 1 / (M * Math.max(.2, Math.min(P.tEnd, t + h) - Math.max(-1, t - h)))) : [0, 0, 0], v = Math.hypot(...vel), dir = v > 2 ? nrm(vel) : null;

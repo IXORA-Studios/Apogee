@@ -82,11 +82,14 @@ export function telemetry(L, t) {
     const landed = P.booster && t >= P.booster.tLand;
     booster = { ...S.booster, ...stageAt(L, F.boost, F2.boost, dt, D, stack), lit: litRings(S.booster.eng, F.boost.thr || [], st, false), prop: prop.booster, fade: F.boost.fade ?? 1 };
     if (landed) { booster.speed = 0; booster.climb = 0; booster.landed = true; }
+    const B = P.booster; if (B && B.gone != null && t >= B.gone) { booster.ended = B.how === 'water' ? 'In the water' : B.how === 'hard' ? 'Hit the water' : 'Lost'; booster.landed = false; booster.speed = 0; booster.climb = 0; }
   }
+  if (P.shipGone != null && t >= P.shipGone) { ship.ended = 'Lost'; ship.speed = 0; ship.climb = 0; if (F.stacked && booster) { booster.ended = 'Lost'; booster.speed = 0; booster.climb = 0; } } else if (P.sea != null && P.shipCatch == null && t >= P.sea) { ship.ended = 'In the water'; ship.speed = 0; ship.climb = 0; } else if (P.shipCatch != null && t >= P.shipCatch) ship.ended = 'Caught';
+  for (const s of [ship, booster]) if (s && s.ended && s.ended !== 'Caught') s.lit = s.lit.map(r => (Array.isArray(r) ? r.map(() => false) : 0));
   ship.n = count(ship.lit); if (booster) booster.n = count(booster.lit);
   // the busy stage: the booster while stacked, while it burns, and through the catch; the ship otherwise
   const catchOn = F.catchAt != null && t > F.catchAt - 40 && t < F.catchAt + 20;
-  const active = !booster || booster.fade < .5 ? 'ship' : F.stacked || booster.n > 0 || catchOn || (F.tSep != null && t < F.tSep + 12) ? 'booster' : 'ship';
+  const active = ship.ended === 'Lost' && F.stacked ? 'booster' : !booster || booster.fade < .5 ? 'ship' : F.stacked || booster.n > 0 || catchOn || (F.tSep != null && t < F.tSep + 12) ? 'booster' : 'ship';
   let cat = null;
   if (F.catchAt != null && F.boost && F.pad && t > F.catchAt - 45 && t < F.catchAt + 40) {
     const rel = sub(F.boost.p, F.pad.p), M = 1 / 6371000, hM = dot(rel, F.pad.Y) / M, off = [dot(rel, F.pad.X) / M, dot(rel, F.pad.Z) / M];

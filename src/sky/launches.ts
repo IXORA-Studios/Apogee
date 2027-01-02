@@ -3,6 +3,7 @@
 // @ts-ignore: shared with the data job, plain JS
 import { packLaunch, slips, detectScrub, isValidHistory, historyEntry, historyCount, historyUpdated, mergeHistory, seqOf } from '../launch/pack.mjs';
 // @ts-ignore
+import { asFlown } from '../launch/outcome.js';
 import { shortRocket } from '../launch/ics.mjs';
 // @ts-ignore
 import { companyIdOf } from '../explore/links.js';
@@ -75,7 +76,7 @@ export function validLaunch(l: any): l is Launch {
 }
 export function checkLaunchFile(d: any): { launches: Launch[]; recent: Launch[]; dropped: number } | null {
   if (!d || typeof d !== 'object' || !Array.isArray(d.launches) || typeof d.at !== 'string') return null;
-  const a = d.launches.filter(validLaunch), b = (Array.isArray(d.recent) ? d.recent : []).filter(validLaunch);
+  const a = d.launches.filter(validLaunch), b = (Array.isArray(d.recent) ? d.recent : []).filter(validLaunch).map(asFlown);
   return { launches: a, recent: b, dropped: d.launches.length + (Array.isArray(d.recent) ? d.recent.length : 0) - a.length - b.length };
 }
 function take(d: any) {

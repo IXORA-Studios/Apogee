@@ -96,7 +96,7 @@ export class Explore extends Component {
   // past flights from the archive, each one a replay on the globe
   pastView(list, from, key) {
     const n = (this.state.past && this.state.past[key]) || 8, res = { Success: ['pearl', ''], Failure: ['rose', 'Failed'], 'Partial Failure': ['amb', 'Partial failure'] };
-    const landWord = b => { const ld = b && b.landing; if (!ld) return ''; if (!ld.attempt) return ' · expended'; return ' · ' + (ld.success === false ? 'lost at ' : ld.success ? 'landed ' : 'landing ') + (ld.whereAbbr || ''); };
+    const landWord = b => { const ld = b && b.landing; if (!ld) return ''; if (ld.short) return ' · ' + ld.short; if (!ld.attempt) return ' · expended'; return ' · ' + (ld.success === false ? 'lost at ' : ld.success ? 'landed ' : 'landing ') + (ld.whereAbbr || ''); };
     return html`<div class="xpast">${list.slice(0, n).map(l => { const r = res[l.status] || ['', ''], b = (l.boosters || [])[0]; return html`<button class="raised row lrow xpf" data-lit="1" onClick=${() => go({ tab: 'orbit', osel: 'L:' + l.id }, from)} aria-label=${'Replay ' + (l.mission || l.rocket) + ' on the globe'}>
       <span class="seam ${r[0]} lcut" aria-hidden="true"></span>
       <span class="lmid"><span class="lt">${l.mission || shortRocket(l.rocket)}</span><span class="ls">${fmtD(Date.parse(l.net))} · ${shortRocket(l.rocket)}${b && b.serial ? ' · ' + b.serial : ''}${landWord(b)}${r[1] ? ' · ' + r[1] : ''}</span></span>
@@ -278,7 +278,7 @@ export class Explore extends Component {
         const F = starshipFlights();
         blocks.push(this.block('Programme', html`<div class="sunk xfacts" data-lit="1"><div><div class="mono">Flown</div><div class="xfv">${F.n}<span>${F.integrated} integrated</span></div></div><div><div class="mono">Successes</div><div class="xfv">${F.ok}</div></div><div><div class="mono">Partial · failed</div><div class="xfv">${F.part} · ${F.fail}</div></div><div><div class="mono">Clean streak</div><div class="xfv">${F.streak}</div></div></div>
           <div class="xss" role="list" aria-label="Every Starship flight, in order">${F.flights.map(f => html`<span role="listitem" class="xssf ${f.r}" title=${f.n + ' · ' + fmtD(f.t) + ' · ' + (f.r === 'ok' ? 'success' : f.r === 'part' ? 'partial' : 'failure') + (f.note ? ' · ' + f.note : '')}><i>${f.r === 'ok' ? '✓' : f.r === 'part' ? '~' : '✗'}</i>${f.n.replace('Flight ', 'F').replace('IFT-', 'IFT')}</span>`)}</div>
-          <p class="lp xnote2">Three losses in a row across Flights 7–9 in 2025, then a clean run that ended with Starship’s first orbit on Flight 14.</p>`));
+          <p class="lp xnote2">Three losses in a row across Flights 7–9 in 2025, then a clean run: the first orbit on Flight 14, the first ship caught on Flight 15, and both halves caught on Flight 16.</p>`));
       }
       if (o.family) { const vs = variantsOf(o); if (vs.length) blocks.push(this.block('Versions', html`<div class="xgrid">${vs.map(v => this.card(v))}</div>`)); }
       const fl = fleetOf(o); if (fl.length) blocks.push(this.block('Fleet', this.fleetView(fl, 12, from), fl.length > 12 ? html`<span class="mono">${fl.length} boosters</span>` : null));

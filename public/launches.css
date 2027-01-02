@@ -249,7 +249,7 @@
 .rpsteps li{display:flex;align-items:center;gap:6px;font-family:'Red Hat Mono',monospace;font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--q)}
 .rpsteps li i{width:8px;height:8px;border-radius:50%;border:1.2px solid currentColor;box-sizing:border-box}
 .rpsteps li.on{color:#157a47}.rpsteps li.on i{background:currentColor}.dk .rpsteps li.on{color:#8ff7bf}
-.rpsrc{font-size:9.5px;color:var(--q);text-transform:none;letter-spacing:.04em}
+.rpsrc{font-size:12px;line-height:1.45;color:var(--q);text-transform:none;letter-spacing:0}
 @container (min-width:900px){.ap.rpm .okeys,.ap.rpm .omenu{right:calc(min(400px,100% - 32px) + 40px)}}
 @container (max-width:899px){.ap.rpm .omenu{display:none}}
 /* the grip: only where the panel is a sheet */
